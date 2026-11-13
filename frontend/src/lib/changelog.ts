@@ -11,6 +11,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.23.1",
+    date: "2026-11-13",
+    changes: [
+      "Windows: deploy\\restart-operator-service.ps1 restarts the operator after an update. It stops an old operator still holding port 8020 (which kept serving old code), checks the new version answers, and refuses while a print, macro, homing, recording or the heater is active.",
+    ],
+  },
+  {
     version: "0.23.0",
     date: "2026-10-27",
     changes: [

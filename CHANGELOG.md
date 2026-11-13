@@ -3,6 +3,14 @@
 Notable changes to the Vention Printer Interface. Versions follow semantic versioning; each entry
 corresponds to a tagged merge to `main`.
 
+## v0.23.1 — 2026-11-13
+
+### Fixed
+- **Windows: after an update the operator would not restart.** An operator started on 2026-10-23 had outlived its scheduled-task run. It kept port 8020 and kept serving the old code, and every new task run exited at once (last result 3) because the port was taken.
+  - **New `deploy\restart-operator-service.ps1`:** stops every operator process for the port (whole process trees), starts the task, waits for `/api/health`, and warns if the version it reports is not this checkout's.
+  - **Refuses while busy:** it will not restart during a print, park macro, homing, recording or with the heater on, because restarting drops the printer connection. `-Force` overrides.
+  - **`install-operator-service.ps1` uses it,** so the installer gets the same clean stop and the same refusal while busy.
+
 ## v0.23.0 — 2026-10-27
 
 ### Added

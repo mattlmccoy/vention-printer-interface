@@ -32,6 +32,12 @@ startup with `VPI_IP=192.168.0.2` (bash) / `-Ip 192.168.0.2` (PowerShell). Point
 MetPrint hot folder with `VPI_JOBS_ROOT="…/Hot Folder"` / `-JobsRoot "…\Hot Folder"`. Remove the
 service with `deploy/uninstall-operator-service.sh` (or `.ps1`).
 
+**Windows: restart after a `git pull`** with `deploy\restart-operator-service.ps1`. Restarting the
+scheduled task alone is not enough: an old operator can outlive its task run, keep port 8020 and
+keep serving the old code. The script stops it, starts the task, and checks the operator now reports
+this checkout's version. It refuses while a print, macro, homing, recording or the heater is active
+(`-Force` overrides).
+
 **Status (2026-09-09): backend, print settings engine and Studio UI working against a built-in simulator;
 NOT yet run against the physical controller.** Protocol layer, simulator, real HTTP+MQTT
 transport, supervisory controller (ARM gate, E-STOP, pure protection, heater watchdog), the V1.py
