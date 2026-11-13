@@ -10,6 +10,10 @@ corresponds to a tagged merge to `main`.
   - **New `deploy\restart-operator-service.ps1`:** stops every operator process for the port (whole process trees), starts the task, waits for `/api/health`, and warns if the version it reports is not this checkout's.
   - **Refuses while busy:** it will not restart during a print, park macro, homing, recording or with the heater on, because restarting drops the printer connection. `-Force` overrides.
   - **`install-operator-service.ps1` uses it,** so the installer gets the same clean stop and the same refusal while busy.
+- **Windows: the operator could open the wrong camera, or a scanner, for a role.** Found on the lab PC on 2026-11-13, after the cameras were replugged.
+  - **A scanner was listed as a camera.** "EPSON Perfection V39II" is an Image-class device, but its name has none of the words the filter looked for, so it was listed. That pushed every later camera one index along, and the fallback for unassigned roles made the scanner the science camera. An Image-class device now counts only when it runs the UVC camera driver (`usbvideo`).
+  - **Camera numbers did not match what OpenCV opens.** Each camera's index came from the Windows device list, assumed to match DirectShow's order, and on the lab PC the two ELPs came back in opposite orders. A role saved by camera id would then open the other camera. The index is now each camera's position in DirectShow's own list, read without opening any camera. If DirectShow can't be read, it falls back to the old order.
+  - **Tests now use the lab PC's real device list,** captured on 2026-11-13, in place of a made-up one.
 
 ## v0.23.0 — 2026-10-27
 

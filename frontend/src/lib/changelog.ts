@@ -15,6 +15,7 @@ export const CHANGELOG: Release[] = [
     date: "2026-11-13",
     changes: [
       "Windows: deploy\\restart-operator-service.ps1 restarts the operator after an update. It stops an old operator still holding port 8020 (which kept serving old code), checks the new version answers, and refuses while a print, macro, homing, recording or the heater is active.",
+      "Windows: a scanner is no longer listed as a camera (it had been made the science camera), and each camera's number now follows DirectShow's order, so a camera assigned to a role is the one that opens.",
     ],
   },
   {
