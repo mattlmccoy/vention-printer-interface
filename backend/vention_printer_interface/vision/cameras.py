@@ -16,6 +16,7 @@ import os
 import platform
 import re
 import subprocess
+import sys
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
@@ -296,15 +297,18 @@ def _is_assignable_camera(model_id: str | None) -> bool:
 
 
 # Windows: UVC webcams register under PnP class "Camera" (Win10 1709+) or, on older drivers, "Image"
-# — which scanners and printers also use, so those are dropped by name.
+# — which scanners and printers also use. An Image-class device counts only when it runs the UVC
+# driver (`usbvideo`): a name filter alone missed "EPSON Perfection V39II" (driver `usbscan`) on the
+# lab PC, listing the scanner as a camera and shifting every later camera's index by one.
 _WIN_CAMERA_CLASSES = ("Camera", "Image")
+_WIN_UVC_SERVICE = "usbvideo"
 _WIN_NOT_A_CAMERA = re.compile(r"scan|printer|fax|\bmfp\b", re.IGNORECASE)
 _WIN_BUILTIN = re.compile(r"integrated|built-?in|internal", re.IGNORECASE)
 _WIN_VID_PID = re.compile(r"VID_([0-9A-Fa-f]{4})&PID_([0-9A-Fa-f]{4})")
 _WIN_CAMERA_QUERY = (
     "[Console]::OutputEncoding=[Text.Encoding]::UTF8; "
     "Get-CimInstance Win32_PnPEntity | Where-Object { $_.PNPClass -eq 'Camera' -or "
-    "$_.PNPClass -eq 'Image' } | Select-Object Name,PNPDeviceID,PNPClass,Status | "
+    "$_.PNPClass -eq 'Image' } | Select-Object Name,PNPDeviceID,PNPClass,Service,Status | "
     "ConvertTo-Json -Compress"
 )
 
@@ -319,16 +323,125 @@ def _windows_vid_pid(pnp_device_id: Any) -> str | None:
     return f"{int(m.group(1), 16)}:{int(m.group(2), 16)}" if m else None
 
 
-def _parse_windows_cameras(data: Any) -> list[dict[str, Any]]:
+def _dshow_path_to_instance_id(path: Any) -> str | None:
+    """DirectShow ``DevicePath`` -> PnP instance id, upper-cased for comparison.
+
+    ``\\\\?\\usb#vid_32e4&pid_2020&mi_00#9&2b92123f&0&0000#{65e8773d-...}\\global`` ->
+    ``USB\\VID_32E4&PID_2020&MI_00\\9&2B92123F&0&0000``. None for a device without a hardware path
+    (a virtual camera such as OBS)."""
+    if not isinstance(path, str) or not path.startswith("\\\\?\\"):
+        return None
+    parts = path[4:].split("#")
+    if len(parts) < 3:
+        return None
+    return "\\".join(parts[:3]).upper()
+
+
+def _dshow_video_instance_ids() -> list[str | None] | None:
+    """PnP instance ids of DirectShow's video input devices, in DirectShow order.
+
+    Position i is the device `cv2.VideoCapture(i, cv2.CAP_DSHOW)` opens. That order is NOT the
+    `Win32_PnPEntity` order: on the lab PC (2026-11-13) the two ELPs came back in opposite orders,
+    so a role saved by stable id opened the other camera. Reads only each device's property bag
+    (no camera is opened, no light). Raw ctypes COM, so no extra dependency. None when not on
+    Windows or on any failure; the caller then falls back to PnP order.
+    """
+    if sys.platform != "win32":  # sys.platform (not platform.system) so mypy skips this on Linux
+        return None
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        class _GUID(ctypes.Structure):
+            _fields_ = [("d1", wintypes.DWORD), ("d2", wintypes.WORD), ("d3", wintypes.WORD),
+                        ("d4", ctypes.c_ubyte * 8)]
+
+        def guid(s: str) -> _GUID:
+            g = _GUID()
+            ctypes.oledll.ole32.CLSIDFromString(ctypes.c_wchar_p(s), ctypes.byref(g))
+            return g
+
+        class _VARIANT(ctypes.Structure):  # only vt + the first pointer of the union are read
+            _fields_ = [("vt", ctypes.c_ushort), ("r1", ctypes.c_ushort), ("r2", ctypes.c_ushort),
+                        ("r3", ctypes.c_ushort), ("val", ctypes.c_void_p), ("pad", ctypes.c_void_p)]
+
+        def method(obj: ctypes.c_void_p, index: int, *argtypes: Any) -> Any:
+            vtbl = ctypes.cast(obj, ctypes.POINTER(ctypes.POINTER(ctypes.c_void_p))).contents
+            fn = ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_void_p, *argtypes)(vtbl[index])
+            return lambda *a: fn(obj, *a)
+
+        def release(obj: ctypes.c_void_p) -> None:
+            if obj:
+                method(obj, 2)()
+
+        ole32, oleaut32 = ctypes.windll.ole32, ctypes.windll.oleaut32
+        hr = ole32.CoInitializeEx(None, 0)  # COINIT_MULTITHREADED
+        initialized = hr in (0, 1)  # S_OK / S_FALSE; RPC_E_CHANGED_MODE: already initialized
+        dev_enum, enum_mon = ctypes.c_void_p(), ctypes.c_void_p()
+        out: list[str | None] = []
+        try:
+            clsid_sys_dev_enum = guid("{62BE5D10-60EB-11d0-BD3B-00A0C911CE86}")
+            iid_create_dev_enum = guid("{29840822-5B84-11D0-BD3B-00A0C911CE86}")
+            clsid_video_inputs = guid("{860BB310-5D01-11d0-BD3B-00A0C911CE86}")
+            iid_property_bag = guid("{55272A00-42CB-11CE-8135-00AA004BB851}")
+            if ole32.CoCreateInstance(ctypes.byref(clsid_sys_dev_enum), None, 1,  # INPROC_SERVER
+                                      ctypes.byref(iid_create_dev_enum), ctypes.byref(dev_enum)):
+                return None
+            # ICreateDevEnum::CreateClassEnumerator (vtable 3); S_FALSE = no video devices at all
+            hr = method(dev_enum, 3, ctypes.c_void_p, ctypes.c_void_p, wintypes.DWORD)(
+                ctypes.byref(clsid_video_inputs), ctypes.byref(enum_mon), 0)
+            if hr != 0 or not enum_mon:
+                return [] if hr == 1 else None
+            next_moniker = method(enum_mon, 3, wintypes.ULONG, ctypes.c_void_p, ctypes.c_void_p)
+            while True:
+                moniker, fetched = ctypes.c_void_p(), wintypes.ULONG()
+                if next_moniker(1, ctypes.byref(moniker), ctypes.byref(fetched)) != 0:
+                    break
+                bag = ctypes.c_void_p()
+                instance_id = None
+                try:
+                    # IMoniker::BindToStorage (vtable 9) -> IPropertyBag; Read (vtable 3)
+                    if method(moniker, 9, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p,
+                              ctypes.c_void_p)(None, None, ctypes.byref(iid_property_bag),
+                                               ctypes.byref(bag)) == 0:
+                        var = _VARIANT()
+                        if method(bag, 3, ctypes.c_wchar_p, ctypes.c_void_p, ctypes.c_void_p)(
+                                "DevicePath", ctypes.byref(var), None) == 0:
+                            if var.vt == 8 and var.val:  # VT_BSTR
+                                instance_id = _dshow_path_to_instance_id(
+                                    ctypes.wstring_at(var.val))
+                            oleaut32.VariantClear(ctypes.byref(var))
+                finally:
+                    release(bag)
+                    release(moniker)
+                out.append(instance_id)  # keep virtual cameras' slots: they still take an index
+            return out
+        finally:
+            release(enum_mon)
+            release(dev_enum)
+            if initialized:
+                ole32.CoUninitialize()
+    except Exception as exc:  # noqa: BLE001 - identification must never crash enumeration
+        log.warning("DirectShow device order unavailable (%s); using PnP order", exc)
+        return None
+
+
+def _parse_windows_cameras(
+    data: Any, dshow_ids: list[str | None] | None = None
+) -> list[dict[str, Any]]:
     """Parse ``Get-CimInstance Win32_PnPEntity`` JSON (Camera/Image class) into device records.
 
     Pure (no I/O). Accepts a list or the bare object PowerShell emits for a single match. Identity
     ONLY — no camera is opened (no light, and no fight with a browser holding the camera). The PnP
-    instance path is the stable id: it survives reboots and tells two identical ELPs apart. `index`
-    is enumeration order, ASSUMED to match DirectShow's `cv2.VideoCapture` index (unverified; the
-    operator confirms roles in the quick-start wizard, exactly as on macOS).
+    instance path is the stable id: it survives reboots and tells two identical ELPs apart.
+
+    `index` is what `cv2.VideoCapture(index, CAP_DSHOW)` opens. With `dshow_ids` (from
+    `_dshow_video_instance_ids`) it is the device's position in DirectShow's order, and a device
+    DirectShow does not list is dropped (it cannot be opened). Without it, `index` falls back to
+    PnP order, which is NOT reliably DirectShow's.
     """
     records = data if isinstance(data, list) else [data] if isinstance(data, dict) else []
+    dshow_pos = {pid: i for i, pid in enumerate(dshow_ids or []) if pid}
     out: list[dict[str, Any]] = []
     for rec in records:
         if not isinstance(rec, dict) or rec.get("PNPClass") not in _WIN_CAMERA_CLASSES:
@@ -337,8 +450,18 @@ def _parse_windows_cameras(data: Any) -> list[dict[str, Any]]:
         name = raw_name if isinstance(raw_name, str) and raw_name.strip() else None
         if name and _WIN_NOT_A_CAMERA.search(name):
             continue  # an Image-class scanner/printer, not a camera
-        index = len(out)
+        service = rec.get("Service")
+        if (rec.get("PNPClass") == "Image" and isinstance(service, str)
+                and service.lower() != _WIN_UVC_SERVICE):
+            continue  # Image class on a non-UVC driver (usbscan, ...): a scanner, not a camera
         pnp = rec.get("PNPDeviceID")
+        if dshow_ids:
+            pos = dshow_pos.get(pnp.upper()) if isinstance(pnp, str) else None
+            if pos is None:
+                continue  # DirectShow doesn't offer it, so OpenCV can't open it
+            index = pos
+        else:
+            index = len(out)
         vid_pid = _windows_vid_pid(pnp)
         builtin = bool(name and _WIN_BUILTIN.search(name))
         stable_id = f"win-pnp:{pnp}" if isinstance(pnp, str) and pnp else f"idx:{index}"
@@ -370,7 +493,8 @@ def _metadata_devices() -> list[dict[str, Any]]:
             )
             if proc.returncode != 0 or not proc.stdout.strip():
                 return []
-            return _parse_windows_cameras(json.loads(proc.stdout))
+            cams = _parse_windows_cameras(json.loads(proc.stdout), _dshow_video_instance_ids())
+            return sorted(cams, key=lambda d: d["index"])
         if system == "Darwin":
             proc = subprocess.run(
                 ["system_profiler", "SPCameraDataType", "-json"],

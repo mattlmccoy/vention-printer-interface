@@ -49,13 +49,10 @@ $trigger  = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
 $settings = New-ScheduledTaskSettingsSet -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit ([TimeSpan]::Zero)
 Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger -Settings $settings -Force | Out-Null
 
-# Free port $Port so the fresh task binds cleanly (a manually-started vpi-serve or a prior task run
-# would otherwise hold it and the new instance would fail with WinError 10048).
-Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue |
-  ForEach-Object { Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue }
-Start-Sleep -Seconds 1
-
-Start-ScheduledTask -TaskName $TaskName
+# Stop every operator already on port $Port (a manually-started vpi-serve, or a prior run that
+# outlived its task and would keep serving old code) and start the task. The restart script refuses
+# while a print, macro, homing, recording or the heater is active; the task stays registered either way.
+& (Join-Path $PSScriptRoot "restart-operator-service.ps1") -Port $Port
 
 Write-Host "Installed + started '$TaskName'"
 Write-Host "  serves: http://127.0.0.1:$Port  (boots idle - connect the MachineMotion from the UI connect popover)"

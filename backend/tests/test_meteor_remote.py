@@ -1,0 +1,269 @@
+"""Meteor Remote API client, spit scheduler and adapter, against a fake MetPrint TCP server.
+
+The fake speaks the documented wire format: bare JSON objects, no delimiter, replies matched on
+'sn'. It deliberately splits replies across TCP writes and glues downlink events together, since
+MetPrint gives no framing guarantees.
+"""
+
+from __future__ import annotations
+
+import json
+import socket
+import threading
+import time
+from pathlib import Path
+
+import pytest
+from PIL import Image
+
+from vention_printer_interface.control.meteor import MeteorAdapter
+from vention_printer_interface.control.meteor_remote_adapter import RemoteApiMeteorAdapter
+from vention_printer_interface.jobs.store import load_job
+from vention_printer_interface.meteor_remote import (
+    MeteorClient,
+    MeteorError,
+    Sig,
+    SpitInterlockError,
+    SpitPolicy,
+    SpitScheduler,
+    signal_id,
+)
+
+
+class FakeMetPrint:
+    def __init__(self) -> None:
+        self.received: list[dict] = []
+        self.acks: list[dict] = []
+        self.docs: dict[int, str] = {}
+        self.temp_tenths = 402
+        self._up = socket.create_server(("127.0.0.1", 0))
+        self._dn = socket.create_server(("127.0.0.1", 0))
+        self.up_port = self._up.getsockname()[1]
+        self.dn_port = self._dn.getsockname()[1]
+        self._dn_conn: socket.socket | None = None
+        self._dn_ready = threading.Event()
+        threading.Thread(target=self._serve_up, daemon=True).start()
+        threading.Thread(target=self._serve_dn, daemon=True).start()
+
+    def _reply(self, m: dict) -> dict:
+        cmd, sn = m["cmd"], m["sn"]
+        base = {"cmd": cmd.replace("Req", "Ack"), "sn": sn, "result": "Success"}
+        if cmd == "BogusReq":
+            return {"cmd": "ErrorMessage", "sn": sn, "reason": "BadCmd", "result": "WrongParam"}
+        if cmd == "HeadTemperatureReq":
+            base["headTemperature"] = self.temp_tenths
+        if cmd == "PrintJobSingleStateReq":
+            base["docState"] = self.docs.get(m["docId"], "Pending")
+        if cmd == "SetSignalReq":
+            base.update(setsignalrval=0, setsignalrvalStr="RVAL_OK")
+        if cmd == "AddPrintJobReq" and m.get("jobid") == "dup":
+            base["result"] = "JobExist"
+        return base
+
+    def _serve_up(self) -> None:
+        conn, _ = self._up.accept()
+        dec, buf = json.JSONDecoder(), ""
+        while True:
+            data = conn.recv(4096)
+            if not data:
+                return
+            buf += data.decode()
+            while buf.strip():
+                try:
+                    m, end = dec.raw_decode(buf.lstrip())
+                except json.JSONDecodeError:
+                    break
+                buf = buf.lstrip()[end:]
+                self.received.append(m)
+                out = json.dumps(self._reply(m)).encode()
+                conn.sendall(out[:7])  # split across TCP writes
+                time.sleep(0.01)
+                conn.sendall(out[7:])
+
+    def _serve_dn(self) -> None:
+        self._dn_conn, _ = self._dn.accept()
+        self._dn_ready.set()
+        dec, buf = json.JSONDecoder(), ""
+        while True:
+            data = self._dn_conn.recv(4096)
+            if not data:
+                return
+            buf += data.decode()
+            while buf.strip():
+                try:
+                    m, end = dec.raw_decode(buf.lstrip())
+                except json.JSONDecodeError:
+                    break
+                buf = buf.lstrip()[end:]
+                self.acks.append(m)
+
+    def push(self, *events: dict) -> None:
+        assert self._dn_ready.wait(3)
+        assert self._dn_conn is not None
+        self._dn_conn.sendall("".join(json.dumps(e) for e in events).encode())  # glued together
+
+
+@pytest.fixture()
+def fake() -> FakeMetPrint:
+    return FakeMetPrint()
+
+
+@pytest.fixture()
+def client(fake: FakeMetPrint):
+    mc = MeteorClient("127.0.0.1", fake.up_port, fake.dn_port, default_timeout=3).connect()
+    yield mc
+    mc.close()
+
+
+def test_signal_id_packing() -> None:
+    assert signal_id(Sig.OUT4, pcc=2) == 0x00020003  # the MRA_SetSignal.py docstring example
+    assert signal_id(Sig.SPIT, 0, 0, xaddr=255) == 0xFF00000B
+    with pytest.raises(ValueError):
+        signal_id(Sig.SPIT, pcc=300)
+
+
+def test_request_matches_sn_and_reassembles_split_json(
+    client: MeteorClient, fake: FakeMetPrint
+) -> None:
+    assert client.head_temperature(1, 1, 1) == pytest.approx(40.2)
+    assert fake.received[-1]["cmd"] == "HeadTemperatureReq"
+    assert fake.received[-1]["pccId"] == 1
+
+
+def test_error_results_raise(client: MeteorClient) -> None:
+    with pytest.raises(MeteorError) as ei:
+        client.add_job("dup", "X")
+    assert ei.value.result == "JobExist"
+    with pytest.raises(MeteorError):
+        client.request("BogusReq")
+
+
+def test_spit_sends_sig_spit_all_heads(client: MeteorClient, fake: FakeMetPrint) -> None:
+    client.spit(500)
+    m = fake.received[-1]
+    assert m["cmd"] == "SetSignalReq" and m["signalid"] == int(Sig.SPIT) and m["signalstate"] == 500
+    assert m["async"] is False
+    with pytest.raises(ValueError):
+        client.spit(0)
+
+
+def test_downlink_events_are_acked_and_wake_wait_job(
+    client: MeteorClient, fake: FakeMetPrint
+) -> None:
+    deadline = time.time() + 3
+    while not client.downlink_connected and time.time() < deadline:
+        time.sleep(0.02)
+    threading.Timer(
+        0.2,
+        fake.push,
+        args=(
+            {"cmd": "JobStateChanged", "sn": 1000000, "jobid": "J1", "jobState": "JobSetActive"},
+            {"cmd": "PrintEngineError", "sn": 1000001, "error": "head fault"},
+            {"cmd": "JobStateChanged", "sn": 1000002, "jobid": "J1", "jobState": "JobSetComplete"},
+        ),
+    ).start()
+    assert client.wait_job("J1", timeout=3) == "Printed"
+    time.sleep(0.1)
+    assert [a["cmd"] for a in fake.acks] == [
+        "JobStateChangedAck",
+        "PrintEngineErrorAck",
+        "JobStateChangedAck",
+    ]
+    assert [a["sn"] for a in fake.acks] == [1000000, 1000001, 1000002]
+    assert client.errors[-1][1] == "head fault"
+
+
+def test_spit_scheduler_policy_and_interlock() -> None:
+    now = [0.0]
+    pos = [5.0]
+    calls: list[tuple[int, int]] = []
+    s = SpitScheduler(
+        SpitPolicy(count=300, every_n_layers=3, max_idle_s=10, spittoon_mm=5.0),
+        spit_fn=lambda c, w: calls.append((c, w)),
+        position_fn=lambda: pos[0],
+        clock=lambda: now[0],
+    )
+    assert s.spit_if_due(1) is not None and "prime" in s.history[-1].reason
+    s.note_fired()
+    s.note_layer()
+    assert s.spit_if_due(2) is None  # 1 layer, not idle
+    now[0] = 11.0
+    assert "idle" in (s.due() or "")
+    pos[0] = 400.0  # over the bed
+    with pytest.raises(SpitInterlockError):
+        s.spit_if_due(2)
+    assert len(calls) == 1
+    pos[0] = 5.5
+    s.spit_if_due(2)
+    assert calls == [(300, 0), (300, 0)]
+
+
+def _job(root: Path, layers: int = 3):
+    d = root / "20261208_000000_T"
+    d.mkdir()
+    (d / "job_info.json").write_text(
+        json.dumps({"job_name": "T", "layer_count": layers, "dpi": 720})
+    )
+    for n in range(1, layers + 1):
+        Image.new("L", (40, 10), 255).save(d / f"T_Page{n}_Clr1.tif", compression="tiff_lzw")
+    return load_job(d)
+
+
+def test_adapter_arm_confirm_and_protocol(
+    client: MeteorClient, fake: FakeMetPrint, tmp_path: Path
+) -> None:
+    job = _job(tmp_path)
+    a = RemoteApiMeteorAdapter(client, trigger="force_pd", temp_range_c=(35.0, 45.0))
+    assert isinstance(a, MeteorAdapter)
+    st = a.status(job)
+    assert st.ready, st.detail
+    jobid = a.arm(job)
+    add = next(m for m in fake.received if m["cmd"] == "AddPrintJobReq")
+    assert add["filename"].endswith("T_Page1_Clr1.tif") and add["lastpage"] == 3
+    assert fake.received[-1] == {
+        "cmd": "OperateJobReq",
+        "sn": fake.received[-1]["sn"],
+        "operate": "start",
+        "jobid": "",
+    }
+    a.fire_layer(1)
+    assert fake.received[-1]["signalid"] == int(Sig.FORCEPD)
+    fake.docs[0] = "Printed"
+    assert a.confirm_layer(1).state == "Printed"
+    with pytest.raises(MeteorError):
+        a.confirm_layer(2, timeout=0.3)  # missed trigger is caught, not silently shifted
+    a.end_job()
+    assert [m["operate"] for m in fake.received[-2:]] == ["stop", "delete"]
+    assert fake.received[-1]["jobid"] == jobid
+
+
+def test_adapter_not_ready_when_head_cold(
+    client: MeteorClient, fake: FakeMetPrint, tmp_path: Path
+) -> None:
+    fake.temp_tenths = 250
+    a = RemoteApiMeteorAdapter(client, temp_range_c=(35.0, 45.0))
+    st = a.status(_job(tmp_path))
+    assert not st.ready and "25.0" in st.detail
+
+
+def test_error_echoes_dropped_and_benign_errors_flagged(
+    client: MeteorClient, fake: FakeMetPrint
+) -> None:
+    from vention_printer_interface.meteor_remote.client import is_benign_error
+
+    deadline = time.time() + 3
+    while not client.downlink_connected and time.time() < deadline:
+        time.sleep(0.02)
+    real = "[04994] 08-12-2026 11:26:11.086 [APP] *** Invalid row in GetVDefault"
+    echo = ("[04994] 08-12-2026 11:26:11.340 [APP] ### METEOR<--REMOTE "
+            '{"cmd":"PrintEngineError","sn":1000021,"error":"' + real + '"}')
+    fake.push({"cmd": "PrintEngineError", "sn": 1, "error": real},
+              {"cmd": "PrintEngineError", "sn": 2, "error": echo},
+              {"cmd": "PrintEngineError", "sn": 3, "error": "head 1 over temperature"})
+    deadline = time.time() + 3
+    while len(fake.acks) < 3 and time.time() < deadline:
+        time.sleep(0.02)
+    time.sleep(0.1)
+    assert [a["sn"] for a in fake.acks] == [1, 2, 3]  # echoes are still acknowledged
+    assert [e[1] for e in client.errors] == [real, "head 1 over temperature"]
+    assert is_benign_error(real) and not is_benign_error("head 1 over temperature")

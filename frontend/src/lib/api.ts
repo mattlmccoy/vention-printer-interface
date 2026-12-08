@@ -76,7 +76,47 @@ export interface OffloadPlanRow { run: string; at_dest: boolean }
 export interface OffloadJob { state: "idle" | "running" | "done" | "cancelled" | "error"; mode?: "copy" | "move"; dest?: string; progress?: { runs_done: number; runs_total: number; current: string; file_done: number; file_total: number }; files_copied?: number; files_skipped?: number; errors?: string[] }
 export interface TimingConfig { print_min_wait_s: number; print_poll_interval_s: number; defaults: { print_min_wait_s: number; print_poll_interval_s: number } }
 export interface Discovery { candidates: Array<{ backend: string; ip: string | null; label?: string; reachable: boolean }>; connected: { backend: string } }
-export interface MeteorStatus { backend: string; available: boolean; ready: boolean; job_name: string | null; layers_ready: number; layers_expected: number; detail: string }
+export interface MeteorStatus { backend: string; available: boolean; ready: boolean; job_name: string | null; layers_ready: number; layers_expected: number; detail: string; remote_api?: boolean }
+// Meteor Remote API control page — see backend control/meteor_service.py + api/meteor_routes.py.
+export interface MeteorSpitRec { t: number; layer: number | null; count: number; reason: string; position_mm: number }
+export interface MeteorTelemetry {
+  enabled: boolean; host?: string; local?: boolean; reachable?: boolean;
+  app?: { name: string; exe: string | null; pid: number } | null;
+  jobid?: string | null; downlink?: boolean; errors?: MeteorErrorMsg[];
+  head_temp_c?: number | string; encoder?: { frequency?: number; pdcount?: number; scanningabsxcount?: number } | string;
+  spittoon_mm?: number | null; printhead_mm?: number | null; at_spittoon?: boolean; pending_spit?: number | null;
+  spits?: MeteorSpitRec[]; confirms?: Array<{ layer: number; state: string; waited_s: number }>; error?: string;
+  clean?: MeteorClean | null; base_freq_hz?: number | null;
+}
+export interface MeteorErrorMsg { t: number; text: string; benign: boolean }
+export interface MeteorClean {
+  state: "running" | "done" | "cancelled" | "failed"; duration_s: number; freq_hz: number; target: string;
+  total: number; fired: number; started: number; ended?: number; error: string | null;
+}
+export interface MeteorSpitBody { count: number; park?: boolean; confirm_during_print?: boolean; cancel?: boolean; pcc?: number; hdc?: number; freq_hz?: number | null; operator_confirms_position?: boolean }
+export interface MeteorCleanBody { duration_s: number; freq_hz: number; pcc?: number; hdc?: number; park?: boolean; confirm_during_print?: boolean; operator_confirms_position?: boolean }
+export interface MeteorOverview {
+  telemetry: MeteorTelemetry;
+  api?: { uplinkcommands?: string[]; downlinkcommands?: string[]; error?: string };
+  queue?: string[] | { error: string };
+  current_job?: { jobId?: string; jobState?: string; printedNum?: number; fileName?: string; result?: string; error?: string };
+  print_mode?: string | { error: string };
+}
+export interface MeteorSpitResult { queued: boolean; fired: boolean; count?: number; position_mm?: number; detail?: string; cancelled?: boolean; reason?: string }
+export type MeteorCalibration = Record<string, unknown>;
+export interface MeteorCfgWaveform { idx: number; path: string; name: string; exists: boolean }
+export interface MeteorCfgHdc { pcc: number; hdc: number; used: boolean; waveform_idx: number; waveform_explicit: boolean; head_voltage: number | null }
+export interface MeteorCfg {
+  path: string; modified: number; head_type: string; pcc_type: string | null; scanning: string | null;
+  tickle_freq_hz: number | null; tickle_enabled: string | null; xdpi: number | null; bits_per_pixel: number | null;
+  force_immediate_voltage_update: string | null; auto_spit: { active: string | null; seconds: number | null; count: number | null };
+  plane_heads: string[]; waveforms: MeteorCfgWaveform[]; head_drivers: MeteorCfgHdc[]; voltage_range: [number, number];
+  editable?: boolean; backup?: string; restart_required?: boolean;
+}
+export interface MeteorCfgEdit {
+  head_drivers?: Array<{ pcc: number; hdc: number; waveform_idx?: number; head_voltage?: number }>;
+  waveform_slots?: Record<string, string>; tickle_freq_hz?: number; force_immediate_voltage_update?: boolean;
+}
 export interface PrintSettingsPayload { plan: Record<string, unknown>; validation: string[]; n_steps: number; estimated_duration_s: number; min_wait_s: number; total_layers: number; total_thickness_mm: number; feed_demand_mm: number; bounds: Record<string, unknown>; limits: Record<string, unknown>; exposure: { energy_j: number; time_s: number; sweep_speed_mm_s: number } }
 export interface AxisMotion { max_speed: number | null; max_accel: number | null; bounds: { max_speed: [number, number]; max_accel: [number, number] }; limit_speed: number; limit_accel: number }
 /** GET /api/print/feed-budget (control/feed_budget.py). available/sufficient/layers_supported are null
@@ -305,6 +345,23 @@ export const api = {
   clearJob: () => req<{ job: null }>("POST", "/api/jobs/clear"),
   // Meteor firing readiness: is a complete sliced job loaded in the hot folder MetPrint fires from?
   meteorStatus: () => req<MeteorStatus>("GET", "/api/meteor/status"),
+  meteorTelemetry: () => req<MeteorTelemetry>("GET", "/api/meteor/telemetry"),
+  meteorOverview: () => req<MeteorOverview>("GET", "/api/meteor/overview"),
+  meteorSpit: (body: MeteorSpitBody) => req<MeteorSpitResult>("POST", "/api/meteor/spit", body),
+  meteorClean: (body: MeteorCleanBody) => req<MeteorClean>("POST", "/api/meteor/clean", body),
+  meteorCleanCancel: () => req<unknown>("POST", "/api/meteor/clean/cancel"),
+  meteorTickle: (enabled: boolean, confirm_during_print = false) => req<unknown>("POST", "/api/meteor/tickle", { enabled, confirm_during_print }),
+  meteorTickleFrequency: (hz: number, confirm_during_print = false) => req<unknown>("POST", "/api/meteor/tickle-frequency", { hz, confirm_during_print }),
+  meteorHeadPower: (on: boolean) => req<unknown>("POST", "/api/meteor/head-power", { on }),
+  meteorForcePd: () => req<unknown>("POST", "/api/meteor/force-pd"),
+  meteorQueue: (operate: string, jobid = "", confirm_during_print = false) => req<unknown>("POST", "/api/meteor/queue", { operate, jobid, confirm_during_print }),
+  meteorPrintMode: (name: string) => req<unknown>("POST", "/api/meteor/print-mode", { name }),
+  meteorCalibration: () => req<MeteorCalibration>("GET", "/api/meteor/calibration"),
+  meteorSetCalibration: (sections: Record<string, unknown>, confirm_during_print = false) => req<{ calibration: MeteorCalibration }>("PUT", "/api/meteor/calibration", { sections, confirm_during_print }),
+  meteorConfig: () => req<MeteorCfg>("GET", "/api/meteor/config"),
+  meteorSetConfig: (body: MeteorCfgEdit) => req<MeteorCfg>("PUT", "/api/meteor/config", body),
+  meteorWaveformFiles: () => req<{ files: string[] }>("GET", "/api/meteor/waveform-files"),
+  meteorRestart: (launch?: string) => req<{ restarted?: string; launched?: string; detail?: string }>("POST", "/api/meteor/restart", { confirm: true, launch: launch ?? null }),
   jobLayerUrl: (layer: number, jobFolder = "") => `${base}/api/jobs/current/layers/${layer}.png?job=${encodeURIComponent(jobFolder)}`,
   // serve a specific job folder's layer (incl. archived jobs), regardless of the selected job
   jobLayerByFolderUrl: (layer: number, folder: string) => `${base}/api/jobs/by-folder/${encodeURIComponent(folder)}/layers/${layer}.png`,

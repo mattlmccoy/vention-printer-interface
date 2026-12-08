@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import os
 from pathlib import Path
 
 import uvicorn
@@ -58,6 +59,22 @@ def main(argv: list[str] | None = None) -> int:
         default="https://mattlmccoy.github.io",
         help="origin allowed to control this operator cross-origin; '' disables",
     )
+    ap.add_argument(
+        "--meteor-host",
+        default=os.environ.get("VPI_METEOR_HOST") or None,
+        help="Meteor Remote API host (MetPrint/MetIndustrial 'Accept TCP Commands'); 'localhost' "
+        "on the controller PC. Enables spit, per-layer trigger/confirm. Default: $VPI_METEOR_HOST "
+        "or off (hot-folder only).",
+    )
+    ap.add_argument("--meteor-port", type=int, default=5555, help="uplink port (default 5555)")
+    ap.add_argument("--meteor-downlink-port", type=int, default=5556)
+    ap.add_argument(
+        "--meteor-cfg",
+        type=Path,
+        default=None,
+        help="Meteor PrintEngine .cfg for the waveform/voltage editor (default: the one in the "
+        "registry that PrintEngine loads, or $VPI_METEOR_CFG)",
+    )
     ap.add_argument("-v", "--verbose", action="store_true")
     args = ap.parse_args(argv)
     logging.basicConfig(
@@ -76,6 +93,10 @@ def main(argv: list[str] | None = None) -> int:
         jobs_roots=args.jobs_root,
         site_origin=args.site_origin or None,
         heater_io=(dev, pin),
+        meteor_host=args.meteor_host,
+        meteor_port=args.meteor_port,
+        meteor_downlink_port=args.meteor_downlink_port,
+        meteor_cfg=args.meteor_cfg,
     )
     uvicorn.run(app, host=args.host, port=args.port, log_level="info")
     return 0

@@ -8,6 +8,12 @@ move on the very next poll — the V1.py sleep quirk). A wait that exceeds ``ste
 protection event: stop all, heater off, FAULT. A controller FAULT or disarm aborts the print.
 The heater is switched only through ``Controller.heater_on/off`` (armed-gated), and fires only
 when the plan's ``heater_enabled`` is set.
+
+Meteor steps (``METEOR_STEP_KINDS``, only in plans with ``meteor_control``) are network calls that
+can take seconds, so they never run on the poll thread: each is submitted to a single worker
+thread (``meteor_exec``) and held in flight like a ``wait`` until it returns. An exception or a
+timeout is a print FAULT. Abort / fault also calls ``meteor_abort`` (off-thread) to stop the
+Meteor queue.
 """
 
 from __future__ import annotations
@@ -17,10 +23,12 @@ import logging
 import threading
 import time
 from collections.abc import Callable
+from concurrent.futures import Future, ThreadPoolExecutor
 from typing import Any
 
 from vention_printer_interface.control.controller import Controller, ControllerState
 from vention_printer_interface.control.print_settings import (
+    METEOR_STEP_KINDS,
     PART,
     PrintSettings,
     Step,
@@ -29,6 +37,8 @@ from vention_printer_interface.control.print_settings import (
 
 log = logging.getLogger(__name__)
 EventHook = Callable[[str, dict[str, Any]], None]
+MeteorExec = Callable[[Step], dict[str, Any] | None]
+_BLOCKING_KINDS = ("wait", "dwell", "await_capture", *METEOR_STEP_KINDS)
 
 
 class PrintState(enum.StrEnum):
@@ -58,6 +68,12 @@ class PrintController:
         # Has the operator stored the latest science capture? (control/capture_gate.py) None =
         # no gate wired: an await_capture step never holds the print.
         self.capture_settled: Callable[[], bool] | None = None
+        # Meteor Remote API hooks (control/meteor_service.py). None = no Meteor control available:
+        # a plan with meteor_control refuses to start rather than silently skipping the handshake.
+        self.meteor_exec: MeteorExec | None = None
+        self.meteor_abort: Callable[[], None] | None = None
+        self._meteor_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="meteor-step")
+        self._meteor_future: Future[dict[str, Any] | None] | None = None
         self._reset(None)
 
     def _reset(
@@ -105,6 +121,11 @@ class PrintController:
             reasons = plan.validate(self._c.limits)
             if reasons:
                 raise RuntimeError("print settings invalid: " + "; ".join(reasons))
+            if plan.meteor_control and self.meteor_exec is None:
+                raise RuntimeError(
+                    "Meteor control is on but no Meteor Remote API connection is configured "
+                    "(start vpi-serve with --meteor-host), or turn Meteor control off"
+                )
             self._c._require_armed()
             self._reset(plan, feed_start_mm=feed_start_mm)
             self.single_step = single_step
@@ -212,6 +233,14 @@ class PrintController:
                 fn()
             except Exception as exc:  # noqa: BLE001 - best effort; keep going
                 log.warning("print stop step failed: %s", exc)
+        self._meteor_cleanup()
+
+    def _meteor_cleanup(self) -> None:
+        """Stop the Meteor queue after an abort / fault, off the poll thread (network IO)."""
+        hook = self.meteor_abort
+        if hook is None or self.plan is None or not self.plan.meteor_control:
+            return
+        threading.Thread(target=hook, name="meteor-abort", daemon=True).start()
 
     # ---- tick (poll thread) -----------------------------------------------------------------
     def tick(self, snapshot: dict[str, Any]) -> None:
@@ -227,6 +256,7 @@ class PrintController:
                     else "disarmed / disconnected"
                 )
                 self._finished_at = self._clock()
+                self._meteor_cleanup()
                 emit = ("print_aborted", {"reason": self.reason})
             else:
                 emit = self._advance(snapshot)
@@ -238,12 +268,12 @@ class PrintController:
         inflight = self._in_flight
         if inflight is not None:
             if not self._blocking_done(inflight, snapshot, now):
-                if now - self._issued_at > self.step_timeout_s:
+                if now - self._issued_at > self._step_limit_s(inflight):
                     self.state, self.reason = (
                         PrintState.FAULT,
                         (
                             f"timeout: step {inflight.index} ({inflight.kind}) not complete after "
-                            f"{self.step_timeout_s:.0f}s"
+                            f"{self._step_limit_s(inflight):.0f}s"
                         ),
                     )
                     self._finished_at = now
@@ -251,6 +281,12 @@ class PrintController:
                     return ("print_fault", {"reason": self.reason})
                 return None
             self._in_flight = None
+            if inflight.kind in METEOR_STEP_KINDS:
+                meteor_event = self._meteor_result(inflight, now)
+                if self.state == PrintState.FAULT:
+                    return meteor_event
+            else:
+                meteor_event = None
             if inflight.kind == "await_capture" and self._capture_missed:
                 # Timed out waiting for the still: record the miss; the print carries on.
                 self._capture_missed = False
@@ -261,6 +297,8 @@ class PrintController:
                 self.part_zero_mm = (
                     self._part_position()
                 )  # after home: the build piston's true zero
+            if meteor_event is not None:
+                self._emit(*meteor_event)  # RLock: the hook may read our snapshot re-entrantly
             if self._pause_requested or (self.single_step and not self._step_granted):
                 self._pause_requested, self._step_granted = False, False
                 self.state = PrintState.PAUSED
@@ -271,7 +309,9 @@ class PrintController:
             step = self.steps[self.step_index]
             self.step_index += 1
             event = self._issue(step, now)
-            if step.kind in ("wait", "dwell", "await_capture"):
+            if self.state == PrintState.FAULT:
+                return event
+            if step.kind in _BLOCKING_KINDS:
                 self._in_flight, self._issued_at = step, now
                 self._saw_incomplete = False  # haven't seen the preceding move run yet
                 return event
@@ -286,7 +326,35 @@ class PrintController:
             return ("macro_done", {"macro": self.macro})
         return ("print_done", {"layers": self._layer, "part_height_mm": self._height})
 
+    def _step_limit_s(self, step: Step) -> float:
+        """A confirm may legitimately wait its own (plan) timeout; everything else uses the global
+        step timeout."""
+        if step.kind == "meteor_confirm":
+            return max(self.step_timeout_s, float(step.value or 0.0) + 10.0)
+        return self.step_timeout_s
+
+    def _meteor_result(self, step: Step, now: float) -> tuple[str, dict[str, Any]]:
+        """Collect a finished Meteor step: an exception FAULTs the print (stop all, heater off)."""
+        fut, self._meteor_future = self._meteor_future, None
+        try:
+            result = fut.result() if fut is not None else None
+        except Exception as exc:  # noqa: BLE001 - any Meteor failure is a print fault
+            self.state, self.reason = (
+                PrintState.FAULT,
+                f"step {step.index} ({step.kind}) failed: {exc}",
+            )
+            self._finished_at = now
+            self._stop_safe()
+            return ("print_fault", {"reason": self.reason})
+        data: dict[str, Any] = {"kind": step.kind, "layer": step.layer, "step": step.index}
+        if step.print_layer is not None:
+            data["print_layer"] = step.print_layer
+        data.update(result or {})
+        return ("meteor", data)
+
     def _blocking_done(self, step: Step, snapshot: dict[str, Any], now: float) -> bool:
+        if step.kind in METEOR_STEP_KINDS:
+            return self._meteor_future is None or self._meteor_future.done()
         if step.kind == "dwell":
             return now - self._issued_at >= float(step.value or 0.0)
         if step.kind == "await_capture":
@@ -367,6 +435,10 @@ class PrintController:
                 return (label, data)
             elif step.kind == "hold":
                 return None
+            elif step.kind in METEOR_STEP_KINDS:
+                if self.meteor_exec is None:
+                    raise RuntimeError("no Meteor Remote API connection configured")
+                self._meteor_future = self._meteor_pool.submit(self.meteor_exec, step)
         except Exception as exc:  # noqa: BLE001 - any issue failure is a print fault
             self.state, self.reason = PrintState.FAULT, f"step {step.index} failed: {exc}"
             self._finished_at = now

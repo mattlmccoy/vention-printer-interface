@@ -1,0 +1,80 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { compilePrint, DEFAULT_PLAN, PRINTHEAD, validate, type PrintSettings } from "./print_settings.ts";
+import { cleanFires, cleanMeteorMessage, headTargets, formatMissing, formatVoltages, parseMissing, parseVoltages, spitDurationS, spitMode, voltageLabels } from "./meteor.ts";
+
+test("spit button mode follows the print state", () => {
+  assert.equal(spitMode(null, false), "idle");
+  assert.equal(spitMode("done", true), "idle");
+  assert.equal(spitMode("running", true), "queue");
+  assert.equal(spitMode("running", false), "blocked");
+  assert.equal(spitMode("paused", false), "paused");
+});
+
+test("head voltage strings round-trip, blanks keep 'use existing'", () => {
+  const v = parseVoltages("26.0,0.8,,1.8,1.6,0.0,0.0,0.0");
+  assert.deepEqual(v, [26, 0.8, null, 1.8, 1.6, 0, 0, 0]);
+  assert.equal(formatVoltages(v), "26,0.8,,1.8,1.6,0,0,0");
+  assert.deepEqual(parseVoltages(""), []);
+  assert.deepEqual(voltageLabels("Xaar200X", 6).slice(0, 2), ["head voltage (V)", "row A adj (V)"]);
+  assert.equal(voltageLabels("Xaar200X", 8)[7], "entry 8");
+});
+
+test("missing nozzles parse, dedupe and sort", () => {
+  assert.deepEqual(parseMissing("1:50, 2:2300, junk, 0:4"), [{ head: 1, nozzle: 50 }, { head: 2, nozzle: 2300 }]);
+  assert.equal(formatMissing([{ head: 2, nozzle: 9 }, { head: 1, nozzle: 50 }, { head: 1, nozzle: 50 }]), "1:50,2:9");
+});
+
+test("spit duration", () => {
+  assert.equal(spitDurationS(900, 9000), 0.1);
+  assert.equal(spitDurationS(800, null), 0.1);
+});
+
+
+const meteorPlan = (patch: Partial<PrintSettings> = {}): PrintSettings => ({
+  ...DEFAULT_PLAN,
+  thin_precoat: { ...DEFAULT_PLAN.thin_precoat, n_layers: 0 },
+  printing: { ...DEFAULT_PLAN.printing, layer_thickness_mm: 1, feed_thickness_mm: 0.4, n_layers: 2 },
+  postcoat: { ...DEFAULT_PLAN.postcoat, n_layers: 0 },
+  meteor_control: true, spit_count: 300, purge_position_mm: 5,
+  ...patch,
+});
+const METEOR = new Set(["meteor_arm", "meteor_spit", "meteor_trigger", "meteor_confirm", "meteor_end"]);
+
+test("compile mirror: meteor off adds nothing; on matches the backend sequence", () => {
+  assert.equal(compilePrint(DEFAULT_PLAN).filter((s) => METEOR.has(s.kind)).length, 0);
+  const steps = compilePrint(meteorPlan());
+  assert.deepEqual(steps.filter((s) => METEOR.has(s.kind)).map((s) => s.kind), [
+    "meteor_arm", "meteor_spit", "meteor_trigger", "meteor_confirm",
+    "meteor_spit", "meteor_trigger", "meteor_confirm", "meteor_end",
+  ]);
+  for (const s of steps.filter((x) => x.kind === "meteor_spit")) {
+    assert.equal(steps[s.index - 2].kind, "move_abs");
+    assert.equal(steps[s.index - 2].axis, PRINTHEAD);
+    assert.equal(steps[s.index - 2].value, 5); // purge_position_mm honoured (spittoon)
+    assert.equal(steps[s.index + 1].label, "spit settle");
+  }
+  for (const s of steps.filter((x) => x.kind === "meteor_trigger")) {
+    assert.equal(steps[s.index + 1].value, DEFAULT_PLAN.printhead_end_mm);
+    assert.equal(steps[s.index + 3].kind, "meteor_confirm");
+  }
+});
+
+test("compile mirror: purge position is honoured without meteor too; multipass refused under meteor", () => {
+  const p = { ...DEFAULT_PLAN, purge_dwell_s: 1, purge_position_mm: 12 };
+  const purge = compilePrint(p).find((s) => s.label === "nozzle purge")!;
+  assert.equal(compilePrint(p)[purge.index - 2].value, 12);
+  assert.ok(validate(meteorPlan({ n_jet_passes: 2 })).some((r) => r.includes("n_jet_passes")));
+  assert.deepEqual(validate(meteorPlan()), []);
+});
+
+test("meteor log messages are stripped of their prefix", () => {
+  assert.equal(cleanMeteorMessage("[04994] 08-12-2026 11:26:11.086 [APP] *** Invalid row in GetVDefault"), "Invalid row in GetVDefault");
+  assert.equal(cleanMeteorMessage("plain"), "plain");
+});
+
+test("head targets and clean fires", () => {
+  const t = headTargets([{ pcc: 1, hdc: 1, used: true }, { pcc: 1, hdc: 2, used: false }]);
+  assert.deepEqual(t.map((x) => x.label), ["All heads", "HDC 1:1"]);
+  assert.equal(cleanFires(3, 9000), 27000);
+});

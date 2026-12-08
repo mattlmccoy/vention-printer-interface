@@ -11,6 +11,23 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.24.0",
+    date: "2026-12-08",
+    changes: [
+      "New Meteor tab: spit (count, head, frequency) and timed clean, head power, idle tickle, Meteor queue, live head voltages and missing nozzles, and per-head waveform selection saved to the Meteor config. Needs the operator started with --meteor-host localhost.",
+      "Every spit is interlocked to the printhead being stopped over the spittoon (the purge position). Mid-print, a spit is queued for the next spittoon stop.",
+      "Opt-in Meteor control of a print: queue the job on Meteor, spit on the purge schedule, trigger each page and confirm it printed before the next recoat, so a missed page stops the print.",
+    ],
+  },
+  {
+    version: "0.23.1",
+    date: "2026-11-13",
+    changes: [
+      "Windows: deploy\\restart-operator-service.ps1 restarts the operator after an update. It stops an old operator still holding port 8020 (which kept serving old code), checks the new version answers, and refuses while a print, macro, homing, recording or the heater is active.",
+      "Windows: a scanner is no longer listed as a camera (it had been made the science camera), and each camera's number now follows DirectShow's order, so a camera assigned to a role is the one that opens.",
+    ],
+  },
+  {
     version: "0.23.0",
     date: "2026-10-27",
     changes: [

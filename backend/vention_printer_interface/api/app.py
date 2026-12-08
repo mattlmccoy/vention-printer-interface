@@ -58,6 +58,7 @@ from vention_printer_interface.api.autocal_routes import register_autocal_routes
 from vention_printer_interface.api.calibration_history_routes import (
     register_calibration_history_routes,
 )
+from vention_printer_interface.api.meteor_routes import build_meteor_router
 from vention_printer_interface.api.uvc_routes import register_uvc_routes
 from vention_printer_interface.build_info import operator_build
 from vention_printer_interface.control.backlash_cal import (
@@ -85,6 +86,10 @@ from vention_printer_interface.control.heater_model import exposure
 from vention_printer_interface.control.limits_store import load_limits, save_limits
 from vention_printer_interface.control.macros import MACROS, macro_steps
 from vention_printer_interface.control.meteor import HotFolderMeteorAdapter
+from vention_printer_interface.control.meteor_service import (
+    DEFAULT_MANUAL_SPIT_COUNT,
+    MeteorService,
+)
 from vention_printer_interface.control.primed_state import (
     PrimedState,
     load_primed,
@@ -95,6 +100,7 @@ from vention_printer_interface.control.primed_state import (
 from vention_printer_interface.control.priming import PrimingSettings, compile_priming_setup
 from vention_printer_interface.control.priming_store import load_priming, save_priming
 from vention_printer_interface.control.print_controller import PrintController, PrintState
+from vention_printer_interface.control.print_settings import PRINTHEAD as _PRINTHEAD_AXIS
 from vention_printer_interface.control.print_settings import (
     PrintSettings,
     compile_print,
@@ -117,6 +123,8 @@ from vention_printer_interface.jobs.store import (
     load_job,
     preview_png,
 )
+from vention_printer_interface.meteor_remote import MeteorClient, MeteorError, SpitInterlockError
+from vention_printer_interface.meteor_remote.cfg import MeteorCfg, resolve_cfg_path
 from vention_printer_interface.offload import (
     Drive,
     OffloadJob,
@@ -492,6 +500,34 @@ class RecordingMetaBody(BaseModel):
     notes: str | None = None
 
 
+class MeteorSpitBody(BaseModel):
+    count: int = Field(DEFAULT_MANUAL_SPIT_COUNT, ge=1, le=65535)
+    # Idle only: drive the printhead to the spittoon first (armed-gated), then spit.
+    park: bool = False
+    # Required while a print is running or paused: the operator confirmed a second time.
+    confirm_during_print: bool = False
+    # Running print only: drop a queued (not yet fired) manual spit instead of adding one.
+    cancel: bool = False
+    # Target: pcc=0,hdc=0 = every configured head; pcc=N,hdc=0 = one PCC; pcc=N,hdc=M = one HDC.
+    pcc: int = Field(0, ge=0, le=16)
+    hdc: int = Field(0, ge=0, le=8)
+    # Optional temporary spit frequency (the base frequency is restored afterwards).
+    freq_hz: int | None = Field(None, ge=82, le=100_000)
+    # No controller connected (position unknown): the operator confirms by eye that the head is
+    # over the spittoon. Ignored whenever a real position exists; refused during a print.
+    operator_confirms_position: bool = False
+
+
+class MeteorCleanBody(BaseModel):
+    duration_s: float = Field(..., ge=0.1, le=120)
+    freq_hz: int = Field(..., ge=82, le=100_000)
+    pcc: int = Field(0, ge=0, le=16)
+    hdc: int = Field(0, ge=0, le=8)
+    park: bool = False
+    confirm_during_print: bool = False
+    operator_confirms_position: bool = False
+
+
 class PrintStartBody(BaseModel):
     single_step: bool = False
     name: str = ""
@@ -829,6 +865,13 @@ def create_app(
     # Operator-side UVC camera controls. "auto" = the IOKit backend on macOS (the browser exposes
     # almost no camera controls there), none elsewhere; tests inject a fake.
     uvc_backend: UvcBackend | None | Literal["auto"] = "auto",
+    # Meteor Remote API (MetPrint/MetIndustrial TCP server). None = hot-folder only (no spit, no
+    # per-layer handshake). Tests inject a client.
+    meteor_host: str | None = None,
+    meteor_port: int = 5555,
+    meteor_downlink_port: int = 5556,
+    meteor_client: MeteorClient | None = None,
+    meteor_cfg: Path | None = None,  # None = the cfg PrintEngine uses (registry) / $VPI_METEOR_CFG
 ) -> FastAPI:
     # Experiments (runs) root: explicit arg -> VPI_EXPERIMENTS_ROOT env -> persistent config ->
     # CWD/experiments (install-local fallback, flagged loudly). Mirrors the jobs-root logic so a
@@ -1159,6 +1202,25 @@ def create_app(
         controller.add_listener(persist_reference)
         app.state.events = events
         app.state.controller, app.state.recorder, app.state.printer = controller, recorder, printer
+        # Meteor Remote API: one owner per operator (downlink events must be acked by exactly one
+        # client). Connects lazily, so the operator still boots when MetPrint isn't running yet.
+        app.state.meteor = None
+        mclient = meteor_client or (
+            MeteorClient(meteor_host, meteor_port, meteor_downlink_port) if meteor_host else None
+        )
+        if mclient is not None:
+            _cfgp = resolve_cfg_path(meteor_cfg)
+            _base_hz = MeteorCfg.load(_cfgp).summary().get("tickle_freq_hz") if _cfgp else None
+            meteor_svc = MeteorService(
+                mclient,
+                snapshot_fn=controller.snapshot,
+                plan_fn=lambda: printer.plan or app.state.print_settings,
+                job_fn=lambda: app.state.job,
+                base_freq_hz=int(_base_hz) if _base_hz else None,
+            )
+            printer.meteor_exec = meteor_svc.run_step
+            printer.meteor_abort = meteor_svc.abort
+            app.state.meteor = meteor_svc
         app.state.print_settings = load_print_settings(root, controller.limits)
         app.state.priming = load_priming(root, controller.limits)
         app.state.primed = load_primed(root)
@@ -1201,6 +1263,8 @@ def create_app(
                 app.state.overview_source.close()
             recorder.stop()
             controller.stop()
+            if app.state.meteor is not None:
+                app.state.meteor.client.close()
 
     app = FastAPI(title="Vention Printer Interface", version=__version__, lifespan=lifespan)
     install_cross_origin_policy(app, site_origin=site_origin)
@@ -1916,8 +1980,142 @@ def create_app(
         Read-only (no motion, no firing). Firing itself is done by MetPrint from the hot folder;
         this only reports whether the selected job's RIP output is present + complete there, so the
         operator never sweeps the printhead over a bed that will receive no binder."""
+        svc: MeteorService | None = app.state.meteor
+        if svc is not None:
+            return {**svc.status(app.state.job).to_dict(), "remote_api": True}
         adapter = HotFolderMeteorAdapter(list(jobs.roots))
-        return adapter.status(app.state.job).to_dict()
+        return {**adapter.status(app.state.job).to_dict(), "remote_api": False}
+
+    def meteor_svc() -> MeteorService:
+        svc: MeteorService | None = app.state.meteor
+        if svc is None:
+            raise HTTPException(
+                409,
+                "Meteor Remote API not configured — start vpi-serve with --meteor-host "
+                "(localhost on the controller PC)",
+            )
+        return svc
+
+    @app.get("/api/meteor/telemetry")
+    def meteor_telemetry() -> dict[str, Any]:
+        """Head temperature, encoder, queued/last spits, per-layer confirms. Read-only."""
+        svc: MeteorService | None = app.state.meteor
+        if svc is None:
+            return {"enabled": False}
+        return svc.telemetry()
+
+    def _wait_printhead_still(timeout_s: float = 60.0) -> None:
+        deadline = time.monotonic() + timeout_s
+        time.sleep(0.3)  # let the controller register the move before trusting "complete"
+        while time.monotonic() < deadline:
+            tel = ctrl().snapshot().get("telemetry") or {}
+            if (tel.get("motion_complete") or {}).get(str(_PRINTHEAD_AXIS)) is True:
+                return
+            time.sleep(0.1)
+        raise HTTPException(409, "printhead did not reach the spittoon in time; nothing fired")
+
+    @app.post("/api/meteor/spit")
+    def meteor_spit(body: MeteorSpitBody) -> dict[str, Any]:
+        """Manual nozzle-clearing spit. Always position-interlocked (printhead stopped over the
+        spittoon = the plan's purge position), so it can never put binder on the bed.
+
+        - no print running: spit now; ``park`` first drives the printhead to the spittoon.
+        - print RUNNING (needs ``confirm_during_print``): only for Meteor-controlled prints; the
+          spit is queued and fires the next time the head stops over the spittoon.
+        - print PAUSED (needs ``confirm_during_print``): spit now if the head is over the spittoon.
+        """
+        svc = meteor_svc()
+        state = printer().state
+        busy = state in (PrintState.RUNNING, PrintState.PAUSED)
+        if busy and not body.confirm_during_print:
+            raise HTTPException(409, "a print is in progress — confirm to spit during the print")
+        if state == PrintState.RUNNING:
+            plan = printer().plan
+            if body.cancel:
+                svc.cancel_queued_spit()
+                ev("meteor_spit_cancelled")
+                return {"queued": False, "cancelled": True, "telemetry": svc.telemetry()}
+            if plan is None or not plan.meteor_control:
+                raise HTTPException(
+                    409,
+                    "this print isn't under Meteor control, so there's no safe spit window — "
+                    "pause with the printhead over the spittoon, then spit",
+                )
+            svc.queue_spit(body.count)
+            ev("meteor_spit_queued", {"count": body.count})
+            return {"queued": True, "fired": False, "count": body.count,
+                    "detail": "will spit the next time the printhead stops over the spittoon"}
+        if body.operator_confirms_position and busy:
+            raise HTTPException(409, "the by-eye position override isn't allowed during a print")
+        if body.park:
+            _park_printhead(svc, busy)
+        try:
+            rec_ = svc.spit(body.count, "manual" + (" (paused print)" if busy else ""),
+                            pcc=body.pcc, hdc=body.hdc, freq_hz=body.freq_hz,
+                            attested=body.operator_confirms_position)
+        except SpitInterlockError as exc:
+            raise HTTPException(409, f"not spitting: {exc}") from exc
+        except (ValueError, RuntimeError) as exc:
+            raise HTTPException(409, str(exc)) from exc
+        except (MeteorError, OSError, TimeoutError) as exc:
+            raise HTTPException(502, f"Meteor rejected the spit: {exc}") from exc
+        ev("meteor_spit", {"count": rec_.count, "position_mm": rec_.position_mm,
+                           "reason": rec_.reason})
+        return {"queued": False, "fired": True, "count": rec_.count,
+                "position_mm": rec_.position_mm, "reason": rec_.reason}
+
+    def _park_printhead(svc: MeteorService, busy: bool) -> None:
+        if busy:
+            raise HTTPException(409, "won't move the printhead during a paused print — "
+                                     "jog it to the spittoon yourself, then spit")
+        guarded(ctrl().move_absolute, _PRINTHEAD_AXIS, svc.spittoon_mm())
+        _wait_printhead_still()
+
+    @app.post("/api/meteor/clean")
+    def meteor_clean(body: MeteorCleanBody) -> dict[str, Any]:
+        """Timed clean: spit continuously for ``duration_s`` at ``freq_hz`` over the spittoon
+        (interlocked per ~1 s chunk). Not while a print runs; while paused only with
+        ``confirm_during_print``. Progress is in /api/meteor/telemetry ``clean``."""
+        svc = meteor_svc()
+        state = printer().state
+        if state == PrintState.RUNNING:
+            raise HTTPException(409, "can't clean while a print is running — pause it over the "
+                                     "spittoon first")
+        busy = state == PrintState.PAUSED
+        if busy and not body.confirm_during_print:
+            raise HTTPException(409, "a print is paused — confirm to clean during it")
+        if body.operator_confirms_position and busy:
+            raise HTTPException(409, "the by-eye position override isn't allowed during a print")
+        if body.park:
+            _park_printhead(svc, busy)
+        try:
+            job_ = svc.start_clean(body.duration_s, body.freq_hz, body.pcc, body.hdc,
+                                   attested=body.operator_confirms_position)
+        except SpitInterlockError as exc:
+            raise HTTPException(409, f"not cleaning: {exc}") from exc
+        except (ValueError, RuntimeError) as exc:
+            raise HTTPException(409, str(exc)) from exc
+        except (MeteorError, OSError, TimeoutError) as exc:
+            raise HTTPException(502, f"Meteor: {exc}") from exc
+        ev("meteor_clean", {k: job_[k] for k in ("duration_s", "freq_hz", "target", "total")})
+        return job_
+
+    @app.post("/api/meteor/clean/cancel")
+    def meteor_clean_cancel() -> dict[str, Any]:
+        svc = meteor_svc()
+        svc.cancel_clean()
+        ev("meteor_clean_cancel")
+        return {"cancelling": True, "clean": svc.clean_status()}
+
+    # Meteor control page: manual controls, live calibration, cfg/waveforms, restart.
+    app.include_router(
+        build_meteor_router(
+            svc_fn=lambda: app.state.meteor,
+            print_busy_fn=lambda: printer().state in (PrintState.RUNNING, PrintState.PAUSED),
+            event_fn=ev,
+            cfg_path=meteor_cfg,
+        )
+    )
 
     @app.post("/api/jobs/select")
     def select_job(body: JobSelectBody) -> dict[str, Any]:

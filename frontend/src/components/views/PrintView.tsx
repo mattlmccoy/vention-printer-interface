@@ -8,6 +8,7 @@ import { estimateDurationS } from "../../lib/estimate.ts";
 import { CrossSection } from "../CrossSection.tsx";
 import { RoutinePanel } from "../RoutinePanel.tsx";
 import { PrintConfigurator } from "./PrintConfigurator.tsx";
+import { PrintNozzleCard } from "../PrintNozzleCard.tsx";
 import { parseCaptures, type Capture } from "../../lib/vision.ts";
 import { layerAccuracySummary, parseLayerAccuracy, type LayerAccuracy } from "../../lib/motion.ts";
 import type { Call } from "./types.ts";
@@ -15,7 +16,7 @@ import type { Call } from "./types.ts";
 const CMP_STAGES = ["pre_jet", "post_jet", "post_heat"] as const;
 const CMP_STAGE_LABEL: Record<string, string> = { pre_jet: "pre-jet", post_jet: "post-jet", post_heat: "post-heat" };
 
-export function PrintView({ status, gates, call, base, onJob, onRuns }: { status: StatusPayload | null; gates: Gates; call: Call; base: string; onJob: () => void; onRuns: () => void }) {
+export function PrintView({ status, gates, call, base, onJob, onRuns, onMeteor }: { status: StatusPayload | null; gates: Gates; call: Call; base: string; onJob: () => void; onRuns: () => void; onMeteor?: () => void }) {
   const c = status?.controller;
   const r = status?.print;
   const t = c?.telemetry ?? null;
@@ -224,6 +225,8 @@ export function PrintView({ status, gates, call, base, onJob, onRuns }: { status
           <input type="checkbox" checked={!!r?.single_step} disabled={!gates.controllable} onChange={(e) => call("single-step", () => api.setSingleStep(e.target.checked))} /> single-step (pause after each step)
         </label>
       )}
+
+      <PrintNozzleCard status={status} onOpenMeteor={onMeteor} />
 
       {/* body — active shows the live print; otherwise configure + start (job or manual) right here */}
       {active ? (

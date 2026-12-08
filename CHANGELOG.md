@@ -3,6 +3,35 @@
 Notable changes to the Vention Printer Interface. Versions follow semantic versioning; each entry
 corresponds to a tagged merge to `main`.
 
+## v0.24.0 — 2026-12-08
+
+### Added
+- **Meteor control over the Meteor Remote API.** The operator now talks to MetIndustrial/MetPrint directly (JSON over TCP, ports 5555/5556) instead of only staging files in the hot folder. Enable it with `vpi-serve --meteor-host localhost` (or `$VPI_METEOR_HOST`).
+  - **New Meteor tab.** *Operate*: spit (count, head, frequency), timed clean (time × frequency, cancellable), head power, idle tickle, spit/tickle frequency, Meteor job queue and a test trigger. *Voltages & nozzles*: live head-voltage trims and missing-nozzle compensation. *Waveforms & setup*: waveform and drive voltage per head and waveform slots, written to the Meteor cfg with a backup and loaded by a MetIndustrial restart from the page.
+  - **Every spit is position-interlocked.** It fires only with the printhead stopped within 2 mm of the spittoon (the plan's purge position). With no controller connected, the operator can confirm the position by eye. That is refused during a print, ignored whenever a real position exists, and logged with each spit.
+  - **Opt-in Meteor control of a print (`meteor_control`).** The print queues its job on Meteor at setup, spits on the purge schedule, triggers each layer's page (external product detect or a software one), and checks the page reported Printed before the next recoat. A missed page faults the print instead of shifting every later layer. Off by default: plans compile exactly as before.
+  - **Spit during a print:** the Print tab has a spit card; mid-print it queues the spit for the next time the head stops over the spittoon.
+  - **Verified on the lab PC on 2026-12-08:** spits and a 5 s clean (45,000 fires per nozzle) on the Xaar 2002 through MetIndustrial, with no PrintEngine errors.
+- **Python client (`vention_printer_interface.meteor_remote`)** with a CLI: `python -m vention_printer_interface.meteor_remote status | spit | listen | …`. Stdlib only.
+
+### Fixed
+- **The print-settings TypeScript mirror ignored `purge_position_mm`.** The UI preview always held the purge at the printhead start position.
+
+### Notes
+- **Every Meteor calibration read on this head makes MetIndustrial log three harmless `Invalid row in GetVDefault` errors.** They are tagged as routine and never fault a print. MetIndustrial also re-reports its own error log lines as new errors; the client drops those copies.
+
+## v0.23.1 — 2026-11-13
+
+### Fixed
+- **Windows: after an update the operator would not restart.** An operator started on 2026-10-23 had outlived its scheduled-task run. It kept port 8020 and kept serving the old code, and every new task run exited at once (last result 3) because the port was taken.
+  - **New `deploy\restart-operator-service.ps1`:** stops every operator process for the port (whole process trees), starts the task, waits for `/api/health`, and warns if the version it reports is not this checkout's.
+  - **Refuses while busy:** it will not restart during a print, park macro, homing, recording or with the heater on, because restarting drops the printer connection. `-Force` overrides.
+  - **`install-operator-service.ps1` uses it,** so the installer gets the same clean stop and the same refusal while busy.
+- **Windows: the operator could open the wrong camera, or a scanner, for a role.** Found on the lab PC on 2026-11-13, after the cameras were replugged.
+  - **A scanner was listed as a camera.** "EPSON Perfection V39II" is an Image-class device, but its name has none of the words the filter looked for, so it was listed. That pushed every later camera one index along, and the fallback for unassigned roles made the scanner the science camera. An Image-class device now counts only when it runs the UVC camera driver (`usbvideo`).
+  - **Camera numbers did not match what OpenCV opens.** Each camera's index came from the Windows device list, assumed to match DirectShow's order, and on the lab PC the two ELPs came back in opposite orders. A role saved by camera id would then open the other camera. The index is now each camera's position in DirectShow's own list, read without opening any camera. If DirectShow can't be read, it falls back to the old order.
+  - **Tests now use the lab PC's real device list,** captured on 2026-11-13, in place of a made-up one.
+
 ## v0.23.0 — 2026-10-27
 
 ### Added
