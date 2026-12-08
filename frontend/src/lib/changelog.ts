@@ -11,14 +11,21 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.25.0",
+    date: "2026-12-08",
+    changes: [
+      "Drive the lab PC's Meteor from another computer: start the operator with --meteor-host <lab PC>, plus --meteor-path-map so MetPrint can open print jobs queued from there. The Meteor tab shows which host it drives.",
+      "vpi-serve, vpi-probe and vpi-monitor run from any folder after install.sh / install.ps1, and the installers keep the Meteor host for the background service.",
+      "Settings → Update & install shows the operator's version and, any time, the update command (the one the out-of-date banner shows), the full reinstall and the commands-only install, for each OS.",
+    ],
+  },
+  {
     version: "0.24.0",
     date: "2026-12-08",
     changes: [
       "New Meteor tab: spit (count, head, frequency) and timed clean, head power, idle tickle, Meteor queue, live head voltages and missing nozzles, and per-head waveform selection saved to the Meteor config. Needs the operator started with --meteor-host localhost.",
       "Every spit is interlocked to the printhead being stopped over the spittoon (the purge position). Mid-print, a spit is queued for the next spittoon stop.",
       "Opt-in Meteor control of a print: queue the job on Meteor, spit on the purge schedule, trigger each page and confirm it printed before the next recoat, so a missed page stops the print.",
-      "vpi-serve, vpi-probe and vpi-monitor run from any folder after install.sh / install.ps1, and the installers keep the Meteor host for the background service.",
-      "Settings → Update & install shows the operator's version and, any time, the update command (the one the out-of-date banner shows), the full reinstall and the commands-only install, for each OS.",
     ],
   },
   {

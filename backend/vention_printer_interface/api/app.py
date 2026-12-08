@@ -86,6 +86,7 @@ from vention_printer_interface.control.heater_model import exposure
 from vention_printer_interface.control.limits_store import load_limits, save_limits
 from vention_printer_interface.control.macros import MACROS, macro_steps
 from vention_printer_interface.control.meteor import HotFolderMeteorAdapter
+from vention_printer_interface.control.meteor_remote_adapter import LOCAL_HOSTS, parse_path_map
 from vention_printer_interface.control.meteor_service import (
     DEFAULT_MANUAL_SPIT_COUNT,
     MeteorService,
@@ -872,6 +873,8 @@ def create_app(
     meteor_downlink_port: int = 5556,
     meteor_client: MeteorClient | None = None,
     meteor_cfg: Path | None = None,  # None = the cfg PrintEngine uses (registry) / $VPI_METEOR_CFG
+    # Job paths on this machine -> the Meteor PC's (an operator on another PC): "SRC=DST".
+    meteor_path_map: str | None = None,
 ) -> FastAPI:
     # Experiments (runs) root: explicit arg -> VPI_EXPERIMENTS_ROOT env -> persistent config ->
     # CWD/experiments (install-local fallback, flagged loudly). Mirrors the jobs-root logic so a
@@ -1208,8 +1211,12 @@ def create_app(
         mclient = meteor_client or (
             MeteorClient(meteor_host, meteor_port, meteor_downlink_port) if meteor_host else None
         )
+        meteor_cfg_local = mclient is None or mclient.host.lower() in LOCAL_HOSTS
         if mclient is not None:
-            _cfgp = resolve_cfg_path(meteor_cfg)
+            # The cfg is read from THIS machine (registry / $VPI_METEOR_CFG), so only when Meteor
+            # runs here, or one is named explicitly. Another PC's own Meteor install would be the
+            # wrong cfg for a remote Meteor host.
+            _cfgp = resolve_cfg_path(meteor_cfg) if (meteor_cfg or meteor_cfg_local) else None
             _base_hz = MeteorCfg.load(_cfgp).summary().get("tickle_freq_hz") if _cfgp else None
             meteor_svc = MeteorService(
                 mclient,
@@ -1217,6 +1224,7 @@ def create_app(
                 plan_fn=lambda: printer.plan or app.state.print_settings,
                 job_fn=lambda: app.state.job,
                 base_freq_hz=int(_base_hz) if _base_hz else None,
+                path_map=parse_path_map(meteor_path_map),
             )
             printer.meteor_exec = meteor_svc.run_step
             printer.meteor_abort = meteor_svc.abort

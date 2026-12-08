@@ -3,6 +3,23 @@
 Notable changes to the Vention Printer Interface. Versions follow semantic versioning; each entry
 corresponds to a tagged merge to `main`.
 
+## v0.25.0 — 2026-12-08
+
+### Added
+- **Drive the lab PC's Meteor from another computer (e.g. a Mac).** Start the operator with `--meteor-host <lab PC>`; MetIndustrial accepts several clients and sends its events to all of them, so it runs alongside the lab PC's own operator (checked on the lab PC on 2026-12-08).
+  - **`--meteor-path-map SRC=DST`** (or `$VPI_METEOR_PATH_MAP`): MetPrint opens job files itself, so a print queued from another machine needs its paths translated, e.g. `"/Users/me/GaTech Dropbox=C:\Users\me\GaTech Dropbox"`. Without it, queuing a print on a remote Meteor stops with that instruction instead of sending a path MetPrint can't open.
+  - **The Meteor config stays on the Meteor PC.** A remote operator no longer reads its own machine's Meteor cfg; the Waveforms & setup tab says to edit it from the lab PC.
+  - **Spit frequency with no known base:** a spit or clean at a frequency leaves it set and makes it the base (an operator on another PC can't read the cfg's tickle frequency to restore).
+  - The Meteor tab shows which host it is driving.
+  - The macOS/Linux installers pass `VPI_METEOR_PATH_MAP` to the background service.
+- **`vpi-serve`, `vpi-probe` and `vpi-monitor` run from any folder.** `install.sh` and `install.ps1` now install them with `uv tool install --editable`, so they run the checkout's code and pulling updates them. Before, they only worked as `uv run …` from inside `backend/`.
+- **Settings → Update & install.** Shows whether the operator matches the console and, at any time, the update command the out-of-date banner shows, the full install/repair one-liner, and the commands-only install, for macOS, Windows or Linux (the operator's OS first).
+- **The update command also refreshes the `vpi-*` commands,** and on Windows restarts through `deploy\restart-operator-service.ps1` instead of Stop/Start-ScheduledTask, which could leave an old operator holding the port.
+- **Installers pass a Meteor host to the background service.** On Windows, `-MeteorHost` defaults to `localhost` when Meteor is installed on the PC (`-MeteorHost none` turns it off). On macOS and Linux, set `VPI_METEOR_HOST`. Re-running an installer no longer drops `--meteor-host`.
+
+### Fixed
+- **`.\install.ps1` failed to parse under Windows PowerShell 5.1 when run from a checkout.** Em-dashes in its strings were misread without a BOM; they are now plain hyphens. The `irm … | iex` install was not affected.
+
 ## v0.24.0 — 2026-12-08
 
 ### Added
@@ -13,13 +30,8 @@ corresponds to a tagged merge to `main`.
   - **Spit during a print:** the Print tab has a spit card; mid-print it queues the spit for the next time the head stops over the spittoon.
   - **Verified on the lab PC on 2026-12-08:** spits and a 5 s clean (45,000 fires per nozzle) on the Xaar 2002 through MetIndustrial, with no PrintEngine errors.
 - **Python client (`vention_printer_interface.meteor_remote`)** with a CLI: `python -m vention_printer_interface.meteor_remote status | spit | listen | …`. Stdlib only.
-- **`vpi-serve`, `vpi-probe` and `vpi-monitor` run from any folder.** `install.sh` and `install.ps1` now install them with `uv tool install --editable`, so they run the checkout's code and pulling updates them. Before, they only worked as `uv run …` from inside `backend/`.
-- **Settings → Update & install.** Shows whether the operator matches the console and, at any time, the update command the out-of-date banner shows, the full install/repair one-liner, and the commands-only install, for macOS, Windows or Linux (the operator's OS first).
-- **The update command also refreshes the `vpi-*` commands,** and on Windows restarts through `deploy\restart-operator-service.ps1` instead of Stop/Start-ScheduledTask, which could leave an old operator holding the port.
-- **Installers pass a Meteor host to the background service.** On Windows, `-MeteorHost` defaults to `localhost` when Meteor is installed on the PC (`-MeteorHost none` turns it off). On macOS and Linux, set `VPI_METEOR_HOST`. Re-running an installer no longer drops `--meteor-host`.
 
 ### Fixed
-- **`.\install.ps1` failed to parse under Windows PowerShell 5.1 when run from a checkout.** Em-dashes in its strings were misread without a BOM; they are now plain hyphens. The `irm … | iex` install was not affected.
 - **The print-settings TypeScript mirror ignored `purge_position_mm`.** The UI preview always held the purge at the printhead start position.
 
 ### Notes

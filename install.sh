@@ -10,6 +10,7 @@
 #   VPI_IP=192.168.0.2                      # attach the real MachineMotion at startup
 #   VPI_JOBS_ROOT="/path/to/MetPrint Hot Folder"
 #   VPI_METEOR_HOST=<controller PC>          # drive MetPrint/MetIndustrial over its Remote API
+#   VPI_METEOR_PATH_MAP="<local Dropbox>=<Meteor PC's Dropbox>"   # so MetPrint opens jobs queued here
 # Also installs vpi-serve / vpi-probe / vpi-monitor as commands you can run from any folder.
 set -euo pipefail
 
@@ -78,6 +79,7 @@ else
   [ -n "${VPI_IP:-}" ] && EXTRA="$EXTRA --ip $VPI_IP"
   [ -n "${VPI_JOBS_ROOT:-}" ] && EXTRA="$EXTRA --jobs-root \"$VPI_JOBS_ROOT\""
   [ -n "${VPI_METEOR_HOST:-}" ] && EXTRA="$EXTRA --meteor-host $VPI_METEOR_HOST"
+  [ -n "${VPI_METEOR_PATH_MAP:-}" ] && EXTRA="$EXTRA --meteor-path-map \"$VPI_METEOR_PATH_MAP\""
   cat > "$HOME/.config/systemd/user/vpi-operator.service" <<UNIT
 [Unit]
 Description=Binder Jet Console operator

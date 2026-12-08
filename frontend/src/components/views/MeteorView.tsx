@@ -121,6 +121,7 @@ function StatusStrip({ tel, ov, busy, onRefresh }: { tel: MeteorTelemetry | null
         <div className="mtr-stat">
           <span className="k">Meteor</span>
           <span className="v"><i className={`mtr-dot ${tel?.reachable ? "ok" : ""}`} />{tel?.reachable ? (tel.app?.name.replace(".exe", "") ?? "connected") : "offline"}
+            {tel?.local === false && tel.host && <small>on {tel.host}</small>}
             {tel?.reachable && <small>{tel.downlink ? "events on" : "events off"}</small>}</span>
         </div>
         <div className="mtr-stat"><span className="k">Head temp</span><span className="v">{temp != null ? `${temp.toFixed(1)} °C` : "—"}{temp === 0 && <small>heads off?</small>}</span></div>

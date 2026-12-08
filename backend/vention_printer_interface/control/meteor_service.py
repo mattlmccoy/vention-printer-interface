@@ -64,9 +64,10 @@ class MeteorService:
         job_fn: Callable[[], JobInfo | None],
         tolerance_mm: float = SPIT_TOLERANCE_MM,
         base_freq_hz: int | None = None,
+        path_map: tuple[str, str] | None = None,
     ) -> None:
         self.client = client
-        self.adapter = RemoteApiMeteorAdapter(client)
+        self.adapter = RemoteApiMeteorAdapter(client, path_map=path_map)
         self._snapshot_fn, self._plan_fn, self._job_fn = snapshot_fn, plan_fn, job_fn
         self.tolerance_mm = tolerance_mm
         self._lock = threading.Lock()  # serializes spits (manual vs scheduled)
@@ -155,6 +156,10 @@ class MeteorService:
             if temp and self.base_freq_hz:
                 time.sleep(count / float(freq_hz) + 0.05)  # type: ignore[arg-type]
                 self.client.set_spit_frequency(self.base_freq_hz)
+            elif temp:
+                # No known base to return to (an operator on another PC can't read Meteor's
+                # cfg): the frequency stays, so it becomes the base, as if set explicitly.
+                self.base_freq_hz = int(freq_hz)  # type: ignore[arg-type]
 
     def spit(self, count: int, reason: str, layer: int | None = None,
              plan: PrintSettings | None = None, *, pcc: int = 0, hdc: int = 0,
@@ -272,6 +277,8 @@ class MeteorService:
             try:
                 if self.base_freq_hz and self.base_freq_hz != freq:
                     self.client.set_spit_frequency(self.base_freq_hz)
+                elif not self.base_freq_hz:
+                    self.base_freq_hz = freq  # no known base (remote operator): it stays
             except Exception as exc:  # noqa: BLE001
                 log.warning("could not restore spit frequency: %s", exc)
             if job["fired"]:
