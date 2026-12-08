@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { operatorBehind, detectOs, updateCommand, inPlaceUpdateCommand, mismatchAdvice, osFromPlatform, type Os } from "./update.ts";
+import { operatorBehind, detectOs, updateCommand, inPlaceUpdateCommand, cliInstallCommand, mismatchAdvice, osFromPlatform, type Os } from "./update.ts";
 
 test("operatorBehind is true only when the operator version is older than the site's", () => {
   assert.equal(operatorBehind("0.1.9", "0.2.0"), true);    // behind
@@ -45,16 +45,25 @@ test("the operator's OS comes from its own platform string (it may not be the br
   assert.equal(osFromPlatform("Plan9"), null);
 });
 
-test("the in-place update switches to main, pulls, syncs WITH the plots extra, and restarts the service", () => {
+test("the in-place update switches to main, pulls, syncs WITH the plots extra, refreshes the commands, and restarts the service", () => {
   const mac = inPlaceUpdateCommand("mac").command;
   assert.match(mac, /git checkout main && git pull --ff-only/);
   assert.match(mac, /uv sync --inexact --extra plots/);
+  assert.match(mac, /uv tool install --editable \. --reinstall --force/);
   assert.match(mac, /launchctl kickstart -k gui\/\$\(id -u\)\/com\.binderjet\.operator/);
   assert.doesNotMatch(mac, /install\.sh/); // re-installing regenerates the plist and drops its flags
   const win = inPlaceUpdateCommand("windows").command;
   assert.match(win, /git checkout main; git pull --ff-only/);
-  assert.match(win, /Stop-ScheduledTask -TaskName "Binder Jet Console operator"; Start-ScheduledTask -TaskName "Binder Jet Console operator"/);
+  assert.match(win, /uv tool install --editable \. --reinstall --force/);
+  // the restart script, not Stop/Start-ScheduledTask: an operator that outlived its task kept old code
+  assert.match(win, /powershell -ExecutionPolicy Bypass -File \.\\deploy\\restart-operator-service\.ps1$/);
+  assert.doesNotMatch(win, /Stop-ScheduledTask/);
   assert.match(inPlaceUpdateCommand("linux").command, /systemctl --user restart vpi-operator\.service/);
+});
+
+test("the commands-only install is editable and adds uv's tool folder to PATH", () => {
+  assert.match(cliInstallCommand("mac").command, /^uv tool install --editable ~\/vention-printer-interface\/backend .*&& uv tool update-shell$/);
+  assert.match(cliInstallCommand("windows").command, /^uv tool install --editable \$HOME\\vention-printer-interface\\backend .*; uv tool update-shell$/);
 });
 
 test("operator older than the console: update the operator", () => {
