@@ -14,6 +14,8 @@ corresponds to a tagged merge to `main`.
   - **Verified on the lab PC on 2026-12-08:** spits and a 5 s clean (45,000 fires per nozzle) on the Xaar 2002 through MetIndustrial, with no PrintEngine errors.
 - **Python client (`vention_printer_interface.meteor_remote`)** with a CLI: `python -m vention_printer_interface.meteor_remote status | spit | listen | …`. Stdlib only.
 - **`vpi-serve`, `vpi-probe` and `vpi-monitor` run from any folder.** `install.sh` and `install.ps1` now install them with `uv tool install --editable`, so they run the checkout's code and pulling updates them. Before, they only worked as `uv run …` from inside `backend/`.
+- **Settings → Update & install.** Shows whether the operator matches the console and, at any time, the update command the out-of-date banner shows, the full install/repair one-liner, and the commands-only install, for macOS, Windows or Linux (the operator's OS first).
+- **The update command also refreshes the `vpi-*` commands,** and on Windows restarts through `deploy\restart-operator-service.ps1` instead of Stop/Start-ScheduledTask, which could leave an old operator holding the port.
 - **Installers pass a Meteor host to the background service.** On Windows, `-MeteorHost` defaults to `localhost` when Meteor is installed on the PC (`-MeteorHost none` turns it off). On macOS and Linux, set `VPI_METEOR_HOST`. Re-running an installer no longer drops `--meteor-host`.
 
 ### Fixed
