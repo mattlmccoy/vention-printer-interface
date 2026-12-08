@@ -1,0 +1,473 @@
+import { useEffect, useState } from "react";
+import { api, type MeteorCalibration, type MeteorCfg, type MeteorOverview, type MeteorTelemetry } from "../../lib/api.ts";
+import { cleanMeteorMessage, formatMissing, formatVoltages, headTargets, parseMissing, parseVoltages, voltageLabels } from "../../lib/meteor.ts";
+import type { Gates } from "../../lib/format.ts";
+import type { StatusPayload } from "../../lib/telemetry.ts";
+import { NozzleControls } from "../meteor/NozzleControls.tsx";
+import { ConfirmButton, Field, NumIn, Result, useAction } from "../meteor/ui.tsx";
+import { Toggle } from "../Toggle.tsx";
+import type { Call } from "./types.ts";
+
+type Tab = "operate" | "tune" | "setup";
+type Nested = Record<string, Record<string, string>>;
+const TABS: Array<[Tab, string]> = [["operate", "Operate"], ["tune", "Voltages & nozzles"], ["setup", "Waveforms & setup"]];
+const clock = (t: number) => new Date(t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+
+/** Meteor control: printhead status, nozzle clearing (spit / clean), head + queue controls, live
+ *  voltage trims and nozzle compensation, waveform/cfg setup. All through the operator
+ *  (vpi-serve --meteor-host), which interlocks every spit and blocks risky actions mid-print. */
+export function MeteorView({ status, gates }: { status: StatusPayload | null; gates: Gates; call: Call }) {
+  const [tab, setTab] = useState<Tab>("operate");
+  const [tel, setTel] = useState<MeteorTelemetry | null>(null);
+  const [ov, setOv] = useState<MeteorOverview | null>(null);
+  const [cfg, setCfg] = useState<MeteorCfg | null>(null);
+  const [cal, setCal] = useState<MeteorCalibration | null>(null);
+  const busy = gates.printActive;
+
+  const loadTel = () => api.meteorTelemetry().then(setTel).catch(() => setTel(null));
+  const loadOv = () => api.meteorOverview().then(setOv).catch(() => setOv(null));
+  const loadCfg = () => api.meteorConfig().then(setCfg).catch(() => setCfg(null));
+  // Each calibration read makes MetIndustrial log 3 harmless errors, so read it only on demand.
+  const loadCal = () => api.meteorCalibration().then(setCal).catch(() => setCal(null));
+  useEffect(() => { loadTel(); loadOv(); loadCfg(); }, [gates.reachable]);
+  useEffect(() => { if (tab !== "operate" && cal == null) loadCal(); }, [tab]);
+  useEffect(() => {
+    const a = setInterval(loadTel, 1500);
+    const b = setInterval(loadOv, 5000);
+    return () => { clearInterval(a); clearInterval(b); };
+  }, []);
+
+  if (tel && !tel.enabled) {
+    return (
+      <div className="mtr">
+        <div className="mtr-head"><h2>Meteor control</h2></div>
+        <div className="mtr-card">
+          <h3>Not connected to Meteor</h3>
+          <p className="sub">This operator was started without the Meteor Remote API. On the controller PC run it with:</p>
+          <pre style={{ margin: 0 }}>uv run vpi-serve --backend machinemotion --ip 192.168.0.2 --meteor-host localhost</pre>
+          <p className="sub" style={{ marginTop: 12 }}>MetIndustrial/MetPrint needs Setup → System Configuration → Meteor Remote API → “Accept TCP Commands” (ports 5555/5556).</p>
+        </div>
+      </div>
+    );
+  }
+
+  const targets = headTargets(cfg?.head_drivers ?? []);
+  return (
+    <div className="mtr">
+      <div className="mtr-head">
+        <h2>Meteor control</h2>
+        {busy && <span className="chip warn">print in progress</span>}
+        <nav className="mtr-tabs">{TABS.map(([k, label]) => <button key={k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{label}</button>)}</nav>
+      </div>
+      <StatusStrip tel={tel} ov={ov} busy={busy} onRefresh={() => { loadTel(); loadOv(); loadCfg(); }} />
+
+      {tab === "operate" && (
+        <div className="mtr-grid">
+          <div className="mtr-card">
+            <h3>Clear nozzles</h3>
+            <p className="sub">Fires only with the printhead stopped over the spittoon — never onto the bed.</p>
+            <NozzleControls status={status} tel={tel} targets={targets} onChanged={loadTel} />
+            <div className="mtr-sect">
+              <div className="t">Recent</div>
+              {(tel?.spits?.length ?? 0) === 0 ? <div className="mtr-empty">Nothing fired yet this session.</div> : (
+                <div className="mtr-log">
+                  {tel!.spits!.slice(-6).reverse().flatMap((s, i) => [
+                    <span key={`t${i}`}>{clock(s.t)}</span>, <b key={`c${i}`}>×{s.count.toLocaleString()}</b>,
+                    <span key={`r${i}`}>{s.reason}{s.layer != null ? ` · layer ${s.layer}` : ""}</span>,
+                  ])}
+                </div>
+              )}
+            </div>
+          </div>
+          <div className="mtr-col">
+            <PrintheadCard busy={busy} baseHz={tel?.base_freq_hz ?? cfg?.tickle_freq_hz ?? null} onChanged={loadTel} />
+            <QueueCard ov={ov} busy={busy} onChanged={loadOv} confirms={tel?.confirms ?? []} />
+          </div>
+        </div>
+      )}
+
+      {tab === "tune" && (
+        <div className="mtr-grid">
+          <VoltageCard cal={cal} cfg={cfg} busy={busy} onSaved={setCal} />
+          <MissingNozzlesCard cal={cal} busy={busy} onSaved={setCal} />
+        </div>
+      )}
+
+      {tab === "setup" && (
+        <div className="mtr-grid">
+          <WaveformCard cfg={cfg} busy={busy} onSaved={setCfg} canRestart={Boolean(tel?.local && tel?.app)} />
+          <SystemCard cfg={cfg} cal={cal} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+function StatusStrip({ tel, ov, busy, onRefresh }: { tel: MeteorTelemetry | null; ov: MeteorOverview | null; busy: boolean; onRefresh: () => void }) {
+  const [showRoutine, setShowRoutine] = useState(false);
+  const [res, run] = useAction();
+  const enc = typeof tel?.encoder === "object" ? tel.encoder : null;
+  const temp = typeof tel?.head_temp_c === "number" ? tel.head_temp_c : null;
+  const queue = Array.isArray(ov?.queue) ? ov.queue : [];
+  const job = ov?.current_job?.jobId ? ov.current_job : null;
+  const mode = typeof ov?.print_mode === "string" ? ov.print_mode : "—";
+  const errs = tel?.errors ?? [];
+  const real = errs.filter((e) => !e.benign);
+  const routine = errs.filter((e) => e.benign);
+  const shown = showRoutine ? errs : real;
+  return (
+    <>
+      <div className="mtr-strip">
+        <div className="mtr-stat">
+          <span className="k">Meteor</span>
+          <span className="v"><i className={`mtr-dot ${tel?.reachable ? "ok" : ""}`} />{tel?.reachable ? (tel.app?.name.replace(".exe", "") ?? "connected") : "offline"}
+            {tel?.reachable && <small>{tel.downlink ? "events on" : "events off"}</small>}</span>
+        </div>
+        <div className="mtr-stat"><span className="k">Head temp</span><span className="v">{temp != null ? `${temp.toFixed(1)} °C` : "—"}{temp === 0 && <small>heads off?</small>}</span></div>
+        <div className="mtr-stat"><span className="k">Encoder</span><span className="v">{enc?.scanningabsxcount ?? "—"}<small>px · {enc?.frequency ?? 0} Hz</small></span></div>
+        <div className="mtr-stat"><span className="k">Print mode</span><span className="v">{mode}</span></div>
+        <div className="mtr-stat"><span className="k">Job</span><span className="v">{job ? job.jobId : queue.length ? `${queue.length} queued` : "none"}{job && <small>{job.jobState} · {job.printedNum ?? 0} printed</small>}</span></div>
+        <div className="mtr-actions">
+          <button className="mtr-btn ghost" onClick={onRefresh}>Refresh</button>
+          {tel?.local && tel.app && (
+            <ConfirmButton label="Restart" confirm={`Restart ${tel.app.name.replace(".exe", "")}?`} yes="Restart" disabled={busy}
+              title={busy ? "Not while a print is in progress" : "Shut down and relaunch MetIndustrial (loads cfg changes)"}
+              onConfirm={() => run("Restart", () => api.meteorRestart(), () => "Restarting — reconnects in about 20 s.")} />
+          )}
+          {tel?.local && !tel.app && (
+            <button className="mtr-btn" onClick={() => run("Launch", () => api.meteorRestart("MetIndustrial.exe"), () => "Launching MetIndustrial…")}>Launch MetIndustrial</button>
+          )}
+        </div>
+      </div>
+      <Result state={res} />
+      {shown.length > 0 && (
+        <div className="mtr-alert">
+          <b>PrintEngine</b>
+          <span>{shown.slice(-3).reverse().map((e) => `${clock(e.t)} ${cleanMeteorMessage(e.text)}`).join(" · ")}</span>
+        </div>
+      )}
+      {routine.length > 0 && (
+        <div className="mtr-note">
+          {routine.length} routine Meteor message{routine.length === 1 ? "" : "s"} {showRoutine ? "shown" : "hidden"} (calibration reads log “Invalid row in GetVDefault”; harmless).{" "}
+          <button onClick={() => setShowRoutine(!showRoutine)}>{showRoutine ? "hide" : "show"}</button>
+        </div>
+      )}
+    </>
+  );
+}
+
+function PrintheadCard({ busy, baseHz, onChanged }: { busy: boolean; baseHz: number | null; onChanged: () => void }) {
+  const [hz, setHz] = useState<number | null>(baseHz);
+  const [res, run] = useAction();
+  useEffect(() => { if (baseHz != null) setHz(baseHz); }, [baseHz]);
+  const duringPrint = busy ? "Print in progress — " : "";
+  return (
+    <div className="mtr-card">
+      <h3>Printhead</h3>
+      <div className="mtr-row">
+        <div className="l"><b>Head power</b><span>{busy ? "Locked while a print is in progress" : "All heads on PCC 1"}</span></div>
+        <ConfirmButton label="On" confirm="Power heads on?" yes="On" disabled={busy} onConfirm={() => run("Heads on", () => api.meteorHeadPower(true), () => "Heads powering on.")} />
+        <ConfirmButton label="Off" confirm="Power off? Ink can dry in the nozzles." yes="Off" tone="danger" disabled={busy} onConfirm={() => run("Heads off", () => api.meteorHeadPower(false), () => "Heads powered off.")} />
+      </div>
+      <div className="mtr-row">
+        <div className="l"><b>Idle tickle</b><span>Sub-jetting pulses while the head is still</span></div>
+        <ConfirmButton label="On" confirm={busy ? `${duringPrint}tickle on?` : null} yes="On" onConfirm={() => run("Tickle on", () => api.meteorTickle(true, busy), () => "Idle tickle on.")} />
+        <ConfirmButton label="Off" confirm={busy ? `${duringPrint}tickle off?` : null} yes="Off" onConfirm={() => run("Tickle off", () => api.meteorTickle(false, busy), () => "Idle tickle off.")} />
+      </div>
+      <div className="mtr-row">
+        <div className="l"><b>Spit / tickle frequency</b><span>Default for spits, cleans and idle tickle · until Meteor restarts</span></div>
+        <NumIn value={hz} onChange={setHz} min={82} max={100000} width={96} className="mtr-num" />
+        <ConfirmButton label="Set" confirm={busy ? `${duringPrint}change frequency?` : null} yes="Set"
+          disabled={hz == null || hz < 82 || hz > 100000}
+          onConfirm={() => run("Set frequency", () => api.meteorTickleFrequency(hz!, busy).then(onChanged), () => `Frequency set to ${hz!.toLocaleString()} Hz.`)} />
+      </div>
+      <Result state={res} />
+    </div>
+  );
+}
+
+function QueueCard({ ov, busy, onChanged, confirms }: {
+  ov: MeteorOverview | null; busy: boolean; onChanged: () => void; confirms: Array<{ layer: number; state: string; waited_s: number }>;
+}) {
+  const [res, run] = useAction();
+  const queue = Array.isArray(ov?.queue) ? ov.queue : [];
+  const job = ov?.current_job?.jobId ? ov.current_job : null;
+  const op = (operate: string, label: string, jobid = "") => run(label, () => api.meteorQueue(operate, jobid, busy).then(onChanged), () => `${label} — done.`);
+  return (
+    <div className="mtr-card">
+      <h3>Meteor job queue</h3>
+      <p className="sub">{job ? `${job.jobId} · ${job.jobState} · ${job.printedNum ?? 0} printed` : queue.length ? `${queue.length} job set(s) queued` : "Empty — the print routine queues its own job when Meteor control is on."}</p>
+      <div className="mtr-btns" style={{ marginTop: 0 }}>
+        <button className="mtr-btn" disabled={busy} title={busy ? "The print routine drives the queue during a print" : undefined} onClick={() => op("start", "Start queue")}>Start</button>
+        <ConfirmButton label="Pause" confirm={busy ? "Pause Meteor mid-print?" : null} yes="Pause" onConfirm={() => op("pause", "Pause")} />
+        <ConfirmButton label="Resume" confirm={busy ? "Resume Meteor mid-print?" : null} yes="Resume" onConfirm={() => op("unpause", "Resume")} />
+        <ConfirmButton label="Stop" confirm={busy ? "Stop Meteor? The print faults at its next page check." : null} yes="Stop" tone="danger" onConfirm={() => op("stop", "Stop")} />
+      </div>
+      {queue.length > 0 && (
+        <div className="mtr-chips" style={{ marginTop: 12 }}>
+          {queue.map((id) => (
+            <span key={id} className="mtr-chip">{id}
+              {!busy && <ConfirmButton label="×" confirm={`Delete ${id}?`} yes="Delete" tone="danger" onConfirm={() => op("delete", `Delete ${id}`, id)} />}
+            </span>
+          ))}
+        </div>
+      )}
+      <div className="mtr-sect">
+        <div className="t">Test trigger <span>one software product detect — the next queued page prints on the next pass</span></div>
+        <ConfirmButton label="Fire test trigger" confirm="Fire a product detect now?" yes="Fire" tone="danger" disabled={busy}
+          onConfirm={() => run("Test trigger", api.meteorForcePd, () => "Product detect sent.")} />
+      </div>
+      {confirms.length > 0 && (
+        <div className="mtr-sect">
+          <div className="t">Page confirmations</div>
+          <div className="mtr-log">
+            {confirms.slice(-6).reverse().flatMap((c, i) => [
+              <span key={`l${i}`}>layer {c.layer}</span>, <b key={`s${i}`}>{c.state}</b>, <span key={`w${i}`}>{c.waited_s.toFixed(2)} s</span>,
+            ])}
+          </div>
+        </div>
+      )}
+      <Result state={res} />
+    </div>
+  );
+}
+
+function VoltageCard({ cal, cfg, busy, onSaved }: { cal: MeteorCalibration | null; cfg: MeteorCfg | null; busy: boolean; onSaved: (c: MeteorCalibration) => void }) {
+  const hv = (cal?.HeadVoltages ?? {}) as Nested;
+  const [draft, setDraft] = useState<Nested>({});
+  const [res, run] = useAction();
+  useEffect(() => { setDraft(JSON.parse(JSON.stringify(hv)) as Nested); }, [JSON.stringify(hv)]);
+  const headType = cfg?.head_type ?? "";
+  // Xaar 2002 reports Vhead + 4 row trims + 3 spare entries: show 5, preserve the spares.
+  const shownN = headType === "Xaar200X" ? 5 : 8;
+  const heads = Object.entries(draft).flatMap(([plane, hs]) => Object.keys(hs).map((head) => ({ plane, head })));
+  const n = Math.min(shownN, Math.max(0, ...heads.map(({ plane, head }) => parseVoltages(draft[plane][head]).length)));
+  const labels = voltageLabels(headType, n);
+  const dirty = JSON.stringify(draft) !== JSON.stringify(hv);
+  const set = (plane: string, head: string, i: number, v: number | null) => {
+    const arr = parseVoltages(draft[plane]?.[head] ?? "");
+    while (arr.length <= i) arr.push(null);
+    arr[i] = v;
+    setDraft({ ...draft, [plane]: { ...draft[plane], [head]: formatVoltages(arr) } });
+  };
+  return (
+    <div className="mtr-card">
+      <h3>Head voltages</h3>
+      <p className="sub">Live — Meteor applies and saves these to its config.{cfg?.force_immediate_voltage_update === "1" ? " Takes effect mid-print." : " Mid-print changes need “live voltage updates” (Waveforms & setup)."}</p>
+      {cal == null ? <div className="mtr-empty">Loading from Meteor…</div> : heads.length === 0 ? <div className="mtr-empty">Meteor reported no voltages.</div> : (
+        <div style={{ display: "grid", gap: 14 }}>
+          {heads.map(({ plane, head }) => {
+            const vals = parseVoltages(draft[plane][head]);
+            const orig = parseVoltages(hv[plane]?.[head] ?? "");
+            return (
+              <div key={`${plane}:${head}`}>
+                {heads.length > 1 && <div className="mtr-note" style={{ marginBottom: 8 }}>Plane {plane} · head {head}</div>}
+                <div className="mtr-fields">
+                  {labels.map((l, i) => (
+                    <Field key={i} label={l.replace(" (V)", " (V)")}>
+                      <NumIn value={vals[i] ?? null} onChange={(v) => set(plane, head, i, v)} step={i === 0 ? 0.1 : 0.0625} width={92}
+                        className={vals[i] !== orig[i] ? "dirty" : ""} />
+                    </Field>
+                  ))}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+      <div className="mtr-btns">
+        <ConfirmButton tone="primary" label="Apply" disabled={!dirty} yes="Apply"
+          confirm={busy ? "Print in progress — change voltages now?" : "Apply these voltages to the heads?"}
+          onConfirm={() => run("Apply voltages", () => api.meteorSetCalibration({ HeadVoltages: draft }, busy).then((r) => onSaved(r.calibration)), () => "Voltages applied.")} />
+        <button className="mtr-btn ghost" disabled={!dirty} onClick={() => setDraft(JSON.parse(JSON.stringify(hv)) as Nested)}>Reset</button>
+      </div>
+      <Result state={res} />
+      <div className="mtr-note" style={{ marginTop: 10 }}>Meteor refuses changes while its own Setup window is open.</div>
+    </div>
+  );
+}
+
+function MissingNozzlesCard({ cal, busy, onSaved }: { cal: MeteorCalibration | null; busy: boolean; onSaved: (c: MeteorCalibration) => void }) {
+  const mn = (cal?.MissingNozzles ?? {}) as Record<string, string>;
+  const [draft, setDraft] = useState<Record<string, string>>({});
+  const [add, setAdd] = useState<Record<string, string>>({});
+  const [res, run] = useAction();
+  useEffect(() => { setDraft({ ...mn }); }, [JSON.stringify(mn)]);
+  const dirty = JSON.stringify(draft) !== JSON.stringify(mn);
+  return (
+    <div className="mtr-card">
+      <h3>Missing nozzles</h3>
+      <p className="sub">Meteor stops firing these and compensates with their neighbours.</p>
+      {cal == null ? <div className="mtr-empty">Loading from Meteor…</div> : Object.entries(draft).map(([plane, str]) => {
+        const list = parseMissing(str);
+        return (
+          <div key={plane} style={{ marginBottom: 14 }}>
+            <div className="mtr-note" style={{ marginBottom: 8 }}>Plane {plane}</div>
+            <div className="mtr-chips">
+              {list.length === 0 && <span className="mtr-empty">None</span>}
+              {list.map((m) => (
+                <span key={`${m.head}:${m.nozzle}`} className="mtr-chip">head {m.head} · #{m.nozzle}
+                  <button title="remove" onClick={() => setDraft({ ...draft, [plane]: formatMissing(list.filter((x) => x !== m)) })}>×</button></span>
+              ))}
+            </div>
+            <div className="mtr-fields" style={{ marginTop: 10 }}>
+              <Field label="Add (head:nozzle, …)"><input type="text" style={{ width: 200 }} placeholder="1:512, 1:1033" value={add[plane] ?? ""} onChange={(e) => setAdd({ ...add, [plane]: e.target.value })} /></Field>
+              <button className="mtr-btn" disabled={!parseMissing(add[plane] ?? "").length}
+                onClick={() => { setDraft({ ...draft, [plane]: formatMissing([...list, ...parseMissing(add[plane] ?? "")]) }); setAdd({ ...add, [plane]: "" }); }}>Add</button>
+            </div>
+          </div>
+        );
+      })}
+      <div className="mtr-btns">
+        <ConfirmButton tone="primary" label="Apply" disabled={!dirty} yes="Apply"
+          confirm={busy ? "Print in progress — change compensation now?" : "Apply nozzle compensation?"}
+          onConfirm={() => run("Apply nozzles", () => api.meteorSetCalibration({ MissingNozzles: draft }, busy).then((r) => onSaved(r.calibration)), () => "Nozzle compensation applied.")} />
+        <button className="mtr-btn ghost" disabled={!dirty} onClick={() => setDraft({ ...mn })}>Reset</button>
+      </div>
+      <Result state={res} />
+    </div>
+  );
+}
+
+function WaveformCard({ cfg, busy, onSaved, canRestart }: { cfg: MeteorCfg | null; busy: boolean; onSaved: (c: MeteorCfg) => void; canRestart: boolean }) {
+  const [rows, setRows] = useState<Record<string, { waveform_idx: number; head_voltage: number | null }>>({});
+  const [slot, setSlot] = useState<number | null>(30);
+  const [slotFile, setSlotFile] = useState("");
+  const [files, setFiles] = useState<string[]>([]);
+  const [saved, setSaved] = useState<string | null>(null);
+  const [res, run] = useAction();
+  useEffect(() => { api.meteorWaveformFiles().then((r) => setFiles(r.files)).catch(() => setFiles([])); }, []);
+  useEffect(() => {
+    if (!cfg) return;
+    setRows(Object.fromEntries(cfg.head_drivers.filter((d) => d.used).map((d) => [`${d.pcc}:${d.hdc}`, { waveform_idx: d.waveform_idx, head_voltage: d.head_voltage }])));
+  }, [cfg?.modified]);
+  if (!cfg) return <div className="mtr-card"><h3>Waveforms</h3><div className="mtr-empty">Meteor config file not found.</div></div>;
+  const [lo, hi] = cfg.voltage_range;
+  const used = cfg.head_drivers.filter((d) => d.used);
+  const changes = used.flatMap((d) => {
+    const r = rows[`${d.pcc}:${d.hdc}`];
+    if (!r) return [];
+    const out: { pcc: number; hdc: number; waveform_idx?: number; head_voltage?: number } = { pcc: d.pcc, hdc: d.hdc };
+    if (r.waveform_idx !== d.waveform_idx) out.waveform_idx = r.waveform_idx;
+    if (r.head_voltage != null && r.head_voltage !== d.head_voltage) out.head_voltage = r.head_voltage;
+    return Object.keys(out).length > 2 ? [out] : [];
+  });
+  const badV = Object.values(rows).some((r) => r.head_voltage != null && (r.head_voltage < lo || r.head_voltage > hi));
+  const save = (label: string, body: Parameters<typeof api.meteorSetConfig>[0]) =>
+    run(label, () => api.meteorSetConfig(body).then((r) => { onSaved(r); setSaved(r.backup ?? ""); }), () => `${label} — saved to ${cfg.path.split(/[\\/]/).pop()}.`);
+  const wfName = (i: number) => cfg.waveforms.find((w) => w.idx === i)?.name ?? `#${i}`;
+  return (
+    <div className="mtr-card">
+      <h3>Waveforms</h3>
+      <p className="sub">Saved to the Meteor config (backed up first) and loaded when MetIndustrial restarts.{busy ? " Locked while a print is in progress." : ""}</p>
+      <div style={{ display: "grid", gap: 14 }}>
+        {used.map((d) => {
+          const k = `${d.pcc}:${d.hdc}`;
+          const r = rows[k] ?? { waveform_idx: d.waveform_idx, head_voltage: d.head_voltage };
+          return (
+            <div key={k}>
+              {used.length > 1 && <div className="mtr-note" style={{ marginBottom: 8 }}>HDC {k}</div>}
+              <div className="mtr-fields">
+                <Field label={used.length > 1 ? "Waveform" : `Waveform · HDC ${k}`}>
+                  <select disabled={busy} className={r.waveform_idx !== d.waveform_idx ? "dirty" : ""} value={r.waveform_idx} style={{ maxWidth: "100%" }}
+                    onChange={(e) => setRows({ ...rows, [k]: { ...r, waveform_idx: Number(e.target.value) } })}>
+                    {cfg.waveforms.map((w) => <option key={w.idx} value={w.idx}>#{w.idx} · {w.name.replace(/\.txt$/, "")}</option>)}
+                  </select>
+                </Field>
+                <Field label={`Drive voltage (${lo}–${hi} V)`}>
+                  <NumIn value={r.head_voltage} min={lo} max={hi} step={0.1} width={92} className={r.head_voltage !== d.head_voltage ? "dirty" : ""}
+                    onChange={(v) => setRows({ ...rows, [k]: { ...r, head_voltage: v } })} />
+                </Field>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      {badV && <div className="mtr-why" style={{ marginTop: 10 }}>Drive voltage must be {lo}–{hi} V for {cfg.head_type}.</div>}
+      <div className="mtr-btns">
+        <ConfirmButton tone="primary" label="Save" yes="Save" disabled={busy || badV || changes.length === 0}
+          confirm={`Write ${changes.map((c) => `HDC ${c.pcc}:${c.hdc}${c.waveform_idx ? ` → ${wfName(c.waveform_idx)}` : ""}${c.head_voltage != null ? ` ${c.head_voltage} V` : ""}`).join(", ")}?`}
+          onConfirm={() => save("Head drivers", { head_drivers: changes })} />
+        <button className="mtr-btn ghost" disabled={changes.length === 0} onClick={() => setRows(Object.fromEntries(used.map((d) => [`${d.pcc}:${d.hdc}`, { waveform_idx: d.waveform_idx, head_voltage: d.head_voltage }])))}>Reset</button>
+      </div>
+
+      <div className="mtr-sect">
+        <div className="t">Waveform slots <span>the files the config can select</span></div>
+        <table className="mtr-table">
+          <tbody>
+            {cfg.waveforms.map((w) => (
+              <tr key={w.idx}><td className="num" style={{ width: 48 }}>#{w.idx}</td><td title={w.path}>{w.name}</td>
+                <td style={{ textAlign: "right" }}>{w.exists ? <span className="mtr-note">ok</span> : <span className="mtr-why">file missing</span>}</td></tr>
+            ))}
+          </tbody>
+        </table>
+        <div className="mtr-fields" style={{ marginTop: 12 }}>
+          <Field label="Slot"><NumIn value={slot} onChange={setSlot} min={1} max={40} width={70} /></Field>
+          <Field label="Waveform file">
+            <select value={slotFile} onChange={(e) => setSlotFile(e.target.value)} style={{ maxWidth: 320 }}>
+              <option value="">Choose…</option>
+              {files.map((f) => <option key={f} value={f}>{f.split(/[\\/]/).slice(-2).join(" / ")}</option>)}
+            </select>
+          </Field>
+          <ConfirmButton label="Add slot" yes="Save" disabled={busy || !slotFile || slot == null || slot < 1 || slot > 40}
+            confirm={`Save slot #${slot} = ${slotFile.split(/[\\/]/).pop()}?`}
+            onConfirm={() => save(`Slot #${slot}`, { waveform_slots: { [String(slot)]: slotFile } })} />
+        </div>
+      </div>
+      <Result state={res} />
+      {saved != null && (
+        <div className="mtr-banner">
+          Saved — restart MetIndustrial to load it.{saved ? ` Backup: ${saved.split(/[\\/]/).pop()}` : ""}
+          {canRestart && <ConfirmButton label="Restart now" confirm="Restart MetIndustrial?" yes="Restart" tone="danger" disabled={busy}
+            onConfirm={() => run("Restart", () => api.meteorRestart().then(() => setSaved(null)), () => "Restarting — reconnects in about 20 s.")} />}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function SystemCard({ cfg, cal }: { cfg: MeteorCfg | null; cal: MeteorCalibration | null }) {
+  const [fiv, setFiv] = useState(false);
+  const [res, run] = useAction();
+  useEffect(() => { setFiv(cfg?.force_immediate_voltage_update === "1"); }, [cfg?.modified]);
+  if (!cfg) return null;
+  const snapshot: Array<[string, string]> = [];
+  const flat = (name: string, v: unknown) => {
+    if (typeof v === "string") snapshot.push([name, v || "—"]);
+    else if (v && typeof v === "object") for (const [k, x] of Object.entries(v)) flat(`${name} ${k}`, x);
+  };
+  for (const k of ["ImagePositions", "PlanePositions", "HeadPositions", "StitchBalance", "StitchAdjust", "ColourBalances"]) flat(k, cal?.[k]);
+  const fivChanged = fiv !== (cfg.force_immediate_voltage_update === "1");
+  return (
+    <div className="mtr-card">
+      <h3>System</h3>
+      <table className="mtr-table">
+        <tbody>
+          <tr><td>Config file</td><td className="num" title={cfg.path}>{cfg.path.split(/[\\/]/).pop()}</td></tr>
+          <tr><td>Head</td><td className="num">{cfg.head_type} · {cfg.pcc_type}</td></tr>
+          <tr><td>Resolution</td><td className="num">{cfg.xdpi} dpi · {cfg.bits_per_pixel} bpp</td></tr>
+          <tr><td>Scanning</td><td className="num">{cfg.scanning === "1" ? "yes" : "no"}</td></tr>
+          <tr><td>Spit / tickle frequency</td><td className="num">{cfg.tickle_freq_hz?.toLocaleString() ?? "—"} Hz</td></tr>
+          <tr><td>Meteor auto-spit</td><td className="num">{cfg.auto_spit.active === "1" ? `every ${cfg.auto_spit.seconds} s ×${cfg.auto_spit.count}` : "off — the operator spits"}</td></tr>
+        </tbody>
+      </table>
+      <div className="mtr-sect">
+        <div className="mtr-row" style={{ paddingTop: 0 }}>
+          <div className="l"><b>Live voltage updates</b><span>Let voltage changes take effect mid-print (ForceImmediateVoltageUpdate)</span></div>
+          <Toggle checked={fiv} onChange={setFiv} />
+          <ConfirmButton label="Save" yes="Save" disabled={!fivChanged} confirm={`${fiv ? "Enable" : "Disable"} live voltage updates?`}
+            onConfirm={() => run("Live voltage updates", () => api.meteorSetConfig({ force_immediate_voltage_update: fiv }), () => "Saved — applies after a MetIndustrial restart.")} />
+        </div>
+      </div>
+      <Result state={res} />
+      <details className="mtr-sect">
+        <summary>Calibration snapshot (read-only)</summary>
+        {cal == null ? <div className="mtr-empty" style={{ marginTop: 8 }}>Loading…</div> : (
+          <table className="mtr-table" style={{ marginTop: 8 }}>
+            <tbody>{snapshot.map(([k, v]) => <tr key={k}><td>{k}</td><td className="num">{v}</td></tr>)}</tbody>
+          </table>
+        )}
+      </details>
+    </div>
+  );
+}

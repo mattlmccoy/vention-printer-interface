@@ -1,0 +1,74 @@
+/** Pure helpers for the Meteor control page (backend control/meteor_service.py, api/meteor_routes.py). */
+
+export type SpitMode = "idle" | "queue" | "paused" | "blocked";
+
+/** What the Spit button does for the current print state:
+ *  idle   – spit now (optionally park the printhead over the spittoon first)
+ *  queue  – print running under Meteor control: confirm, then spit at the next spittoon stop
+ *  paused – print paused: confirm, then spit now if the head is already over the spittoon
+ *  blocked – print running WITHOUT Meteor control: no safe window, pause first. */
+export function spitMode(printState: string | null | undefined, meteorControl: boolean): SpitMode {
+  if (printState === "running") return meteorControl ? "queue" : "blocked";
+  if (printState === "paused") return "paused";
+  return "idle";
+}
+
+/** Labels for the per-head HeadVoltages entries Meteor reports (Setup → Voltage Adjustment). The
+ *  Xaar 2002 string is "Vhead,rowA,rowB,rowC,rowD,…" (verified live: 26.0,0.8,1.1,1.8,1.6,0,0,0). */
+export function voltageLabels(headType: string, n: number): string[] {
+  const xaar = ["head voltage (V)", "row A adj (V)", "row B adj (V)", "row C adj (V)", "row D adj (V)"];
+  const known = headType === "Xaar200X" ? xaar : ["entry 1"];
+  return Array.from({ length: n }, (_, i) => known[i] ?? `entry ${i + 1}`);
+}
+
+/** "26.0,0.8,,1.8" -> [26, 0.8, null, 1.8]; blank entries mean "use existing". */
+export function parseVoltages(s: string): Array<number | null> {
+  if (!s.trim()) return [];
+  return s.split(",").map((x) => (x.trim() === "" || !Number.isFinite(Number(x)) ? null : Number(x)));
+}
+
+export function formatVoltages(v: Array<number | null>): string {
+  return v.map((x) => (x == null ? "" : String(Math.round(x * 1000) / 1000))).join(",");
+}
+
+export interface MissingNozzle { head: number; nozzle: number }
+
+/** MissingNozzles plane string "1:50,2:2300" -> [{head:1,nozzle:50},{head:2,nozzle:2300}]. Junk is
+ *  dropped (the backend/Meteor are the authority). */
+export function parseMissing(s: string): MissingNozzle[] {
+  return s.split(",").map((t) => t.trim()).filter(Boolean).flatMap((t) => {
+    const [h, n] = t.split(":").map(Number);
+    return Number.isInteger(h) && Number.isInteger(n) && h > 0 && n > 0 ? [{ head: h, nozzle: n }] : [];
+  });
+}
+
+export function formatMissing(list: MissingNozzle[]): string {
+  const seen = new Set<string>();
+  return list
+    .filter((m) => { const k = `${m.head}:${m.nozzle}`; if (seen.has(k)) return false; seen.add(k); return true; })
+    .sort((a, b) => a.head - b.head || a.nozzle - b.nozzle)
+    .map((m) => `${m.head}:${m.nozzle}`).join(",");
+}
+
+/** Spit duration at the configured tickle/spit frequency (Meteor default 8 kHz). */
+export function spitDurationS(count: number, freqHz: number | null | undefined): number {
+  return count / (freqHz && freqHz > 0 ? freqHz : 8000);
+}
+
+/** Meteor log prefix "[04994] 08-12-2026 11:26:11.086 [APP] *** " stripped to the message. */
+export function cleanMeteorMessage(text: string): string {
+  return text.replace(/^\[\d+\]\s+[\d-]+\s+[\d:.]+\s+\[[A-Z]+\]\s+(\*+\s*)?/, "").trim();
+}
+
+export interface HeadTarget { pcc: number; hdc: number; label: string }
+
+/** Spit/clean targets: every head, then each configured (plane-assigned) HDC. */
+export function headTargets(drivers: Array<{ pcc: number; hdc: number; used: boolean }>): HeadTarget[] {
+  return [{ pcc: 0, hdc: 0, label: "All heads" },
+    ...drivers.filter((d) => d.used).map((d) => ({ pcc: d.pcc, hdc: d.hdc, label: `HDC ${d.pcc}:${d.hdc}` }))];
+}
+
+/** Fires per nozzle for a timed clean (the backend splits it into <=1 s chunks). */
+export function cleanFires(durationS: number, freqHz: number): number {
+  return Math.max(1, Math.round(durationS * freqHz));
+}

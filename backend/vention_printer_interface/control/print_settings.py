@@ -31,6 +31,12 @@ PART_USABLE_TRAVEL_MM = 72.0
 MAX_LAYERS = 500
 MAX_HEATER_PASSES = 10
 PURGE_MODES = ("every_pass", "per_layer", "every_n_layers")
+# How a Meteor-controlled pass is triggered: the external product-detect input (sensor / MM output),
+# or a software product detect (SIG_FORCEPD) sent while the carriage is still parked.
+METEOR_TRIGGERS = ("external", "force_pd")
+# Step kinds executed by the Meteor Remote API adapter (off the poll thread; see print_controller).
+METEOR_STEP_KINDS = ("meteor_arm", "meteor_spit", "meteor_trigger", "meteor_confirm", "meteor_end")
+MAX_SPIT_COUNT = 65535  # SIG_SPIT state range
 # The three per-layer capture stages, in the order compile_print emits them. capture_stages_enabled
 # is a subset of these (#2 per-stage selection); canonical order is always preserved on output.
 CAPTURE_STAGE_ORDER = ("pre_jet", "post_jet", "post_heat")
@@ -168,6 +174,15 @@ class PrintSettings:
     # Absolute printhead position (mm) where the nozzle-purge dwell happens. None => fall back to
     # printhead_start_mm (preserves the original behavior of holding at the printhead start).
     purge_position_mm: float | None = None
+    # --- Meteor Remote API control (spec 2026-12-08-meteor-remote-api-integration-design.md). OFF
+    # by default: the plan compiles exactly as before and MetPrint fires from its hot folder alone.
+    # ON: queue the job on Meteor at setup, spit at each purge window (the purge position IS the
+    # spittoon), trigger each pass, and CONFIRM the page printed before the next recoat.
+    meteor_control: bool = False
+    meteor_trigger: str = "external"  # "external" | "force_pd"
+    spit_count: int = 0  # fires per nozzle at each purge window; 0 = no spit
+    spit_settle_s: float = 0.2  # hold over the spittoon after a spit (a spit takes count/freq s)
+    meteor_confirm_timeout_s: float = 30.0  # page must report Printed within this, else FAULT
     part_max_mm: float = 72.0  # final part-cylinder drop position (= part spill-safe depth)
     # Per-piston usable max travel FROM HOME (operator sets it per cylinder by jogging to the stop —
     # see PART_USABLE_TRAVEL_MM). The build limit bounds how deep a build may go (validation); both
@@ -274,6 +289,13 @@ class PrintSettings:
                 reasons.append(f"{label}={value} outside axis {axis} travel [{lo}, {hi}]")
         if self.total_layers == 0:
             reasons.append("no layers to print")
+        if self.meteor_control and self.n_jet_passes != 1:
+            reasons.append(
+                "Meteor control queues one page per printing layer, so n_jet_passes must be 1 "
+                f"(got {self.n_jet_passes}); multipass pages are the per-layer-jet-pages spec"
+            )
+        if self.meteor_control and self.meteor_trigger not in METEOR_TRIGGERS:
+            reasons.append(f"meteor_trigger must be one of {METEOR_TRIGGERS}")
         return reasons
 
     def to_dict(self) -> dict[str, Any]:
@@ -313,6 +335,14 @@ class PrintSettings:
         p_mode = p_mode if p_mode in PURGE_MODES else base.purge_mode
         p_every = d.get("purge_every_n_layers", base.purge_every_n_layers)
         p_every = int(p_every) if isinstance(p_every, int | float) else base.purge_every_n_layers
+        trig = d.get("meteor_trigger", base.meteor_trigger)
+        trig = trig if trig in METEOR_TRIGGERS else base.meteor_trigger
+        spits = d.get("spit_count", base.spit_count)
+        spits = (
+            int(spits)
+            if isinstance(spits, int | float) and not isinstance(spits, bool)
+            else base.spit_count
+        )
         p_pos_raw = d.get("purge_position_mm", base.purge_position_mm)
         # None keeps the printhead_start_mm fallback; a set value is clamped like other positions.
         p_pos = (
@@ -377,6 +407,13 @@ class PrintSettings:
             purge_mode=p_mode,
             purge_every_n_layers=int(_clamp(p_every, 1, MAX_LAYERS)),
             purge_position_mm=p_pos,
+            meteor_control=bool(d.get("meteor_control", base.meteor_control)),
+            meteor_trigger=trig,
+            spit_count=int(_clamp(spits, 0, MAX_SPIT_COUNT)),
+            spit_settle_s=_clamp(num("spit_settle_s", base.spit_settle_s), 0.0, 30.0),
+            meteor_confirm_timeout_s=_clamp(
+                num("meteor_confirm_timeout_s", base.meteor_confirm_timeout_s), 1.0, 600.0
+            ),
             feed_fast_speed=limits.clamp_speed(FEED, num("feed_fast_speed", base.feed_fast_speed)),
             feed_fast_accel=limits.clamp_accel(FEED, num("feed_fast_accel", base.feed_fast_accel)),
             target_carbon_wt=_clamp(
@@ -408,7 +445,9 @@ class PrintSettings:
 @dataclass(frozen=True)
 class Step:
     """One primitive action. kind: home_all | home | set_speed | set_accel | move_abs | move_rel |
-    wait | dwell | heater | mark. `value` is mm, mm/s, mm/s^2, seconds, or 1/0 for heater."""
+    wait | dwell | heater | mark, or a Meteor kind (METEOR_STEP_KINDS: meteor_arm | meteor_spit |
+    meteor_trigger | meteor_confirm | meteor_end). `value` is mm, mm/s, mm/s^2, seconds, 1/0 for
+    heater, the spit count for meteor_spit, or the timeout (s) for meteor_confirm."""
 
     index: int
     phase: str
@@ -421,6 +460,12 @@ class Step:
     # For printing-phase capture marks: the 1-based PRINTING layer index (excludes precoats). The
     # `layer` above is the absolute layer_no; the CAD slice + layer labels key off this. Else None.
     print_layer: int | None = None
+
+
+def purge_position(plan: PrintSettings) -> float:
+    """Where the purge/spit window holds the printhead: purge_position_mm when set, else the
+    printhead start. Under Meteor control this is the spittoon the spit interlock checks against."""
+    return plan.purge_position_mm if plan.purge_position_mm is not None else plan.printhead_start_mm
 
 
 # The feed piston's hard floor (script FEED_HOME_POS): a feed advance that would carry the running
@@ -485,6 +530,10 @@ def compile_print(plan: PrintSettings, feed_start_mm: float | None = None) -> tu
     add("setup", 0, "set_accel", PRINTHEAD, base.printhead_accel)
     # No printhead park: after homing it stays home (5). Parking it mid-bed (e.g. 250) would sit it
     # right in the recoater's spread path and block coating. The pistons stay at the primed bed.
+    if plan.meteor_control:
+        # Queue the sliced job on Meteor (pages 1..N) and start its queue before any powder moves:
+        # an unreachable/rejecting Meteor faults the print here, not after a wasted recoat.
+        add("setup", 0, "meteor_arm", label="queue job on Meteor")
 
     # Running feed position: starts at the primed feed column top (feed_end_mm) and drops by each
     # feed advance. Mirrors the script's ``current_feed_pos`` guard: when the next advance would
@@ -633,7 +682,8 @@ def compile_print(plan: PrintSettings, feed_start_mm: float | None = None) -> tu
                 add_capture("pre_jet")
             # Nozzle-purge schedule (firing is external; we only DWELL at the start position so the
             # printhead can fire): every pass, once per layer, or every N printing layers.
-            purge_on = plan.purge_dwell_s > 0
+            spit_on = plan.meteor_control and plan.spit_count > 0
+            purge_on = plan.purge_dwell_s > 0 or spit_on
             purge_every_pass = purge_on and plan.purge_mode == "every_pass"
             purge_first_pass = purge_on and (
                 plan.purge_mode == "per_layer"
@@ -648,11 +698,7 @@ def compile_print(plan: PrintSettings, feed_start_mm: float | None = None) -> tu
             add(name, layer_no, "move_abs", RECOATER, plan.recoater_home_mm)
             # Where the purge dwell holds the printhead: purge_position_mm when set, else the
             # printhead start position (original behavior).
-            purge_pos = (
-                plan.purge_position_mm
-                if plan.purge_position_mm is not None
-                else plan.printhead_start_mm
-            )
+            purge_pos = purge_position(plan)
             # Heater OFF + no pre-heater drop: the printhead's return home and the recoater's
             # reposition to the spread start (950) are independent axes, so run them CONCURRENTLY
             # (one wait) instead of two serial returns. Heater ON keeps them serial (the printhead
@@ -661,9 +707,30 @@ def compile_print(plan: PrintSettings, feed_start_mm: float | None = None) -> tu
                 if purge_every_pass or (purge_first_pass and pass_no == 0):
                     add(name, layer_no, "move_abs", PRINTHEAD, purge_pos)
                     add(name, layer_no, "wait")
-                    add(name, layer_no, "dwell", value=plan.purge_dwell_s, label="nozzle purge")
+                    if spit_on:
+                        # Position-gated spit: the executor re-checks the printhead is over the
+                        # spittoon (purge_pos) before firing, so it can never spit on the bed.
+                        add(name, layer_no, "meteor_spit", PRINTHEAD, float(plan.spit_count),
+                            "spit", print_layer=print_layer)
+                        if plan.spit_settle_s > 0:
+                            add(name, layer_no, "dwell", value=plan.spit_settle_s,
+                                label="spit settle")
+                    if plan.purge_dwell_s > 0:
+                        add(name, layer_no, "dwell", value=plan.purge_dwell_s,
+                            label="nozzle purge")
+                if plan.meteor_control:
+                    # Arm this layer's page while the carriage is still parked: with force_pd the
+                    # product detect fires now and printing starts PD-Xoffset ENCODER px later, so
+                    # network latency cannot move the image.
+                    add(name, layer_no, "meteor_trigger", label="trigger page",
+                        print_layer=print_layer)
                 add(name, layer_no, "move_abs", PRINTHEAD, plan.printhead_end_mm)
                 add(name, layer_no, "wait")
+                if plan.meteor_control:
+                    # Handshake: the page must report Printed, else FAULT before the next recoat
+                    # (a missed trigger stops here instead of shifting every later page).
+                    add(name, layer_no, "meteor_confirm", value=plan.meteor_confirm_timeout_s,
+                        label="confirm page printed", print_layer=print_layer)
                 last = pass_no == plan.n_jet_passes - 1
                 back = plan.printhead_home_mm if last else plan.printhead_multipass_return_mm
                 add(name, layer_no, "move_abs", PRINTHEAD, back)
@@ -713,9 +780,13 @@ def compile_print(plan: PrintSettings, feed_start_mm: float | None = None) -> tu
     if exhausted:
         # Terminal stop: the recoater is already parked home and the fault is marked. Do NOT drive
         # the part to max after an unexpected feed-out; leave the finish to operator intervention.
+        if plan.meteor_control:
+            add("finish", layer_no, "meteor_end", label="stop + clear Meteor job")
         return tuple(out)
 
     # --- FINISH: home the gantries, then drive the part cylinder to its max travel.
+    if plan.meteor_control:
+        add("finish", layer_no, "meteor_end", label="stop + clear Meteor job")
     add("finish", layer_no, "home", PRINTHEAD)
     add("finish", layer_no, "wait")
     add("finish", layer_no, "home", RECOATER)

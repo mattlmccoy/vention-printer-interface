@@ -3,6 +3,23 @@
 Notable changes to the Vention Printer Interface. Versions follow semantic versioning; each entry
 corresponds to a tagged merge to `main`.
 
+## v0.24.0 — 2026-12-08
+
+### Added
+- **Meteor control over the Meteor Remote API.** The operator now talks to MetIndustrial/MetPrint directly (JSON over TCP, ports 5555/5556) instead of only staging files in the hot folder. Enable it with `vpi-serve --meteor-host localhost` (or `$VPI_METEOR_HOST`).
+  - **New Meteor tab.** *Operate*: spit (count, head, frequency), timed clean (time × frequency, cancellable), head power, idle tickle, spit/tickle frequency, Meteor job queue and a test trigger. *Voltages & nozzles*: live head-voltage trims and missing-nozzle compensation. *Waveforms & setup*: waveform and drive voltage per head and waveform slots, written to the Meteor cfg with a backup and loaded by a MetIndustrial restart from the page.
+  - **Every spit is position-interlocked.** It fires only with the printhead stopped within 2 mm of the spittoon (the plan's purge position). With no controller connected, the operator can confirm the position by eye. That is refused during a print, ignored whenever a real position exists, and logged with each spit.
+  - **Opt-in Meteor control of a print (`meteor_control`).** The print queues its job on Meteor at setup, spits on the purge schedule, triggers each layer's page (external product detect or a software one), and checks the page reported Printed before the next recoat. A missed page faults the print instead of shifting every later layer. Off by default: plans compile exactly as before.
+  - **Spit during a print:** the Print tab has a spit card; mid-print it queues the spit for the next time the head stops over the spittoon.
+  - **Verified on the lab PC on 2026-12-08:** spits and a 5 s clean (45,000 fires per nozzle) on the Xaar 2002 through MetIndustrial, with no PrintEngine errors.
+- **Python client (`vention_printer_interface.meteor_remote`)** with a CLI: `python -m vention_printer_interface.meteor_remote status | spit | listen | …`. Stdlib only.
+
+### Fixed
+- **The print-settings TypeScript mirror ignored `purge_position_mm`.** The UI preview always held the purge at the printhead start position.
+
+### Notes
+- **Every Meteor calibration read on this head makes MetIndustrial log three harmless `Invalid row in GetVDefault` errors.** They are tagged as routine and never fault a print. MetIndustrial also re-reports its own error log lines as new errors; the client drops those copies.
+
 ## v0.23.1 — 2026-11-13
 
 ### Fixed

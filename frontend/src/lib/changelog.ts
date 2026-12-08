@@ -11,6 +11,15 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.24.0",
+    date: "2026-12-08",
+    changes: [
+      "New Meteor tab: spit (count, head, frequency) and timed clean, head power, idle tickle, Meteor queue, live head voltages and missing nozzles, and per-head waveform selection saved to the Meteor config. Needs the operator started with --meteor-host localhost.",
+      "Every spit is interlocked to the printhead being stopped over the spittoon (the purge position). Mid-print, a spit is queued for the next spittoon stop.",
+      "Opt-in Meteor control of a print: queue the job on Meteor, spit on the purge schedule, trigger each page and confirm it printed before the next recoat, so a missed page stops the print.",
+    ],
+  },
+  {
     version: "0.23.1",
     date: "2026-11-13",
     changes: [

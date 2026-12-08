@@ -18,6 +18,7 @@ import { QuickStartVision } from "./components/QuickStartVision.tsx";
 import { PrintView } from "./components/views/PrintView.tsx";
 import { JobView } from "./components/views/JobView.tsx";
 import { ControlView } from "./components/views/ControlView.tsx";
+import { MeteorView } from "./components/views/MeteorView.tsx";
 import { PrimingView } from "./components/views/PrimingView.tsx";
 import { RunsView } from "./components/views/RunsView.tsx";
 import { SettingsView } from "./components/views/SettingsView.tsx";
@@ -74,7 +75,7 @@ export function App() {
 
   // Deep-link the active view via URL hash (#control, #print, …) — also lets tooling target a page.
   useEffect(() => {
-    const names = ["control", "job", "priming", "print", "runs", "analysis", "cameras", "settings"];
+    const names = ["control", "meteor", "job", "priming", "print", "runs", "analysis", "cameras", "settings"];
     const apply = () => { const h = location.hash.slice(1); if (names.includes(h)) setUi((u) => (u.view === h ? u : { ...u, view: h as View })); };
     apply();
     window.addEventListener("hashchange", apply);
@@ -181,7 +182,7 @@ export function App() {
               {(["job", "priming", "print"] as View[]).map((v) => <button key={v} className={`bt${ui.view === v ? " active" : ""}`} onClick={() => setView(v)}>{v}</button>)}
             </div>
             <div className="tabgroup">
-              {(["control", "runs", "analysis", "settings"] as View[]).map((v) => <button key={v} className={`bt${ui.view === v || (v === "settings" && ui.view === "cameras") ? " active" : ""}`} onClick={() => setView(v)}>{v}</button>)}
+              {(["control", "meteor", "runs", "analysis", "settings"] as View[]).map((v) => <button key={v} className={`bt${ui.view === v || (v === "settings" && ui.view === "cameras") ? " active" : ""}`} onClick={() => setView(v)}>{v}</button>)}
             </div>
           </nav>
           <button className={`pill${g.faulted ? " err" : ""}`} onClick={() => setShowConnect((s) => !s)} title="connection">
@@ -296,9 +297,10 @@ export function App() {
         {!showHelp && (
           <div className="bodywrap">
             <div className="viewhost">
-              {ui.view === "print" && <PrintView status={status} gates={g} call={call} base={base} onJob={() => setView("job")} onRuns={() => setView("runs")} />}
+              {ui.view === "print" && <PrintView status={status} gates={g} call={call} base={base} onJob={() => setView("job")} onRuns={() => setView("runs")} onMeteor={() => setView("meteor")} />}
               {ui.view === "job" && <JobView status={status} gates={g} call={call} onGoPrint={() => setView("print")} />}
               {ui.view === "control" && <ControlView status={status} gates={g} call={call} gantryStep={ui.gantryStep} pistonStep={ui.pistonStep} setGantryStep={(s) => setUi((u) => ({ ...u, gantryStep: s }))} setPistonStep={(s) => setUi((u) => ({ ...u, pistonStep: s }))} />}
+              {ui.view === "meteor" && <MeteorView status={status} gates={g} call={call} />}
               {ui.view === "priming" && <PrimingView status={status} gates={g} call={call} onJob={() => setView("job")} onPrint={() => setView("print")} />}
               {ui.view === "runs" && <RunsView status={status} gates={g} call={call} base={base} />}
               {ui.view === "analysis" && <AnalysisView gates={g} call={call} base={base} />}

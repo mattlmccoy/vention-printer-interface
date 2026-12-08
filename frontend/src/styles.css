@@ -711,3 +711,90 @@ button.small { height: 34px; padding: 0 12px; border: 1px solid var(--line-contr
 .skew-pop .skew-cmd { display: flex; gap: 8px; align-items: flex-start; }
 .skew-pop .skew-cmd code { flex: 1; min-width: 0; overflow-x: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: 11.5px var(--font-mono); background: var(--bg-deep); border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 10px; }
 .skew-pop .linklike { align-self: flex-start; }
+
+/* ---- Meteor control page (components/views/MeteorView.tsx) -------------------------------- */
+.mtr { display: block; padding: 24px 28px 40px; max-width: 1280px; }
+.mtr > * + * { margin-top: 16px; }
+.mtr-head { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.mtr-head h2 { margin: 0; font: 600 13px var(--font-mono); letter-spacing: .12em; text-transform: uppercase; color: var(--label); }
+.mtr-tabs { display: inline-flex; border: 1px solid var(--line-strong); border-radius: 10px; padding: 3px; gap: 2px; margin-left: auto; }
+.mtr-tabs button { white-space: nowrap; height: 32px; padding: 0 14px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); font: 13px var(--font-mono); cursor: pointer; }
+.mtr-tabs button.on { background: var(--bg-deep); color: var(--fg-strong); box-shadow: inset 0 0 0 1px var(--line-strong); }
+
+.mtr-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.mtr-stat { padding: 12px 18px; display: grid; gap: 4px; align-content: start; box-shadow: 1px 0 0 var(--line), 0 1px 0 var(--line); }
+.mtr-stat .k { font: 11px var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--faint); }
+.mtr-stat .v { font: 600 16px var(--font-mono); color: var(--fg-strong); white-space: nowrap; }
+.mtr-stat .v small { display: block; font-weight: 400; font-size: 12px; color: var(--muted); margin-top: 2px; }
+.mtr-strip .mtr-actions { display: flex; align-items: center; justify-content: flex-end; gap: 4px; padding: 10px 14px; box-shadow: 0 1px 0 var(--line); }
+.mtr-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 8px; vertical-align: middle; background: var(--err); }
+.mtr-dot.ok { background: var(--live); box-shadow: var(--live-glow-dim); }
+
+.mtr-alert { display: flex; gap: 10px; align-items: baseline; padding: 10px 14px; border-radius: 10px; border: 1px solid var(--err); background: var(--err-bg); color: var(--err); font-size: 13px; }
+.mtr-note { font-size: 12px; color: var(--faint); }
+.mtr-note button { background: none; border: 0; padding: 0; color: var(--muted); text-decoration: underline; cursor: pointer; font: inherit; }
+
+.mtr-grid { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.mtr-col { display: grid; gap: 16px; }
+@media (max-width: 1100px) { .mtr-grid { grid-template-columns: minmax(0, 1fr); } }
+.mtr-card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 18px; min-width: 0; }
+.mtr-card > h3 { margin: 0 0 4px; font: 600 12px var(--font-mono); letter-spacing: .09em; text-transform: uppercase; color: var(--label); }
+.mtr-card > .sub { margin: 0 0 14px; font-size: 13px; color: var(--muted); }
+.mtr-sect { border-top: 1px solid var(--line); margin-top: 16px; padding-top: 14px; }
+.mtr-sect > .t { font: 600 12px var(--font-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--fg); margin-bottom: 10px; display: flex; gap: 10px; align-items: baseline; }
+.mtr-sect > .t span { font-weight: 400; text-transform: none; letter-spacing: 0; color: var(--faint); }
+
+.mtr-fields { display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: flex-end; }
+.mtr-field { display: grid; gap: 5px; }
+.mtr-field > span { font: 11px var(--font-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--faint); }
+.mtr-field input, .mtr-field select { height: 34px; padding: 0 10px; border: 1px solid var(--line-control); border-radius: var(--radius); background: var(--bg-deep); color: var(--fg-strong); font: 14px var(--font-mono); }
+.mtr-field input[type=number] { width: 110px; }
+.mtr-field select { min-width: 150px; }
+.mtr-calc { font: 12px var(--font-mono); color: var(--muted); padding-bottom: 9px; }
+
+.mtr-checks { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 14px; }
+.mtr-check { font: 12px var(--font-mono); padding: 4px 10px; border-radius: 12px; border: 1px solid var(--line); color: var(--muted); }
+.mtr-check.ok { border-color: color-mix(in srgb, var(--live) 45%, transparent); color: var(--live); }
+.mtr-check.bad { border-color: color-mix(in srgb, var(--err) 55%, transparent); color: var(--err); }
+.mtr-why { font-size: 13px; color: var(--warn); margin: -6px 0 12px; }
+
+.mtr-btns { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 14px; }
+.mtr-btn { height: 36px; padding: 0 16px; border: 1px solid var(--line-control); border-radius: var(--radius); background: var(--panel); color: var(--fg-strong); font: 600 13px var(--font-mono); letter-spacing: .03em; cursor: pointer; }
+.mtr-btn:hover:not(:disabled) { border-color: var(--fg); }
+.mtr-btn:disabled { opacity: .4; cursor: default; }
+.mtr-btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.mtr-btn.danger { border-color: var(--err); color: var(--err); }
+.mtr-btn.ghost { border-color: transparent; color: var(--muted); font-weight: 400; }
+.mtr-confirm { display: inline-flex; gap: 8px; align-items: center; padding: 3px 3px 3px 12px; border: 1px solid var(--warn); border-radius: var(--radius); background: var(--warn-bg); color: var(--warn); font-size: 13px; }
+.mtr-confirm .mtr-btn { height: 30px; }
+
+.mtr-result { margin-top: 12px; font-size: 13px; padding-left: 10px; border-left: 3px solid var(--line-strong); color: var(--muted); }
+.mtr-result.ok { border-left-color: var(--live); color: var(--fg); }
+.mtr-result.err { border-left-color: var(--err); color: var(--err); }
+
+.mtr-progress { height: 6px; border-radius: 3px; background: var(--bg-deep); overflow: hidden; margin-top: 12px; }
+.mtr-progress > i { display: block; height: 100%; background: var(--accent); transition: width .3s; }
+
+.mtr-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+.mtr-row:first-of-type { border-top: 0; padding-top: 0; }
+.mtr-row > .l { flex: 1; min-width: 0; }
+.mtr-row > .l b { display: block; font-size: 14px; color: var(--fg-strong); font-weight: 500; }
+.mtr-row > .l span { font-size: 12px; color: var(--faint); }
+
+.mtr-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.mtr-table th { text-align: left; font: 11px var(--font-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--faint); font-weight: 400; padding: 0 10px 8px 0; }
+.mtr-table td { padding: 7px 10px 7px 0; border-top: 1px solid var(--line); vertical-align: middle; color: var(--fg); }
+.mtr-table td.num { font-family: var(--font-mono); }
+.mtr-table input, .mtr-table select { height: 32px; padding: 0 8px; border: 1px solid var(--line-control); border-radius: var(--radius); background: var(--bg-deep); color: var(--fg-strong); font: 13px var(--font-mono); }
+.mtr-table input[type=number] { width: 84px; }
+.mtr-table input.dirty, .mtr-table select.dirty { border-color: var(--accent); }
+.mtr-log { display: grid; grid-template-columns: auto auto minmax(0, 1fr); gap: 6px 14px; font: 12px var(--font-mono); color: var(--muted); }
+.mtr-log b { color: var(--fg-strong); font-weight: 500; }
+.mtr-empty { font-size: 13px; color: var(--faint); }
+.mtr-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.mtr-chip { display: inline-flex; align-items: center; gap: 6px; font: 12px var(--font-mono); padding: 3px 4px 3px 10px; border-radius: 12px; border: 1px solid var(--line-strong); color: var(--fg); }
+.mtr-chip button { border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 14px; line-height: 1; padding: 0 4px; }
+.mtr-banner { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 14px; padding: 10px 14px; border: 1px solid var(--warn); border-radius: 10px; background: var(--warn-bg); color: var(--warn); font-size: 13px; }
+.mtr details > summary { cursor: pointer; font: 12px var(--font-mono); color: var(--muted); }
+.mtr-row input[type=number] { height: 34px; padding: 0 10px; border: 1px solid var(--line-control); border-radius: var(--radius); background: var(--bg-deep); color: var(--fg-strong); font: 14px var(--font-mono); }
+.mtr-field input.dirty, .mtr-field select.dirty { border-color: var(--accent); }
