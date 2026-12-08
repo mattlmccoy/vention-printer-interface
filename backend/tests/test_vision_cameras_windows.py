@@ -108,7 +108,7 @@ def test_dshow_device_path_to_instance_id() -> None:
 
 
 def test_dshow_order_is_none_off_windows() -> None:
-    with patch("platform.system", return_value="Darwin"):
+    with patch("sys.platform", "darwin"):
         assert _dshow_video_instance_ids() is None
 
 

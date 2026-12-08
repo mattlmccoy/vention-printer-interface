@@ -16,6 +16,7 @@ import os
 import platform
 import re
 import subprocess
+import sys
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
@@ -345,7 +346,7 @@ def _dshow_video_instance_ids() -> list[str | None] | None:
     (no camera is opened, no light). Raw ctypes COM, so no extra dependency. None when not on
     Windows or on any failure; the caller then falls back to PnP order.
     """
-    if platform.system() != "Windows":
+    if sys.platform != "win32":  # sys.platform (not platform.system) so mypy skips this on Linux
         return None
     try:
         import ctypes
