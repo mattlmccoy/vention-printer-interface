@@ -83,6 +83,20 @@ any fault, disconnect, E-STOP, disarm, or when its on-time watchdog expires. Sto
 E-STOP and disarm are never gated. Hard bounds on speed, acceleration, travel and heater on-time are
 tighten-only; the UI and config files can narrow them, never widen them.
 
+## Commands from any folder
+
+`install.sh` (macOS/Linux) and `install.ps1` (Windows) put `vpi-serve`, `vpi-probe` and
+`vpi-monitor` on your PATH. To add them to an existing checkout without reinstalling the service:
+
+```bash
+uv tool install --editable path/to/vention-printer-interface/backend
+uv tool update-shell        # once, then open a new terminal
+vpi-serve --help            # works from any folder
+```
+
+The install is editable, so the commands run the checkout's code and `git pull` updates them.
+Re-run the install after a dependency change.
+
 ## Quick start (no hardware)
 
 ```bash

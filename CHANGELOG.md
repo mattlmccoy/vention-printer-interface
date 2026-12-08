@@ -13,8 +13,11 @@ corresponds to a tagged merge to `main`.
   - **Spit during a print:** the Print tab has a spit card; mid-print it queues the spit for the next time the head stops over the spittoon.
   - **Verified on the lab PC on 2026-12-08:** spits and a 5 s clean (45,000 fires per nozzle) on the Xaar 2002 through MetIndustrial, with no PrintEngine errors.
 - **Python client (`vention_printer_interface.meteor_remote`)** with a CLI: `python -m vention_printer_interface.meteor_remote status | spit | listen | …`. Stdlib only.
+- **`vpi-serve`, `vpi-probe` and `vpi-monitor` run from any folder.** `install.sh` and `install.ps1` now install them with `uv tool install --editable`, so they run the checkout's code and pulling updates them. Before, they only worked as `uv run …` from inside `backend/`.
+- **Installers pass a Meteor host to the background service.** On Windows, `-MeteorHost` defaults to `localhost` when Meteor is installed on the PC (`-MeteorHost none` turns it off). On macOS and Linux, set `VPI_METEOR_HOST`. Re-running an installer no longer drops `--meteor-host`.
 
 ### Fixed
+- **`.\install.ps1` failed to parse under Windows PowerShell 5.1 when run from a checkout.** Em-dashes in its strings were misread without a BOM; they are now plain hyphens. The `irm … | iex` install was not affected.
 - **The print-settings TypeScript mirror ignored `purge_position_mm`.** The UI preview always held the purge at the printhead start position.
 
 ### Notes
