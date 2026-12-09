@@ -1,6 +1,7 @@
 /** REST client. Every state-changing call carries X-VPI-Client: 1 (the operator's cross-origin
  *  guard). Method + path per call are locked by api.test.ts so a Save can never silently 405. */
 
+import type { NozzleUsage } from "./nozzle_coverage.ts";
 import type { UsbHealth } from "./usb_health.ts";
 import { apiUrl, loadOperatorBase } from "./operator.ts";
 import type { CalibrationDetail, CalibrationSummary } from "./calibration_history.ts";
@@ -396,6 +397,8 @@ export const api = {
   recordingRestore: (run: string) => req<{ run: string; restored: boolean; files: number }>("POST", `/api/recordings/${encodeURIComponent(run)}/restore`),
   // Reveal a run's metadata on disk in the OS file browser (operator is local). Returns the path.
   recordingReveal: (run: string) => req<{ run: string; path: string; revealed: boolean; note: string }>("POST", `/api/recordings/${encodeURIComponent(run)}/reveal`),
+  nozzleUsage: (folder: string, missing: string | null = null) =>
+    req<NozzleUsage>("GET", `/api/jobs/by-folder/${encodeURIComponent(folder)}/nozzle-usage${missing != null ? `?missing=${encodeURIComponent(missing)}` : ""}`),
   jobs: () => req<{ jobs: Array<Omit<StatusPayload["job"] & object, "current_layer">>; roots: string[] }>("GET", "/api/jobs"),
   selectJob: (path: string) => req<{ job: StatusPayload["job"]; print_settings: PrintSettingsPayload }>("POST", "/api/jobs/select", { path }),
   clearJob: () => req<{ job: null }>("POST", "/api/jobs/clear"),
