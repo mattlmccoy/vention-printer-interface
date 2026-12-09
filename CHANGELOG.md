@@ -3,10 +3,14 @@
 Notable changes to the Vention Printer Interface. Versions follow semantic versioning; each entry
 corresponds to a tagged merge to `main`.
 
-## v0.25.1 — 2026-12-09
+## Unreleased
 
 ### Added
 - **Jobs grouped by project (Job tab).** A job whose `job_info.json` carries a `label` (project, name, status, run order, when to run; written by the lab's labeling tool) is listed under its project, in run order, with its label name, a status chip and its "when to run" line. The project with a job to run next comes first; projects whose jobs are all obsolete start collapsed; unlabeled jobs sit under "Unlabeled". The console only reads labels (it never writes to the hot folder), and a missing or malformed label never stops a job loading or printing.
+
+## v0.25.1 — 2026-12-09
+
+### Added
 - **Remote access from anywhere (Settings › Remote access).** The lab PC's operator can open a Cloudflare quick tunnel (`cloudflared`, no admin rights, no VPN, no inbound firewall rule) and gets a public `https://….trycloudflare.com` address for the full console. Everything that arrives through the tunnel needs a passcode first (scrypt-hashed; sessions are signed cookies that last 30 days and end when the passcode changes; 5 wrong tries lock that address for a minute). Use on the lab PC itself is unchanged. Turning the tunnel on or off and changing the passcode only work on the lab PC. The address changes each time the tunnel starts, so the operator writes `VPI remote link.html` (which opens the current address) to the experiments folder for opening from Dropbox elsewhere. "Start with the operator" brings it up at every boot.
 
 ### Fixed
