@@ -6,6 +6,8 @@ import type { StatusPayload } from "../../lib/telemetry.ts";
 import { MuteCard } from "../meteor/MuteCard.tsx";
 import { OutputsCard } from "../meteor/OutputsCard.tsx";
 import { mutedSummary } from "../../lib/mute.ts";
+import { PrintheadLivePanel } from "../meteor/PrintheadLivePanel.tsx";
+import { NozzleCoveragePanel } from "../meteor/NozzleCoveragePanel.tsx";
 import { HealthPanel } from "../meteor/HealthPanel.tsx";
 import { NozzleControls } from "../meteor/NozzleControls.tsx";
 import { SwathsPanel } from "../meteor/SwathsPanel.tsx";
@@ -15,9 +17,9 @@ import { CopyCmd } from "../UpdatePanel.tsx";
 import { osFromPlatform, type Os } from "../../lib/update.ts";
 import type { Call } from "./types.ts";
 
-type Tab = "operate" | "health" | "swaths" | "tune" | "setup";
+type Tab = "live" | "operate" | "health" | "swaths" | "nozzles" | "tune" | "setup";
 type Nested = Record<string, Record<string, string>>;
-const TABS: Array<[Tab, string]> = [["operate", "Operate"], ["health", "Head health"], ["swaths", "Live swaths"], ["tune", "Voltages & nozzles"], ["setup", "Waveforms & setup"]];
+const TABS: Array<[Tab, string]> = [["live", "Printhead live"], ["operate", "Operate"], ["health", "Head health"], ["swaths", "Live swaths"], ["nozzles", "Nozzle coverage"], ["tune", "Voltages & nozzles"], ["setup", "Waveforms & setup"]];
 /** The lab PC: runs MetIndustrial (Remote API on 5555/5556) and the MachineMotion link. */
 const LAB_PC = "143.215.240.116";
 const clock = (t: number) => new Date(t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
@@ -25,7 +27,7 @@ const clock = (t: number) => new Date(t * 1000).toLocaleTimeString([], { hour: "
 /** Meteor control: printhead status, nozzle clearing (spit / clean), head + queue controls, live
  *  voltage trims and nozzle compensation, waveform/cfg setup. All through the operator
  *  (vpi-serve --meteor-host), which interlocks every spit and blocks risky actions mid-print. */
-export function MeteorView({ status, gates }: { status: StatusPayload | null; gates: Gates; call: Call }) {
+export function MeteorView({ status, gates, base = "" }: { status: StatusPayload | null; gates: Gates; call: Call; base?: string }) {
   const [tab, setTab] = useState<Tab>("operate");
   const [tel, setTel] = useState<MeteorTelemetry | null>(null);
   const [ov, setOv] = useState<MeteorOverview | null>(null);
@@ -121,9 +123,13 @@ export function MeteorView({ status, gates }: { status: StatusPayload | null; ga
         </div>
       )}
 
+      {tab === "live" && <PrintheadLivePanel status={status} />}
+
       {tab === "health" && <HealthPanel />}
 
       {tab === "swaths" && <SwathsPanel />}
+
+      {tab === "nozzles" && <NozzleCoveragePanel base={base} />}
 
       {tab === "tune" && (
         <div className="mtr-grid">

@@ -3,6 +3,25 @@
 Notable changes to the Vention Printer Interface. Versions follow semantic versioning; each entry
 corresponds to a tagged merge to `main`.
 
+## v0.32.0 — 2026-12-09
+
+### Added
+- **Meteor → Nozzle coverage.** For any sliced job, which of the head's nozzles each layer uses, with Meteor's missing nozzles (or a what-if list) marked where they would hit the part, layer by layer. It shows a head bar (how many layers use each nozzle) and a layers × nozzles usage map.
+  - **Mapping:** image rows map one-to-one onto nozzles at 720 dpi, Meteor's image Y offset is applied, and the Xaar 2001+/2002 has 2000 nozzles. The first Meteor-driven print's saved swath list confirms this.
+  - **Ink levels:** every ink level counts (grey-level pages).
+  - **Checked on real jobs:** the 184-layer graded pyramid uses nozzles 84–742 (33% of the head) and takes 0.4 s; a what-if dead nozzle 300 hits it on layers 1–121.
+- **Meteor → Printhead live.** What the head is printing now, next to how it is:
+  - **Printing:** print state, layer and slice, and the current step.
+  - **Nozzles:** the band this slice uses (against the whole job, with missing nozzles under the part flagged).
+  - **Swaths:** Meteor swath progress.
+  - **Health:** the Meteor link, the hottest head against the limit, PrintEngine errors in the last 10 min, mute, watchdog renewals and fire frequency.
+- The print status now reports `print_layer`, the slice page being printed.
+
+## v0.31.0 — 2026-12-09
+
+### Added
+- **Analysis → Diff map: what changed on the bed.** Shows the amplified difference between two bed photos (`128 + gain × (after − before)`: grey = unchanged, darker or lighter = the later photo is darker or lighter). It compares two stages of one layer (e.g. after heating minus after jetting) or the same stage against the previous layer. A strip scores every layer (the share of the image that moved ≥ 8 grey levels) so outliers stand out; click a bar or step prev/next. It needs no bed calibration, so it works on every recorded run: on `E:\vpi-runs` it scores a 49-layer run in about 7 s and picks out pyramid layer 29 (50% changed after heating, against about 13% typical).
+
 ## v0.30.0 — 2026-12-09
 
 ### Added

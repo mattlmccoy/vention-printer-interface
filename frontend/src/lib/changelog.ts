@@ -11,6 +11,21 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.32.0",
+    date: "2026-12-09",
+    changes: [
+      "Meteor → Nozzle coverage: which head nozzles each layer of a job uses, and where missing nozzles (Meteor's list or a what-if list) would hit the part.",
+      "Meteor → Printhead live: what the head is printing now (layer, slice, nozzle band, swaths) beside its health (temperature, errors, mute, watchdog, fire frequency).",
+    ],
+  },
+  {
+    version: "0.31.0",
+    date: "2026-12-09",
+    changes: [
+      "Analysis → Diff map: the amplified difference between two bed photos (two stages of a layer, or layer vs the previous layer), with a per-layer change strip to find outliers. Works on every recorded run, no calibration needed.",
+    ],
+  },
+  {
     version: "0.30.0",
     date: "2026-12-09",
     changes: [

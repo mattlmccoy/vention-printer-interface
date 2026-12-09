@@ -2,6 +2,8 @@
  *  guard). Method + path per call are locked by api.test.ts so a Save can never silently 405. */
 
 import type { MeteorOutputs, OutputRule } from "./outputs.ts";
+import type { NozzleUsage } from "./nozzle_coverage.ts";
+import type { DiffScores } from "./diff_map.ts";
 import type { PrintCheckReport, PrintCheckSummary } from "./print_check.ts";
 import type { UsbHealth } from "./usb_health.ts";
 import { apiUrl, loadOperatorBase } from "./operator.ts";
@@ -389,6 +391,8 @@ export const api = {
       return "";
     }
   },
+  diffScores: (run: string, stage: string, refStage: string | null) =>
+    req<DiffScores>("GET", `/api/analysis/${encodeURIComponent(run)}/diff-scores?stage=${encodeURIComponent(stage)}${refStage ? `&ref_stage=${encodeURIComponent(refStage)}` : ""}`),
   printCheck: (run: string, layer: number, folder: string) =>
     req<PrintCheckReport>("GET", `/api/analysis/${encodeURIComponent(run)}/print-check?layer=${layer}&folder=${encodeURIComponent(folder)}`),
   printCheckSummary: (run: string, folder: string) =>
@@ -402,6 +406,8 @@ export const api = {
   recordingRestore: (run: string) => req<{ run: string; restored: boolean; files: number }>("POST", `/api/recordings/${encodeURIComponent(run)}/restore`),
   // Reveal a run's metadata on disk in the OS file browser (operator is local). Returns the path.
   recordingReveal: (run: string) => req<{ run: string; path: string; revealed: boolean; note: string }>("POST", `/api/recordings/${encodeURIComponent(run)}/reveal`),
+  nozzleUsage: (folder: string, missing: string | null = null) =>
+    req<NozzleUsage>("GET", `/api/jobs/by-folder/${encodeURIComponent(folder)}/nozzle-usage${missing != null ? `?missing=${encodeURIComponent(missing)}` : ""}`),
   jobs: () => req<{ jobs: Array<Omit<StatusPayload["job"] & object, "current_layer">>; roots: string[] }>("GET", "/api/jobs"),
   selectJob: (path: string) => req<{ job: StatusPayload["job"]; print_settings: PrintSettingsPayload }>("POST", "/api/jobs/select", { path }),
   clearJob: () => req<{ job: null }>("POST", "/api/jobs/clear"),
