@@ -75,6 +75,14 @@ def main(argv: list[str] | None = None) -> int:
         help="Meteor PrintEngine .cfg for the waveform/voltage editor (default: the one in the "
         "registry that PrintEngine loads, or $VPI_METEOR_CFG)",
     )
+    ap.add_argument(
+        "--meteor-path-map",
+        default=os.environ.get("VPI_METEOR_PATH_MAP") or None,
+        metavar="SRC=DST",
+        help="when Meteor runs on another PC: job files under SRC on this machine are DST there, "
+        "e.g. '/Users/me/GaTech Dropbox=C:\\Users\\me\\GaTech Dropbox'. MetPrint opens the files "
+        "itself, so print jobs need this. Default: $VPI_METEOR_PATH_MAP",
+    )
     ap.add_argument("-v", "--verbose", action="store_true")
     args = ap.parse_args(argv)
     logging.basicConfig(
@@ -98,6 +106,7 @@ def main(argv: list[str] | None = None) -> int:
         meteor_downlink_port=args.meteor_downlink_port,
         meteor_cfg=args.meteor_cfg,
         port=args.port,
+        meteor_path_map=args.meteor_path_map,
     )
     uvicorn.run(app, host=args.host, port=args.port, log_level="info")
     return 0

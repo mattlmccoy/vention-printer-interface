@@ -25,6 +25,7 @@ UNVERIFIED ON HARDWARE (bench-test before a real build; see the design doc's Gat
 
 from __future__ import annotations
 
+import re
 import time
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -32,6 +33,37 @@ from datetime import datetime
 from ..jobs.store import JobInfo
 from ..meteor_remote import DocState, MeteorClient, MeteorError, SpitRecord, SpitScheduler
 from .meteor import MeteorStatus
+
+LOCAL_HOSTS = ("localhost", "127.0.0.1", "::1")
+_WINDOWS_ABS = re.compile(r"^[A-Za-z]:[\\/]|^\\\\")  # C:\... or \\server\share
+
+
+def parse_path_map(spec: str | None) -> tuple[str, str] | None:
+    """``"SRC=DST"`` -> (SRC, DST): job paths under SRC on this machine are DST on the Meteor PC."""
+    if not spec:
+        return None
+    src, sep, dst = spec.partition("=")
+    if not sep or not src.strip() or not dst.strip():
+        raise ValueError(f"meteor path map must be SRC=DST, got {spec!r}")
+    return src.strip(), dst.strip()
+
+
+def map_job_path(path: str, path_map: tuple[str, str] | None) -> str | None:
+    """The path MetPrint should open for ``path``, or None when it can't be translated.
+
+    With a map, a path under SRC becomes DST + the rest, joined with DST's separator (a Windows
+    DST gets backslashes). Without one, the path is used as-is."""
+    if path_map is None:
+        return path
+    src = path_map[0].replace("\\", "/").rstrip("/")
+    norm = path.replace("\\", "/")
+    if norm != src and not norm.startswith(src + "/"):
+        return None
+    rest = norm[len(src):].lstrip("/")
+    win = bool(_WINDOWS_ABS.match(path_map[1]))
+    sep = "\\" if win else "/"
+    base = path_map[1].rstrip("/\\")
+    return base + (sep + rest.replace("/", sep) if rest else "")
 
 
 @dataclass
@@ -53,6 +85,8 @@ class RemoteApiMeteorAdapter:
     jobid: str | None = None
     armed_job: str | None = None
     confirms: list[LayerConfirm] = field(default_factory=list)
+    # Job paths on this machine -> the Meteor PC's, for an operator that isn't on the Meteor PC.
+    path_map: tuple[str, str] | None = None
 
     # ---------------------------------------------------------------- readiness
     def status(self, job: JobInfo | None) -> MeteorStatus:
@@ -132,7 +166,7 @@ class RemoteApiMeteorAdapter:
         jobid = f"{job.name}-{datetime.now():%Y%m%d-%H%M%S}"  # MetPrint keeps ids 100 days
         self.client.add_job(
             jobid,
-            str(job.pages[first_layer - 1]),
+            self.meteor_path(str(job.pages[first_layer - 1])),
             1,
             jobname=job.name,
             firstpage=first_layer,
@@ -142,6 +176,23 @@ class RemoteApiMeteorAdapter:
         self.jobid, self.armed_job = jobid, job.name
         self.confirms.clear()
         return jobid
+
+    def meteor_path(self, path: str) -> str:
+        """``path`` as the Meteor PC sees it. MetPrint opens the file itself, so a job on another
+        machine needs its path translated (``--meteor-path-map``); refuse rather than queue a path
+        MetPrint can't open."""
+        mapped = map_job_path(path, self.path_map)
+        if mapped is None:
+            raise MeteorError(
+                "arm", f"job path {path} is not under the meteor path map's source "
+                f"{self.path_map[0] if self.path_map else ''}")
+        remote = self.client.host.lower() not in LOCAL_HOSTS
+        if remote and self.path_map is None and not _WINDOWS_ABS.match(mapped):
+            raise MeteorError(
+                "arm", f"Meteor runs on {self.client.host}, which can't open {path}. Start the "
+                "operator with --meteor-path-map \"<this machine's Dropbox folder>=<the same "
+                "folder on the Meteor PC>\" (or set VPI_METEOR_PATH_MAP).")
+        return mapped
 
     def fire_layer(self, layer: int) -> None:
         if self.trigger == "force_pd":

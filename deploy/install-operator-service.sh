@@ -11,6 +11,9 @@
 #   VPI_SITE_ORIGIN=https://mattlmccoy.github.io   # origin allowed to control it cross-origin ('' to disable)
 #   VPI_IP=192.168.0.2                             # pin the real MachineMotion at startup (implies backend machinemotion)
 #   VPI_JOBS_ROOT="/path/to/MetPrint Hot Folder"   # scan this folder for sliced jobs
+#   VPI_METEOR_HOST=<controller PC>                # drive MetPrint/MetIndustrial over its Remote API
+#   VPI_METEOR_PATH_MAP="<this Mac's Dropbox folder>=<the same folder on the Meteor PC>"
+#                                                  # so MetPrint can open print jobs queued from here
 set -euo pipefail
 
 LABEL="com.binderjet.operator"
@@ -44,6 +47,12 @@ if [[ -n "${VPI_IP:-}" ]]; then
 fi
 if [[ -n "${VPI_JOBS_ROOT:-}" ]]; then
   ARGS+=("<string>--jobs-root</string>" "<string>$VPI_JOBS_ROOT</string>")
+fi
+if [[ -n "${VPI_METEOR_HOST:-}" ]]; then
+  ARGS+=("<string>--meteor-host</string>" "<string>$VPI_METEOR_HOST</string>")
+fi
+if [[ -n "${VPI_METEOR_PATH_MAP:-}" ]]; then
+  ARGS+=("<string>--meteor-path-map</string>" "<string>$VPI_METEOR_PATH_MAP</string>")
 fi
 PROGRAM_ARGS="$(printf '        %s\n' "${ARGS[@]}")"
 
