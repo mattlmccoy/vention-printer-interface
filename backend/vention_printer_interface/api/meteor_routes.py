@@ -21,6 +21,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from vention_printer_interface.control.meteor_health import WATCHDOG_MAX_S, MeteorHealth
+from vention_printer_interface.control.meteor_outputs import MeteorOutputs
 from vention_printer_interface.control.meteor_safety import PARTS, MeteorSafety
 from vention_printer_interface.control.meteor_service import METEOR_APPS, MeteorService
 from vention_printer_interface.meteor_remote import MeteorError, Operate, Sig
@@ -73,6 +74,15 @@ class MuteBody(ConfirmBody):
     on: bool
 
 
+class OutputConfigBody(BaseModel):
+    name: str = ""
+    rule: str
+
+
+class OutputSetBody(ConfirmBody):
+    on: bool
+
+
 class ModeBody(BaseModel):
     name: str
 
@@ -110,6 +120,7 @@ def build_meteor_router(
     cfg_path: Path | None = None,
     health_fn: Callable[[], MeteorHealth | None] = lambda: None,
     safety_fn: Callable[[], MeteorSafety | None] = lambda: None,
+    outputs_fn: Callable[[], MeteorOutputs | None] = lambda: None,
 ) -> APIRouter:
     r = APIRouter(prefix="/api/meteor")
 
@@ -209,6 +220,37 @@ def build_meteor_router(
         if s is None:
             raise HTTPException(409, "head safety not available (no Meteor connection)")
         return s
+
+    # ---------------------------------------------------------------- spare outputs
+    def outputs() -> MeteorOutputs:
+        o = outputs_fn()
+        if o is None:
+            raise HTTPException(409, "outputs not available (no Meteor connection)")
+        return o
+
+    @r.get("/outputs")
+    def get_outputs() -> dict[str, Any]:
+        """The PCC's four spare outputs: name, rule and the state VPI last set."""
+        return outputs().snapshot()
+
+    @r.put("/outputs/{n}")
+    def put_output(n: int, body: OutputConfigBody) -> dict[str, Any]:
+        try:
+            outputs().configure(n, name=body.name, rule=body.rule)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        event_fn("meteor_output_config", {"output": n, "name": body.name, "rule": body.rule})
+        return outputs().snapshot()
+
+    @r.post("/outputs/{n}/set")
+    def set_output(n: int, body: OutputSetBody) -> dict[str, Any]:
+        guard(body, f"switch output {n}")
+        o = outputs()
+        try:
+            call(lambda: o.set_manual(n, body.on))
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        return o.snapshot()
 
     @r.get("/safety")
     def get_safety() -> dict[str, Any]:

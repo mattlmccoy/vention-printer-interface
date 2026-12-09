@@ -3,6 +3,11 @@
 Notable changes to the Vention Printer Interface. Versions follow semantic versioning; each entry
 corresponds to a tagged merge to `main`.
 
+## v0.33.0 — 2026-12-09
+
+### Added
+- **Meteor → Operate → Outputs: the controller's four spare outputs** (PCC GPIO, `SIG_OUT1..4`). Each output has a name (what's wired to it) and a rule: **manual** (the default; VPI never touches it otherwise), **on while a print runs**, or **on during a timed clean**. A background loop brings rule outputs to their rule's state, sending only changes and recording failures. A graceful operator stop switches rule outputs off and leaves manual ones alone. Meteor doesn't report output state, so the card shows what VPI last set. Switching by hand mid-print asks for confirmation.
+
 ## v0.32.0 — 2026-12-09
 
 ### Added

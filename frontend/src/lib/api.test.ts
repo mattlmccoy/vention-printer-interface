@@ -17,6 +17,9 @@ async function last(fn: () => Promise<unknown>): Promise<Call> { await fn(); ret
 test("every route: method + path + body locked", async () => {
   const cases: Array<[() => Promise<unknown>, string, string, unknown]> = [
     [() => api.health(), "GET", "/api/health", undefined],
+    [() => api.meteorOutputs(), "GET", "/api/meteor/outputs", undefined],
+    [() => api.meteorOutputConfig(2, "lights", "printing"), "PUT", "/api/meteor/outputs/2", { name: "lights", rule: "printing" }],
+    [() => api.meteorOutputSet(3, true), "POST", "/api/meteor/outputs/3/set", { on: true, confirm_during_print: false }],
     [() => api.nozzleUsage("a b"), "GET", "/api/jobs/by-folder/a%20b/nozzle-usage", undefined],
     [() => api.nozzleUsage("j", "1:300"), "GET", "/api/jobs/by-folder/j/nozzle-usage?missing=1%3A300", undefined],
     [() => api.diffScores("r", "post_heat", "post_jet"), "GET", "/api/analysis/r/diff-scores?stage=post_heat&ref_stage=post_jet", undefined],
