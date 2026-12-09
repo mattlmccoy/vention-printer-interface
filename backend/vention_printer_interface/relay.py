@@ -19,6 +19,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import platform
 import re
 from collections.abc import AsyncIterator
 from pathlib import Path
@@ -30,6 +31,7 @@ from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from starlette.background import BackgroundTask
 
+from vention_printer_interface import __version__
 from vention_printer_interface.remote_access import COOKIE
 
 log = logging.getLogger(__name__)
@@ -40,6 +42,8 @@ HOP = {"connection", "keep-alive", "proxy-authenticate", "proxy-authorization", 
        "transfer-encoding", "upgrade", "host", "content-length", "cookie"}
 RESP_DROP = {"connection", "keep-alive", "transfer-encoding", "set-cookie"}
 METHODS = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
+# Same as api.app.LOCAL_ORIGIN_RE (not imported: that module pulls in the whole operator).
+LOCAL_ORIGIN_RE = re.compile(r"^https?://(localhost|127\.0\.0\.1)(:\d+)?$")
 LAB_DOWN = (502, 503, 504, 530)  # 530 = Cloudflare: tunnel gone / not published yet
 
 
@@ -152,11 +156,13 @@ class LabLink:
         raise RelayError(502, "lab PC unreachable")
 
     def status(self) -> dict[str, Any]:
+        # version/platform are THIS computer's: /api/health is forwarded, so it is the lab PC's.
         return {"relay": True, "link_file": str(self.link_file), "url": self.url,
-                "logged_in": self.logged_in, "last_error": self.last_error}
+                "logged_in": self.logged_in, "last_error": self.last_error,
+                "version": __version__, "platform": platform.platform()}
 
 
-def create_relay_app(link: LabLink) -> FastAPI:
+def create_relay_app(link: LabLink, site_origin: str | None = None) -> FastAPI:
     @contextlib.asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         yield
@@ -165,9 +171,13 @@ def create_relay_app(link: LabLink) -> FastAPI:
     app = FastAPI(title="VPI relay to the lab PC", lifespan=lifespan)
 
     @app.get("/relay/status")
-    async def relay_status() -> dict[str, Any]:
+    async def relay_status(request: Request) -> JSONResponse:
         await link.current_url()
-        return link.status()
+        # Answered here, not by the lab, so the hosted console needs CORS from this app.
+        origin = request.headers.get("origin", "")
+        ok = origin and (origin == site_origin or LOCAL_ORIGIN_RE.match(origin))
+        return JSONResponse(link.status(),
+                            headers={"access-control-allow-origin": origin} if ok else None)
 
     @app.websocket("/{path:path}")
     async def relay_ws(sock: WebSocket, path: str) -> None:

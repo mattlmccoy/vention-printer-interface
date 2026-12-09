@@ -3,6 +3,11 @@
 Notable changes to the Vention Printer Interface. Versions follow semantic versioning; each entry
 corresponds to a tagged merge to `main`.
 
+## v0.35.2 — 2026-12-09
+
+### Fixed
+- **The update banner names the right machine through a relay.** A `vpi-serve --relay` operator forwards `/api/health` to the lab PC, so the banner showed the lab PC's Windows command as if it were for the relay computer (a Mac). The relay now reports its own version and OS at `/relay/status` (readable by the hosted console), and the banner says "The lab PC is running vX — run this on the lab PC", adding the relay computer's own command only when the relay itself is out of date. The dev server proxies `/relay` too (`VPI_DEV_OPERATOR=host:port` points it at another operator).
+
 ## v0.35.1 — 2026-12-09
 
 ### Changed

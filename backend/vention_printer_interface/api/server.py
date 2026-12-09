@@ -135,8 +135,8 @@ def main(argv: list[str] | None = None) -> int:
             ap.error("no passcode for the lab PC: run `vpi-serve --save-passcode` first "
                      "(or set $VPI_REMOTE_PASSCODE)")
         logging.getLogger(__name__).info("relay mode: forwarding to the lab PC via %s", args.relay)
-        uvicorn.run(create_relay_app(LabLink(args.relay, code)), host=args.host, port=args.port,
-                    log_level="info")
+        relay = create_relay_app(LabLink(args.relay, code), site_origin=args.site_origin or None)
+        uvicorn.run(relay, host=args.host, port=args.port, log_level="info")
         return 0
     backend = "machinemotion" if args.ip else args.backend
     dev, pin = (int(x) for x in args.heater_io.split(","))

@@ -26,7 +26,9 @@ function appVersion(): string {
   }
 }
 
-// Dev server proxies API + WebSocket to the Python operator on :8020.
+// Dev server proxies API + WebSocket (+ a relay's /relay/status) to the Python operator on :8020
+// (VPI_DEV_OPERATOR=host:port to point it elsewhere).
+const OPERATOR = process.env.VPI_DEV_OPERATOR ?? "127.0.0.1:8020";
 // VITE_BASE="/vention-printer-interface/" for the GitHub Pages build; default "/" for the operator.
 export default defineConfig({
   base: process.env.VITE_BASE ?? "/",
@@ -45,8 +47,9 @@ export default defineConfig({
   server: {
     port: 5175,
     proxy: {
-      "/api": "http://127.0.0.1:8020",
-      "/ws": { target: "ws://127.0.0.1:8020", ws: true },
+      "/api": `http://${OPERATOR}`,
+      "/relay": `http://${OPERATOR}`,
+      "/ws": { target: `ws://${OPERATOR}`, ws: true },
     },
   },
   build: { outDir: "dist", emptyOutDir: true },
