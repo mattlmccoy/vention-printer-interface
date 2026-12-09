@@ -198,3 +198,26 @@ test("E-STOP and the top-bar buttons never shrink (and keep their own styles)", 
   const iconSvg = styles.match(/\.iconbtn svg\s*\{([^}]*)\}/);
   assert.ok(iconSvg && /width:\s*17px/.test(iconSvg[1]));
 });
+
+// Review fixes (PR 0): the old accent was amber and doubled as "warning"; with a blue accent the
+// warning surfaces must use the warning tokens explicitly.
+test("warning surfaces use the warning colour, not the accent", () => {
+  const styles = readFileSync(stylesPath, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  for (const sel of [".upd-state.warn", ".setup-help", ".setup-title"]) {
+    const m = styles.match(new RegExp(sel.replace(/\./g, "\\.") + "\\s*\\{([^}]*)\\}"));
+    assert.ok(m, `${sel} rule missing`);
+    assert.doesNotMatch(m![1], /var\(--accent\)/, `${sel} still uses the (now blue) accent`);
+    assert.match(m![1], /var\(--warn/, `${sel} should use the warning tokens`);
+  }
+});
+
+test("narrow windows hide the wordmark subtitle so the tabs fit", () => {
+  const styles = readFileSync(stylesPath, "utf8");
+  assert.match(styles, /@media \(max-width: \d+px\)\s*\{[^@]*\.wordmark \.sub\s*\{\s*display:\s*none/);
+});
+
+test("alert banners and pass badges take theme tokens, not dark-theme hex colours", () => {
+  const comp = (f: string) => readFileSync(join(here, "..", "components", f), "utf8");
+  assert.doesNotMatch(comp("PathsBanner.tsx"), /background:\s*"#[0-9a-f]{3,6}"/i, "PathsBanner hard-codes a dark background");
+  assert.doesNotMatch(comp("ToleranceBand.tsx"), /color:\s*"#fff"/i, "ToleranceBand badge hard-codes white text (2:1 on the dark --ok)");
+});

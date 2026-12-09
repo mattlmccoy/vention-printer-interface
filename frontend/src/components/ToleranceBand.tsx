@@ -27,7 +27,7 @@ export function ToleranceBand({ label, value, limit, unit, mode = "max", hint }:
           <b style={{ fontFamily: "var(--font-mono)" }}>{value.toFixed(unit === "mm" ? 3 : 1)} {unit}</b>
           <span className="pill" style={{
             padding: "1px 8px", borderRadius: 999, fontSize: 12, fontWeight: 700,
-            color: "#fff", background: pass ? passFill : failFill,
+            color: pass ? "var(--ok)" : "var(--err)", background: pass ? "var(--ok-bg)" : "var(--err-bg)",
           }}>{pass ? "PASS" : "FAIL"}</span>
         </span>
       </div>

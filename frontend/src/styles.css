@@ -30,13 +30,13 @@ details > .body { margin-top: 12px; }
 .tabs { display: flex; align-items: center; gap: 12px; height: 100%; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 /* E-STOP must never be pushed off-screen: it and the icon buttons never shrink; the tabs scroll first. */
 .top > .estop, .top > .iconbtn, .top > .pill { flex: none; }
-@media (max-width: 1400px) { .wordmark .sub { color: var(--faint); font-weight: 400; font-size: 11px; margin-left: 8px; } .top { gap: 12px; } }
+@media (max-width: 1680px) { .wordmark .sub { display: none; } .top { gap: 8px; } .tabs { gap: 8px; } .tabgroup .tglabel { display: none; } }
 /* grouped tabs: the BUILD sequence (Job·Priming·Print) sits in an accent-capable pill group; the
    rest (Control·Runs·Cameras) sit in a neutral group. Keeps the app's mono/uppercase family. */
 .tabgroup { display: flex; align-items: center; gap: 2px; height: 34px; padding: 4px; border-radius: 10px; background: var(--hover); }
 .tabgroup:not(.build) { background: transparent; padding: 0; }
 .tabgroup .tglabel { font: 600 10.5px var(--font-ui); letter-spacing: .04em; color: var(--faint); padding: 0 6px 0 8px; text-transform: uppercase; }
-.tabs .bt { background: none; border: 0; color: var(--muted); padding: 0 12px; height: 28px; border-radius: 8px; font: 500 13px var(--font-ui); cursor: pointer; white-space: nowrap; }
+.tabs .bt { background: none; border: 0; color: var(--muted); padding: 0 8px; height: 28px; border-radius: 8px; font: 500 13px var(--font-ui); cursor: pointer; white-space: nowrap; }
 .tabs .bt:hover { color: var(--fg); background: var(--hover); }
 .tabs .bt.active { color: var(--accent); background: var(--accent-weak); font-weight: 600; }
 .tabgroup.build .bt.active { background: var(--panel); color: var(--accent); box-shadow: 0 1px 2px var(--line-strong); }
@@ -94,8 +94,8 @@ details > .body { margin-top: 12px; }
 .rstep .muted { color: var(--faint); }
 
 /* ---- operator-not-found setup help (site mode) ---- */
-.setup-help { margin: 20px 32px; padding: 24px 28px; border: 1px solid var(--accent); border-radius: var(--radius); background: var(--accent-weak); max-width: 780px; }
-.setup-title { font: 600 16px var(--font-ui); letter-spacing: .04em; color: var(--accent); margin-bottom: 12px; font-variant-numeric: tabular-nums; }
+.setup-help { margin: 20px 32px; padding: 24px 28px; border: 1px solid var(--warn); border-radius: var(--radius); background: var(--warn-bg); max-width: 780px; }
+.setup-title { font: 600 16px var(--font-ui); letter-spacing: .04em; color: var(--warn); margin-bottom: 12px; font-variant-numeric: tabular-nums; }
 .setup-lead { margin: 0 0 16px; color: var(--fg); line-height: 1.55; }
 .setup-lead code, .setup-steps code { font-family: var(--font-mono); color: var(--fg-strong); }
 .setup-steps { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 12px; color: var(--fg); line-height: 1.5; }
@@ -729,7 +729,7 @@ button.small { height: 34px; padding: 0 12px; border: 1px solid var(--line-contr
 .upd .kv { margin: 0; }
 .upd-state { font-size: 13px; line-height: 1.45; padding: 8px 12px; border-radius: var(--radius); border: 1px solid var(--line); color: var(--fg); }
 .upd-state.ok { border-color: var(--live); }
-.upd-state.warn { border-color: var(--accent); }
+.upd-state.warn { border-color: var(--warn); background: var(--warn-bg); }
 .upd-os { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .upd section { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--line); padding-top: 12px; }
 .upd .upd-h { font: 12px var(--font-ui); color: var(--label); font-variant-numeric: tabular-nums; }
