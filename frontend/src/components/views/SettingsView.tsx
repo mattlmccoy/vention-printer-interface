@@ -23,6 +23,12 @@ import { RemoteAccessPanel } from "../RemoteAccessPanel.tsx";
 import { pistonMaxPatch, type PistonField } from "../../lib/pistons.ts";
 import type { Call } from "./types.ts";
 import { UpdatePanel } from "../UpdatePanel.tsx";
+import { SettingsHome, SettingsSideNav } from "../SettingsList.tsx";
+import { SETTINGS_ITEMS, type SettingsKey } from "../../lib/settings_groups.ts";
+import { rowStatus, settingsNext, type SettingsSources } from "../../lib/settings_status.ts";
+
+const SITE_VERSION = typeof __APP_VERSION__ === "string" ? __APP_VERSION__ : "0.0.0";
+const BUILD_ID = typeof __BUILD_ID__ === "string" ? __BUILD_ID__ : "";
 
 const PISTON_STEPS = [0.1, 1, 5, 10] as const;
 
@@ -628,48 +634,47 @@ export function SettingsView({ status, gates, call, base, onOpenQuickStart }: {
   onOpenQuickStart: () => void;
 }) {
   const [plan, setPlan] = useState<Record<string, unknown> | null>(null);
-  const [sel, setSel] = useState<string>("pistons");
+  const [sel, setSel] = useState<SettingsKey>("pistons");
+  // Settings opens on the grouped overview; picking a row opens that section beside a compact list.
+  const [open, setOpen] = useState(false);
+  const [src, setSrc] = useState<Omit<SettingsSources, "plan" | "siteVersion" | "siteBuild">>({});
   useEffect(() => { api.printSettings().then((r) => setPlan(r.plan as Record<string, unknown>)).catch(() => undefined); }, []);
+  useEffect(() => {
+    // Read-only GETs the section panels already use; a failed one stays null (row shows its description).
+    let live = true;
+    Promise.allSettled([api.health(), api.remoteStatus(), api.calibrations(), api.offloadDrives()]).then(([h, r, c, d]) => {
+      if (!live) return;
+      setSrc({
+        health: h.status === "fulfilled" ? h.value : null,
+        remote: r.status === "fulfilled" ? r.value : null,
+        calibrations: c.status === "fulfilled" ? c.value : null,
+        drives: d.status === "fulfilled" ? d.value.drives : null,
+      });
+    });
+    return () => { live = false; };
+  }, []);
+  const sources: SettingsSources = { ...src, plan, siteVersion: SITE_VERSION, siteBuild: BUILD_ID };
+  const openSection = (k: SettingsKey) => { setSel(k); setOpen(true); };
   const ok = gates.controllable && !gates.printActive;
   const pistonLock = !gates.controllable
     ? (gates.connected ? "read-only — take control from the connection pill to jog" : "connect + take control to jog the pistons")
     : gates.printActive ? "a print is running — piston jog is locked" : null;
 
-  // Settings master-detail: pick an item on the left, it opens in the pane on the right. Independent
-  // sections (not a wizard) — the calibration ones read top-to-bottom on first commissioning.
-  const SECTIONS = [
-    { key: "pistons", title: "Pistons", sub: "per-cylinder travel" },
-    { key: "assign", title: "Cameras", sub: "identify & assign" },
-    { key: "camset", title: "Camera settings", sub: "res · fps · exposure" },
-    { key: "board", title: "Calibration board", sub: "ChArUco / checkerboard" },
-    { key: "calib", title: "Calibrate", sub: "intrinsics & bed plane" },
-    { key: "validate", title: "Validate", sub: "dimensional ±0.1 mm" },
-    { key: "history", title: "Calibrations", sub: "every saved calibration" },
-    { key: "pose", title: "Capture pose", sub: "overhead science cam" },
-    { key: "manual", title: "Manual calibration", sub: "raw image↔world points" },
-    // key stays "unattended" (the tab's former name) so an existing selection still lands here.
-    { key: "unattended", title: "Camera inventory", sub: "ignore list · science UID" },
-    { key: "offload", title: "Data offload", sub: "copy runs to a drive" },
-    { key: "pacing", title: "Print pacing", sub: "inter-move timing" },
-    { key: "remote", title: "Remote access", sub: "use the console from anywhere" },
-    { key: "update", title: "Update & install", sub: "operator version · commands" },
-  ];
-  const current = SECTIONS.find((s) => s.key === sel) ?? SECTIONS[0];
+  const current = SETTINGS_ITEMS.find((s) => s.key === sel) ?? SETTINGS_ITEMS[0];
+  const next = settingsNext(sources);
 
   return (
     <div className="view fixed-page">
-      <div className="sec-h">settings</div>
-      <div className="setup-grid">
-        <div className="card">
-          <ol className="srail">
-            {SECTIONS.map((s) => (
-              <li key={s.key} className={sel === s.key ? "on" : ""} aria-current={sel === s.key ? "true" : undefined} onClick={() => setSel(s.key)}>
-                <span className="n" />
-                <div><div className="t">{s.title}</div><div className="sd">{s.sub}</div></div>
-              </li>
-            ))}
-          </ol>
-        </div>
+      <div className="sec-h">Settings</div>
+      {!open && (
+        <>
+          {next && <div className="sgl-next" role="status">{next.text}</div>}
+          <SettingsHome status={(k) => rowStatus(k, sources)} onOpen={openSection} />
+        </>
+      )}
+      {open && (
+      <div className="setup-grid sgl-detail">
+        <SettingsSideNav sel={sel} onOpen={openSection} onBack={() => setOpen(false)} />
 
         <div className="card">
           <h3>{current.title} <span className="hint" style={{ textTransform: "none", letterSpacing: 0, fontWeight: 400 }}>· {current.sub}</span></h3>
@@ -727,6 +732,7 @@ export function SettingsView({ status, gates, call, base, onOpenQuickStart }: {
           {sel === "update" && <UpdatePanel />}
         </div>
       </div>
+      )}
     </div>
   );
 }

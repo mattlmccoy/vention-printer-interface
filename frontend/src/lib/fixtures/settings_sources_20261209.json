@@ -1,0 +1,111 @@
+{
+ "captured": "2026-12-09 from the lab Mac operator (0.27.0)",
+ "calibrations": [
+  {
+   "version": "cal-20261027T175542Z",
+   "saved_at": "2026-10-27T17:55:42Z",
+   "method": "auto-sweep",
+   "active": true,
+   "archived": true,
+   "image_size": [
+    5120,
+    3840
+   ],
+   "lens_rms_mm": 0.03529795514938703,
+   "shift_rms_mm": 0.03396130949689931,
+   "scale_ratio": 1.0018360785801534,
+   "n_views": 14,
+   "area_mm": [
+    88.61318911779097,
+    60.611530258042464
+   ],
+   "point_method": "all",
+   "self_check": {
+    "passed": true,
+    "rms_mm": 0.02911549727372699
+   },
+   "images": [
+    "capture",
+    "raw",
+    "corrected",
+    "residuals"
+   ],
+   "validation": {
+    "count": 1,
+    "status": "failed",
+    "latest": {
+     "stamp": "20261027T175712265073Z",
+     "legacy": false,
+     "passed": false,
+     "rms_mm": 0.03895834095770744,
+     "max_mm": 0.07468173906865655,
+     "target_mm": 0.05,
+     "scale_bias": 1.0009267309264103
+    }
+   }
+  },
+  {
+   "version": "cal-20261026T192538Z",
+   "saved_at": "2026-10-26T19:25:38Z",
+   "method": "auto-sweep",
+   "active": false,
+   "archived": true,
+   "image_size": [
+    5120,
+    3840
+   ],
+   "lens_rms_mm": 0.0353880221909533,
+   "shift_rms_mm": 0.061291196476435036,
+   "scale_ratio": 1.002039356381092,
+   "n_views": 14,
+   "area_mm": [
+    89.06755190712536,
+    60.09725265019986
+   ],
+   "point_method": null,
+   "self_check": {
+    "passed": true,
+    "rms_mm": 0.02755221833556134
+   },
+   "images": [
+    "capture",
+    "raw",
+    "corrected",
+    "residuals"
+   ],
+   "validation": {
+    "count": 1,
+    "status": "failed",
+    "latest": {
+     "stamp": "20261027T174542273769Z",
+     "legacy": false,
+     "passed": false,
+     "rms_mm": 0.07389117216264662,
+     "max_mm": 0.1271080556010379,
+     "target_mm": 0.05,
+     "scale_bias": 1.0026068332118347
+    }
+   }
+  }
+ ],
+ "remote": {
+  "state": "stopped",
+  "error": null,
+  "started_at": null,
+  "has_passcode": false,
+  "autostart": false,
+  "install_hint": "brew install cloudflared",
+  "via_tunnel": false
+ },
+ "drives": [],
+ "plan": {
+  "feed_piston_max_mm": 84.0,
+  "build_piston_max_mm": 77.6
+ },
+ "health": {
+  "version": "0.27.0",
+  "build": "d1d69ca",
+  "api_version": "0.1",
+  "backend": "none"
+ }
+}
