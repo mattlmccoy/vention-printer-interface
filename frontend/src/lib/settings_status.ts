@@ -58,7 +58,10 @@ export function rowStatus(key: SettingsKey, s: SettingsSources): RowStatus {
       const h = s.health;
       if (!h?.version) return describe(key);
       const same = h.version === s.siteVersion && (!h.build || !s.siteBuild || h.build === s.siteBuild);
-      return same ? { text: `${h.version} · up to date`, tone: "ok" } : { text: `Operator ${h.version} · console ${s.siteVersion}`, tone: "warn" };
+      if (same) return { text: `${h.version} · up to date`, tone: "ok" };
+      return h.version === s.siteVersion
+        ? { text: `${h.version} · different build`, tone: "warn" }
+        : { text: `Operator ${h.version} · console ${s.siteVersion}`, tone: "warn" };
     }
     default:
       return describe(key);

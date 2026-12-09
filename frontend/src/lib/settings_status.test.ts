@@ -19,7 +19,10 @@ test("offload warns with no run drive", () => assert.deepEqual(rowStatus("offloa
 test("remote access off", () => assert.deepEqual(rowStatus("remote", real), { text: "Off", tone: "neutral" }));
 test("update is up to date when version and commit match", () => assert.deepEqual(rowStatus("update", real), { text: "0.27.0 · up to date", tone: "ok" }));
 test("update warns when the commits differ even if the version matches", () => {
-  assert.equal(rowStatus("update", { ...real, siteBuild: "aaf07ab" }).tone, "warn");
+  assert.deepEqual(rowStatus("update", { ...real, siteBuild: "aaf07ab" }), { text: "0.27.0 · different build", tone: "warn" });
+});
+test("update names both versions when they differ", () => {
+  assert.deepEqual(rowStatus("update", { ...real, siteVersion: "0.28.0" }), { text: "Operator 0.27.0 · console 0.28.0", tone: "warn" });
 });
 test("validate with no validation yet", () => {
   const cals = fx.calibrations.map((c: { active: boolean }) => (c.active ? { ...c, validation: { count: 0, status: "none", latest: null } } : c));

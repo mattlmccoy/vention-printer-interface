@@ -842,3 +842,38 @@ button.small { height: 34px; padding: 0 12px; border: 1px solid var(--line-contr
 .mtr details > summary { cursor: pointer; font: 12px var(--font-mono); color: var(--muted); }
 .mtr-row input[type=number] { height: 34px; padding: 0 10px; border: 1px solid var(--line-control); border-radius: var(--radius); background: var(--bg-deep); color: var(--fg-strong); font: 14px var(--font-mono); }
 .mtr-field input.dirty, .mtr-field select.dirty { border-color: var(--accent); }
+
+/* Settings: grouped lists (macOS System Settings style). One coloured icon square per group, the
+   row's live status on the right, a chevron to open. Group colours come from the axis/plot tokens. */
+.sgl-next { margin: 12px 0 0; padding: 12px 16px; border: 1px solid var(--warn); border-radius: var(--radius); background: var(--warn-bg); color: var(--warn); font-size: 14px; max-width: 1120px; }
+.sgl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; align-items: start; margin-top: 16px; max-width: 1120px; }
+@media (max-width: 1100px) { .sgl { grid-template-columns: minmax(0, 1fr); } }
+.sgl-col { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+.sgl-h { margin: 0 0 8px 12px; font: 600 12px var(--font-ui); color: var(--muted); }
+.sgl-box { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.sgl-row { display: grid; grid-template-columns: 28px auto minmax(0, 1fr) 12px; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 8px 16px; background: none; border: 0; border-top: 1px solid var(--line); color: var(--fg-strong); font: 14px var(--font-ui); text-align: left; cursor: pointer; }
+.sgl-row:first-child { border-top: 0; }
+.sgl-row:hover { background: var(--bg-deep); }
+.sgl-row:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.sgl-t { white-space: nowrap; }
+.sgl-s { justify-self: end; max-width: 100%; color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.sgl-s.ok { color: var(--live); }
+.sgl-s.warn { color: var(--warn); }
+.sgl-chev { color: var(--faint); font-size: 18px; line-height: 1; }
+.sgl-ico { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; background: var(--g, var(--muted)); color: var(--bg); }
+.sgl-ico svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.sgl-ico.sm { width: 20px; height: 20px; border-radius: 6px; }
+.sgl-ico.sm svg { width: 12px; height: 12px; }
+.g-calibration { --g: var(--trace-rc); }
+.g-cameras { --g: var(--violet); }
+.g-machine { --g: var(--trace-feed); }
+.g-data { --g: var(--trace-part); }
+/* Open section: compact grouped list on the left, the section's existing panel on the right. */
+.sgl-detail { margin-top: 16px; }
+.sgl-side { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 8px; display: flex; flex-direction: column; gap: 4px; position: sticky; top: 0; }
+.sgl-back { background: none; border: 0; color: var(--accent); font: 600 13px var(--font-ui); text-align: left; padding: 8px; cursor: pointer; }
+.sgl-side-g { display: flex; flex-direction: column; gap: 2px; }
+.sgl-side-h { padding: 12px 8px 4px; font: 600 12px var(--font-ui); color: var(--muted); }
+.sgl-side-row { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 0; border-radius: 8px; background: none; color: var(--fg); font: 13px var(--font-ui); text-align: left; cursor: pointer; }
+.sgl-side-row:hover { background: var(--bg-deep); }
+.sgl-side-row.on { background: var(--bg-deep); color: var(--fg-strong); font-weight: 600; }
