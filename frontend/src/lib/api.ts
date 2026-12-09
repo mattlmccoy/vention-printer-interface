@@ -1,6 +1,7 @@
 /** REST client. Every state-changing call carries X-VPI-Client: 1 (the operator's cross-origin
  *  guard). Method + path per call are locked by api.test.ts so a Save can never silently 405. */
 
+import type { UsbHealth } from "./usb_health.ts";
 import { apiUrl, loadOperatorBase } from "./operator.ts";
 import type { CalibrationDetail, CalibrationSummary } from "./calibration_history.ts";
 import type { ResidualGroup, SelfCheckResult } from "./autocal.ts";
@@ -432,6 +433,7 @@ export const api = {
   visionStatus: () => req<VisionStatus>("GET", "/api/vision/status"),
   visionCameras: () => req<VisionCameras>("GET", "/api/vision/cameras"),
   visionDevices: () => req<VisionDevicesResponse>("GET", "/api/vision/devices"),
+  visionUsbHealth: () => req<UsbHealth>("GET", "/api/vision/usb-health"),
   visionGetRoles: () => req<VisionRoleMap>("GET", "/api/vision/roles"),
   visionSetRoles: (mapping: VisionRoleMap) => req<VisionRolesPutResult>("PUT", "/api/vision/roles", { mapping }),
   visionGetSettings: () => req<Record<string, CameraSettings>>("GET", "/api/vision/settings"),
