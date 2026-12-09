@@ -11,6 +11,16 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.28.0",
+    date: "2026-12-09",
+    changes: [
+      "New look (step 1 of the console makeover): light by default with Formlabs blue as the one accent, a plain font instead of uppercase monospace, and a dark theme built for reading. Every browser starts in light once; after that the theme toggle remembers your choice.",
+      "The top bar is cleaner: Job · Priming · Print as one segmented control, compact buttons, nothing removed. All spacing now follows one 4 px grid.",
+      "E-STOP no longer gets cut off at the right edge of the top bar on 1280 px windows.",
+      "Settings → Pistons: the jog-step buttons no longer overflow onto the other piston's card.",
+    ],
+  },
+  {
     version: "0.27.0",
     date: "2026-12-09",
     changes: [

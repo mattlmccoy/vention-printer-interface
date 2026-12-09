@@ -3,6 +3,15 @@
 Notable changes to the Vention Printer Interface. Versions follow semantic versioning; each entry
 corresponds to a tagged merge to `main`.
 
+## v0.28.0 — 2026-12-09
+
+### Changed
+- **New look, step 1 of the console makeover.** The console is light by default with Formlabs blue as its one accent, uses a plain system font instead of uppercase monospace, and has a dark theme built for reading (body text meets WCAG AA). Every browser starts in light once; after that only your own click on the theme toggle is remembered (`vpi.theme.v2`). The top bar is restyled with Job · Priming · Print as a segmented control; nothing was removed from it or from the status bar. All spacing sits on one 4 px grid. Adds the shared page header the page-by-page follow-ups use.
+
+### Fixed
+- **E-STOP was cut off the right edge of the top bar on windows 1280 px wide or narrower.** It and the top-bar buttons no longer shrink; the tabs scroll first.
+- **Settings → Pistons: the jog-step buttons overflowed their card at 1280 px** and covered the other piston's buttons. They now wrap.
+
 ## v0.27.0 — 2026-12-09
 
 ### Added
