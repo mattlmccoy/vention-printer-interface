@@ -11,6 +11,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.33.0",
+    date: "2026-12-09",
+    changes: [
+      "Meteor → Operate → Outputs: name the controller's four spare outputs, switch them by hand, or let a rule drive them (on while printing / during a timed clean).",
+    ],
+  },
+  {
     version: "0.32.0",
     date: "2026-12-09",
     changes: [
