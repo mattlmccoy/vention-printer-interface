@@ -54,6 +54,7 @@ from vention_printer_interface.analysis.dimensional import (
     analyze_run,
     load_report,
 )
+from vention_printer_interface.analysis.ladder_check import analyze_ladder
 from vention_printer_interface.analysis.lane_b import analyze_lane_b_from_pngs
 from vention_printer_interface.analysis.nozzle_ladder import write_ladder_job
 from vention_printer_interface.analysis.print_check import check_layer, overlay_png
@@ -3904,6 +3905,32 @@ def create_app(
                           swaths=swaths, dpi=float(job.dpi or 720), keep_arrays=keep_arrays)
         return {"run": run, "layer": layer, "cad_layer": cad, "folder": folder,
                 "has_swaths": swaths is not None, **res}
+
+    @app.get("/api/analysis/{run}/nozzle-check")
+    def analysis_nozzle_check(run: str, folder: str, layer: int | None = None) -> dict[str, Any]:
+        """A printed nozzle-check ladder (job `folder`): which nozzles left no dash. Uses the run's
+        registered post_jet (and pre_jet) photo of `layer`, or the first one with a photo."""
+        run_dir = _run_dir_404(run)
+        job = next((j for j in jobs.scan() if j.dir.name == folder), None)
+        if job is None or not (job.dir / "nozzle_ladder.json").is_file():
+            raise HTTPException(404, f"{folder!r} is not a nozzle-check job")
+        layout = json.loads((job.dir / "nozzle_ladder.json").read_text())
+        records = read_manifest(run_dir)
+        if layer is None:
+            layer = min((int(r["layer"]) for r in records
+                         if r.get("stage") == "post_jet" and r.get("registered")), default=-1)
+        post = _capture_exact(records, layer, "post_jet")
+        if post is None:
+            return {"status": "no_capture", "message": "no post_jet photo in this run"}
+        mm_per_px = _read_mm_per_px(_sidecar_path_for(run_dir, str(post["registered"])))
+        if mm_per_px is None:
+            return {"status": "no_calibration",
+                    "message": "the photo isn't registered to the bed (no bed calibration)"}
+        pre_rec = _capture_exact(records, layer, "pre_jet")
+        pre = _read_registered(run_dir, str(pre_rec["registered"])) if pre_rec else None
+        res = analyze_ladder(_read_registered(run_dir, str(post["registered"])), layout,
+                             photo_mm_per_px=mm_per_px, pre=pre)
+        return {"run": run, "folder": folder, "layer": layer, **res}
 
     @app.get("/api/analysis/{run}/print-check")
     def analysis_print_check(run: str, layer: int, folder: str) -> dict[str, Any]:

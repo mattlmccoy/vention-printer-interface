@@ -4,8 +4,10 @@ Page rows run across the head (one row = one nozzle at 720 dpi) and columns alon
 nozzles are split into ``groups`` interleaved sets; step ``r`` prints a dash ``dash_mm`` long for
 every nozzle with ``(nozzle - first) % groups == r``, and the steps follow one another along the
 scan. Neighbouring dashes in a step are ``groups`` nozzles apart (16 x 35 um = 0.56 mm), wide enough
-for the bed camera to tell them apart. A solid bar at each end proves the head fired and gives the
-analysis something to align on. A missing dash = a dead (or badly deflected) nozzle.
+for the bed camera to tell them apart. A solid bar across every nozzle at the start proves the head
+fired; the end bar covers only the first 40% of the nozzles, so the pattern has no mirror twin and
+the photo can only be read one way round (a symmetric ladder let a flipped photo swap nozzle n for
+last+first-n). A missing dash = a dead (or badly deflected) nozzle.
 
 The page starts at nozzle ``first``: Meteor must print it with the image's Y offset at
 ``row_offset`` rows (``nozzle - 1`` for the first row), which the layout file records.
@@ -45,6 +47,7 @@ def ladder_layout(*, first: int = 1, last: int = XAAR_2002_NOZZLES, groups: int 
     width = bar + gap + groups * (dash + gap) + bar
     return {"first": first, "last": last, "groups": groups, "dpi": dpi, "dash_px": dash,
             "gap_px": gap, "bar_px": bar, "width": width, "height": last - first + 1,
+            "end_bar_rows": max(1, int(np.ceil(0.4 * (last - first + 1)))),
             "row_offset": first - 1, "dashes": dashes}
 
 
@@ -52,7 +55,7 @@ def ladder_levels(layout: dict[str, Any], level: int) -> np.ndarray:
     a = np.zeros((layout["height"], layout["width"]), np.uint8)
     bar = layout["bar_px"]
     a[:, :bar] = level
-    a[:, -bar:] = level
+    a[: layout["end_bar_rows"], -bar:] = level  # partial: breaks the mirror symmetry
     for d in layout["dashes"]:
         a[d["row"], d["x0"]:d["x1"]] = level
     return a

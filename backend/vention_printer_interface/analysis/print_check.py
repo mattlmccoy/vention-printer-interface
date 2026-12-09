@@ -92,6 +92,33 @@ def _window(arr: np.ndarray, y0: int, x0: int, h: int, w: int) -> np.ndarray:
     return out
 
 
+def align_to_jetted(expected: np.ndarray, jetted: np.ndarray) -> dict[str, Any] | None:
+    """Place the (page-frame, photo-scale) ``expected`` mask over the jetted area: each of the 8
+    right-angle orientations is centroid-matched, the best overlap (IoU) wins. Returns
+    {iou, k, flip, y0, x0, shape} (the oriented mask's top-left in the photo), or None when nothing
+    was jetted."""
+    if not jetted.any():
+        return None
+    best: dict[str, Any] | None = None
+    cy, cx = _centroid(jetted)
+    for k in range(4):
+        for flip in (False, True):
+            e = _orient(expected, k, flip)
+            ey, ex = _centroid(e)
+            y0, x0 = round(cy - ey), round(cx - ex)
+            win = _window(jetted, y0, x0, *e.shape)
+            iou = int((e & win).sum()) / max(1, int((e | win).sum()))
+            if best is None or iou > best["iou"]:
+                best = {"iou": iou, "k": k, "flip": flip, "y0": y0, "x0": x0, "shape": e.shape}
+    return best
+
+
+def to_page_frame(photo_map: np.ndarray, placement: dict[str, Any]) -> np.ndarray:
+    """The photo (any per-pixel map) cut to the placed window and turned back to the page frame."""
+    return _unorient(_window(photo_map, placement["y0"], placement["x0"], *placement["shape"]),
+                     placement["k"], placement["flip"])
+
+
 def swath_bands(swaths: list[dict[str, Any]], dpi: float) -> list[dict[str, Any]]:
     """Meteor swaths -> bands of rows in mm from the top of the image. Each swath runs from its
     first nozzle's Y to the next swath's (the last one gets the typical height)."""
@@ -134,20 +161,7 @@ def check_layer(
     total_jetted = int(jetted.sum())
     exp_px = int(expected.sum())
 
-    best: dict[str, Any] | None = None
-    if total_jetted:
-        cy, cx = _centroid(jetted)
-        for k in range(4):
-            for flip in (False, True):
-                e = _orient(expected, k, flip)
-                ey, ex = _centroid(e)
-                y0, x0 = round(cy - ey), round(cx - ex)
-                win = _window(jetted, y0, x0, *e.shape)
-                inter = int((e & win).sum())
-                iou = inter / max(1, int((e | win).sum()))
-                if best is None or iou > best["iou"]:
-                    best = {"iou": iou, "k": k, "flip": flip, "y0": y0, "x0": x0,
-                            "shape": e.shape}
+    best = align_to_jetted(expected, jetted)
     if best is None:
         # Nothing changed/darkened anywhere. Either nothing was jetted (all nozzles blocked, job not
         # running) or this binder doesn't show under the camera; the photo can't tell which, so say
