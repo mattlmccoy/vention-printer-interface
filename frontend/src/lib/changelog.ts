@@ -11,6 +11,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.36.0",
+    date: "2026-12-09",
+    changes: [
+      "Encoder vs gantry: Meteor › Live swaths shows the encoder's position, speed, acceleration and fire frequency next to the printhead gantry, with the drift between them; Runs adds a report per run (scale, time lag, backlash, error along the axis, speed and acceleration per pass) and can save it as VPI's encoder calibration. Reads only.",
+    ],
+  },
+  {
     version: "0.35.1",
     date: "2026-12-09",
     changes: [

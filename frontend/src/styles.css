@@ -877,3 +877,15 @@ button.small { height: 34px; padding: 0 12px; border: 1px solid var(--line-contr
 .sgl-side-row { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 0; border-radius: 8px; background: none; color: var(--fg); font: 13px var(--font-ui); text-align: left; cursor: pointer; }
 .sgl-side-row:hover { background: var(--bg-deep); }
 .sgl-side-row.on { background: var(--bg-deep); color: var(--fg-strong); font-weight: 600; }
+
+/* Encoder vs gantry (Meteor › Live swaths, Runs) */
+.enc-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; margin: 4px 0 12px; }
+.enc-grid .mtr-stat .v small { white-space: normal; }
+.enc-note { margin: -4px 0 10px; font-size: 13px; color: var(--muted); }
+.enc-charts { display: grid; gap: 6px; margin-top: 4px; }
+.enc-legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--muted); margin: 2px 0 6px 52px; }
+.enc-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+.enc-lede { margin: 0 0 12px; font-size: 14px; line-height: 1.5; color: var(--fg); }
+.enc-sec { margin: 16px 0 4px; text-transform: none; letter-spacing: 0; }
+.enc-cal { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 13px; }
+.enc-cal code { font-family: var(--font-mono); font-size: 12px; }

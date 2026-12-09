@@ -55,6 +55,13 @@ from vention_printer_interface.analysis.dimensional import (
     analyze_run,
     load_report,
 )
+from vention_printer_interface.analysis.encoder_compare import (
+    NOMINAL_MM_PER_PX,
+    encoder_from_rows,
+    gantry_from_rows,
+    read_csv_rows,
+)
+from vention_printer_interface.analysis.encoder_compare import compare as compare_encoder
 from vention_printer_interface.analysis.ladder_check import analyze_ladder
 from vention_printer_interface.analysis.lane_b import analyze_lane_b_from_pngs
 from vention_printer_interface.analysis.nozzle_ladder import write_ladder_job
@@ -73,6 +80,7 @@ from vention_printer_interface.api.meteor_routes import build_meteor_router
 from vention_printer_interface.api.remote_routes import build_remote_router
 from vention_printer_interface.api.uvc_routes import register_uvc_routes
 from vention_printer_interface.build_info import operator_build
+from vention_printer_interface.control import encoder_calibration as encoder_cal
 from vention_printer_interface.control.backlash_cal import (
     BacklashResult,
     default_positions,
@@ -88,6 +96,7 @@ from vention_printer_interface.control.backlash_history import (
 from vention_printer_interface.control.backlash_routine import BacklashRoutine
 from vention_printer_interface.control.capture_gate import capture_settled
 from vention_printer_interface.control.controller import REFERENCE_MATCH_TOL_MM, Controller
+from vention_printer_interface.control.encoder_sampler import EncoderSampler, gantry_from_snapshot
 from vention_printer_interface.control.events import EventLog
 from vention_printer_interface.control.feed_budget import (
     feed_budget,
@@ -460,6 +469,11 @@ class BacklashStartBody(BaseModel):
     d_mm: float = Field(default=2.0, gt=0)
     reps: int = Field(default=8, ge=1, le=50)
     verify: bool = False  # re-measure at the midpoints BETWEEN the default depths (perturbed check)
+
+
+class EncoderCalibrationBody(BaseModel):
+    source: Literal["run", "live"]
+    run: str | None = None
 
 
 class BacklashApplyBody(BaseModel):
@@ -1237,6 +1251,8 @@ def create_app(
         # client). Connects lazily, so the operator still boots when MetPrint isn't running yet.
         app.state.meteor = None
         app.state.meteor_health = None
+        app.state.encoder_sampler = None
+        app.state.meteor_cfg_path = None
         mclient = meteor_client or (
             MeteorClient(meteor_host, meteor_port, meteor_downlink_port) if meteor_host else None
         )
@@ -1302,6 +1318,17 @@ def create_app(
                 settings_path=root / ".meteor_outputs.json",
             )
             app.state.meteor_outputs.start()
+            app.state.meteor_cfg_path = _cfgp
+            # Meteor's encoder beside the printhead gantry, 50 Hz: the live view and each run's
+            # meteor/encoder.csv. Reads only, and only while the operator is connected to Meteor.
+            app.state.encoder_sampler = EncoderSampler(
+                mclient.encoder,
+                ready=lambda: meteor_svc.connected,
+                gantry=lambda: gantry_from_snapshot(controller.snapshot()),
+                run_dir=lambda: recorder.current_run_dir,
+                calibration=lambda: encoder_cal.load(root / ".calibrations"),
+            )
+            app.state.encoder_sampler.start()
         app.state.print_settings = load_print_settings(root, controller.limits)
         app.state.priming = load_priming(root, controller.limits)
         app.state.primed = load_primed(root)
@@ -1351,6 +1378,8 @@ def create_app(
             controller.stop()
             if getattr(app.state, "meteor_outputs", None) is not None:
                 app.state.meteor_outputs.stop()  # rule outputs off; manual ones are left alone
+            if getattr(app.state, "encoder_sampler", None) is not None:
+                app.state.encoder_sampler.stop()
             if app.state.meteor_health is not None:
                 app.state.meteor_health.stop()  # disarms the watchdog: a restart keeps heads on
             if app.state.meteor is not None:
@@ -4061,6 +4090,85 @@ def create_app(
         res = analyze_ladder(_read_registered(run_dir, str(post["registered"])), layout,
                              photo_mm_per_px=mm_per_px, pre=pre)
         return {"run": run, "folder": folder, "layer": layer, **res}
+
+    def _encoder_cfg() -> tuple[int, int] | None:
+        p = getattr(app.state, "meteor_cfg_path", None)
+        if p is None:
+            return None
+        try:
+            cfg = MeteorCfg.load(Path(p))
+            m, d = cfg.get("Encoder", "Multiplier"), cfg.get("Encoder", "Divider")
+            if not m or not d:
+                return None
+            mi, di = int(str(m)), int(str(d))
+            return (mi, di) if mi > 0 and di > 0 else None
+        except (OSError, ValueError):
+            return None
+
+    def _encoder_report(run: str) -> dict[str, Any]:
+        run_dir = _run_dir_404(run)
+        enc = encoder_from_rows(read_csv_rows(run_dir / "meteor" / "encoder.csv"))
+        gan = gantry_from_rows(read_csv_rows(run_dir / "telemetry.csv"))
+        res = compare_encoder(enc, gan, encoder_cfg=_encoder_cfg())
+        res["run"] = run
+        res["calibration"] = encoder_cal.load(root / ".calibrations")
+        return res
+
+    @app.get("/api/analysis/{run}/encoder")
+    def analysis_encoder(run: str) -> dict[str, Any]:
+        """Meteor's encoder against the printhead gantry over a run: the scale, offset and time lag
+        between them, what's left over (by position and by pass), speeds and accelerations, and
+        Meteor's fire frequency against the encoder. Reads the run's files only."""
+        return _encoder_report(run)
+
+    @app.get("/api/meteor/encoder")
+    def meteor_encoder_live() -> dict[str, Any]:
+        """The encoder now: position, speed, acceleration, fire frequency, the gantry beside it and
+        the drift between them over the last minute of motion."""
+        sampler = getattr(app.state, "encoder_sampler", None)
+        if sampler is None:
+            return {"state": "off", "error": "Meteor isn't enabled on this operator"}
+        live: dict[str, Any] = sampler.live()
+        return live
+
+    @app.get("/api/encoder/calibration")
+    def encoder_calibration_get() -> dict[str, Any]:
+        folder = root / ".calibrations"
+        return {"calibration": encoder_cal.load(folder), "history": encoder_cal.history(folder),
+                "nominal_mm_per_px": NOMINAL_MM_PER_PX}
+
+    @app.post("/api/encoder/calibration")
+    def encoder_calibration_save(body: EncoderCalibrationBody) -> dict[str, Any]:
+        """Save the encoder-to-gantry calibration from a run's fit, or from the live fit with no
+        saved scale applied. VPI's record only: Meteor's cfg and MachineMotion are not touched."""
+        if body.source == "run":
+            if not body.run:
+                raise HTTPException(400, "run is required")
+            res = _encoder_report(body.run)
+            source = f"run {body.run}"
+        else:
+            sampler = getattr(app.state, "encoder_sampler", None)
+            if sampler is None:
+                raise HTTPException(409, "Meteor isn't enabled on this operator")
+            enc, gan = sampler.series()  # everything buffered (the last few minutes)
+            res = compare_encoder(enc, gan, encoder_cfg=_encoder_cfg())
+            source = "live"
+        if res.get("status") != "ok":
+            raise HTTPException(409, f"nothing to calibrate from ({res.get('status')})")
+        try:
+            record = encoder_cal.calibration_from_summary(res["summary"], source=source)
+        except encoder_cal.EncoderCalibrationError as exc:
+            raise HTTPException(409, str(exc)) from exc
+        encoder_cal.save(root / ".calibrations", record)
+        ev("encoder_calibration_save", {k: record[k] for k in
+                                         ("mm_per_px", "scale_ppm", "lag_ms", "source")})
+        return {"calibration": record}
+
+    @app.delete("/api/encoder/calibration")
+    def encoder_calibration_clear() -> dict[str, Any]:
+        encoder_cal.clear(root / ".calibrations")
+        ev("encoder_calibration_clear", {})
+        return {"calibration": None}
 
     @app.get("/api/analysis/{run}/print-check")
     def analysis_print_check(run: str, layer: int, folder: str) -> dict[str, Any]:

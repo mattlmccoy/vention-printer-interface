@@ -13,6 +13,7 @@ import {
   type Metric,
 } from "../../lib/motion.ts";
 import { EventLog } from "../EventLog.tsx";
+import { EncoderReportCard } from "../encoder/EncoderReportCard.tsx";
 import { runStatusChip, runLocationLabel, runIsRestorable } from "../../lib/runs.ts";
 import type { Call } from "./types.ts";
 
@@ -534,6 +535,8 @@ export function RunsView({ status, gates, call, base }: { status: StatusPayload 
                 <div className="hint" style={{ margin: "16px 0 6px", textTransform: "none", letterSpacing: 0, borderTop: "1px solid var(--line)", paddingTop: 12 }}>activity timeline — filled where the axis is moving; the gaps are idle time between commands</div>
                 <ActivityTimeline csv={motionCsv} axisList={AXES.filter((a) => axes.includes(a.axis))} />
               </div>
+
+              <EncoderReportCard run={sel} />
             </>
           ) : <div className="card"><div className="chart-empty">select a run to see its stills, motion profile, and download.</div></div>}
 
