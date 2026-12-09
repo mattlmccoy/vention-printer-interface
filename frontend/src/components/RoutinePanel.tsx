@@ -271,7 +271,7 @@ export function RoutinePanel({ gates, call }: { gates: Gates; call: Call }) {
       </div>
 
       <details className="rp-advanced">
-        <summary>advanced · per-phase speeds, machine geometry, timing</summary>
+        <summary>Advanced · per-phase speeds, machine geometry, timing</summary>
         <div className="rp-grid" style={{ marginTop: 12 }}>
           <div className="rp-card">
             <h4>precoat axis motion</h4>

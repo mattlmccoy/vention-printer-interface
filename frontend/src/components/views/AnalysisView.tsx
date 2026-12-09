@@ -242,7 +242,7 @@ export function AnalysisView({ gates, call, base }: { gates: Gates; call: Call; 
 
   return (
     <div className="view fixed-page analysis-view">
-      <div className="sec-h">dimensional accuracy · print the gold-standard target, capture it, measure vs CAD →</div>
+      <div className="sec-h">Dimensional accuracy · print the gold-standard target, capture it, measure vs CAD →</div>
       <div style={{ display: "grid", gridTemplateColumns: "262px minmax(0,1fr)", gap: 16, alignItems: "start" }}>
         <div className="runlist">
           {[...runs].reverse().map((r) => (
@@ -287,7 +287,7 @@ export function AnalysisView({ gates, call, base }: { gates: Gates; call: Call; 
               </div>
 
               <div className="card">
-                <h3>per-feature metrics</h3>
+                <h3>Per-feature metrics</h3>
                 <div className="statrow">
                   {tiles.length ? tiles.map((t) => <div key={t.k} className="stat"><span className="k">{t.k}</span><span className="v">{t.v}</span></div>)
                     : <div className="chart-empty" style={{ minHeight: 80 }}>no per-feature metrics — analyze a gold-standard capture to populate.</div>}
@@ -296,7 +296,7 @@ export function AnalysisView({ gates, call, base }: { gates: Gates; call: Call; 
               </div>
 
               <div className="card">
-                <h3>registered capture<span className="hint" style={{ textTransform: "none", letterSpacing: 0, fontWeight: 400 }}>{editing ? "drag the circle onto the Ø100 outline — the four ROIs follow" : "analyzed regions outlined"}</span></h3>
+                <h3>Registered capture<span className="hint" style={{ textTransform: "none", letterSpacing: 0, fontWeight: 400 }}>{editing ? "drag the circle onto the Ø100 outline — the four ROIs follow" : "analyzed regions outlined"}</span></h3>
                 <div className="stills-wrap">
                   {!stillUrl ? (
                     <div className="chart-empty">no registered capture to show for this run</div>
@@ -323,14 +323,14 @@ export function AnalysisView({ gates, call, base }: { gates: Gates; call: Call; 
               </div>
 
               <div className="card">
-                <h3>calibration trend</h3>
+                <h3>Calibration trend</h3>
                 <TrendChart points={trend} />
               </div>
 
               <LaneBCard run={sel} base={base} gates={gates} />
 
               <div className="card">
-                <h3>provenance</h3>
+                <h3>Provenance</h3>
                 <div className="zipwrap">
                   report-only · apply the correction upstream (CAD / slicer, or the Meteor RIP rip_scale_x/y) — the console does not re-slice.
                   {report?.tool_provenance?.source ? ` · analysis: ${String(report.tool_provenance.source)}` : ""}

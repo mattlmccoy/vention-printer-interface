@@ -404,7 +404,7 @@ export function RunsView({ status, gates, call, base }: { status: StatusPayload 
               </div>
 
               <div className="card">
-                <h3>name &amp; notes</h3>
+                <h3>Name &amp; notes</h3>
                 <div className="fields" style={{ marginTop: 0, maxWidth: "none", gridTemplateColumns: "auto minmax(0,1fr)" }}>
                   <span>run name</span>
                   <input type="text" placeholder={selRun.run.slice(16) || "run name"} value={name} onChange={(e) => { setName(e.target.value); setDirty(true); }} />
@@ -417,7 +417,7 @@ export function RunsView({ status, gates, call, base }: { status: StatusPayload 
               </div>
 
               <div className="card">
-                <h3>science-cam stills<span className="hint" style={{ textTransform: "none", letterSpacing: 0, fontWeight: 400 }}>layer × stage</span></h3>
+                <h3>Science-cam stills<span className="hint" style={{ textTransform: "none", letterSpacing: 0, fontWeight: 400 }}>layer × stage</span></h3>
                 {caps.length > 0 && (
                   <div className="seg" role="radiogroup" aria-label="stage" style={{ marginBottom: 8 }}>
                     {STAGE_ORDER.map((s) => {
@@ -470,7 +470,7 @@ export function RunsView({ status, gates, call, base }: { status: StatusPayload 
               </div>
 
               <div className="card">
-                <h3>overview timelapse<span className="hint" style={{ textTransform: "none", letterSpacing: 0, fontWeight: 400 }}>whole-bed wide view</span></h3>
+                <h3>Overview timelapse<span className="hint" style={{ textTransform: "none", letterSpacing: 0, fontWeight: 400 }}>whole-bed wide view</span></h3>
                 <div className="row" style={{ gap: 8, marginBottom: 8, flexWrap: "wrap", alignItems: "center" }}>
                   <button className={`small${showOv ? " on" : ""}`} aria-pressed={showOv}
                     title="Play the overview timelapse" onClick={() => setShowOv((v) => !v)}>▶ play</button>
@@ -487,7 +487,7 @@ export function RunsView({ status, gates, call, base }: { status: StatusPayload 
               </div>
 
               <div className="card">
-                <h3>build-piston layer accuracy{(() => {
+                <h3>Build-piston layer accuracy{(() => {
                   const s = layerAccuracySummary(accuracyRows);
                   return s.n > 0 ? <span className="hint" style={{ textTransform: "none", letterSpacing: 0, fontWeight: 400 }}>mean |dev| {(s.meanAbsDevMm! * 1000).toFixed(0)} µm · max {(s.maxAbsDevMm! * 1000).toFixed(0)} µm (layer {s.maxLayer}) · n={s.n}</span> : null;
                 })()}</h3>
@@ -507,7 +507,7 @@ export function RunsView({ status, gates, call, base }: { status: StatusPayload 
               </div>
 
               <div className="card">
-                <h3>motion profiles — per axis{hasNativeSpeed(motionCsv) ? <span className="hint" style={{ textTransform: "none", letterSpacing: 0, fontWeight: 400 }}>velocity = native measured speed</span> : null}</h3>
+                <h3>Motion profiles — per axis{hasNativeSpeed(motionCsv) ? <span className="hint" style={{ textTransform: "none", letterSpacing: 0, fontWeight: 400 }}>velocity = native measured speed</span> : null}</h3>
                 <div className="chart-controls">
                   <span className="seg">{(["pos", "vel", "accel"] as Metric[]).map((m) => <button key={m} type="button" className={metric === m ? "on" : ""} onClick={() => setMetric(m)}>{METRIC_LABEL[m]}</button>)}</span>
                   <span className="chart-axes">{AXES.map((a) => {

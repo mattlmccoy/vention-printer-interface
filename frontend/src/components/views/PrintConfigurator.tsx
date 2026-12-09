@@ -112,7 +112,7 @@ export function PrintConfigurator({ status, gates, call, onStarted }: {
     <>
       <div className="cards-2">
         <div className="card">
-          <h3>powder stack</h3>
+          <h3>Powder stack</h3>
           {plan ? (
             <>
               <div className="stack compact">
@@ -159,7 +159,7 @@ export function PrintConfigurator({ status, gates, call, onStarted }: {
         <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
           {job && plan && (
             <div className="card">
-              <h3>job → motion</h3>
+              <h3>Job → motion</h3>
               <div className="job-map" style={{ marginTop: 0 }}>
                 <span data-tip="Number of printed layers in the selected slicer job. Flagged if it doesn't match the print's layer count.">layers</span><span className={mismatch ? "warnv" : ""}>{job.layer_count}{mismatch ? " ≠ print" : ""}</span>
                 <span data-tip="Per-layer thickness the slicer used (informational — the print uses the layer height you set above).">slicer layer height</span><span>{cleanNum(job.layer_height_mm)} mm</span>
@@ -188,7 +188,7 @@ export function PrintConfigurator({ status, gates, call, onStarted }: {
             </div>
           )}
           <div className="card">
-            <h3>start</h3>
+            <h3>Start</h3>
             {plan ? (
               <>
                 {!running && (
@@ -227,7 +227,7 @@ export function PrintConfigurator({ status, gates, call, onStarted }: {
       </div>
 
       <details className="rp-drawer">
-        <summary>print_settings · speeds and positions</summary>
+        <summary>Print_settings · speeds and positions</summary>
         <div className="body">
           {plan ? (
             <div className="fields adv" style={{ marginTop: 0 }}>

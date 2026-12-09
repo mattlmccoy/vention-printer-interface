@@ -658,7 +658,7 @@ export function SettingsView({ status, gates, call, base, onOpenQuickStart }: {
 
   return (
     <div className="view fixed-page">
-      <div className="sec-h">settings</div>
+      <div className="sec-h">Settings</div>
       <div className="setup-grid">
         <div className="card">
           <ol className="srail">

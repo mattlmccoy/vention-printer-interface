@@ -34,10 +34,10 @@ export function JobView({ status, gates, call, onGoPrint }: {
 
   return (
     <div className="view fixed-page job-view">
-      <div className="sec-h">choose a job</div>
+      <div className="sec-h">Choose a job</div>
       <div className="cards-2">
         <div className="card">
-          <h3>sliced jobs<button className="small" onClick={refresh}>rescan</button></h3>
+          <h3>Sliced jobs<button className="small" onClick={refresh}>rescan</button></h3>
           <div className="hint" style={{ marginTop: 0, marginBottom: 8 }}>{roots.join(" · ") || "no jobs folder configured (vpi-serve --jobs-root)"}</div>
           <div className="job-groups">
             {groups.map((g) => (

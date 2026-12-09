@@ -57,12 +57,12 @@ export function ControlView({ status, gates, call, gantryStep, pistonStep, setGa
   const stepper = (v: number, set: (s: number) => void) => <div className="stepper" style={{ marginBottom: 8 }}>step {JOG_STEPS.map((s) => <button key={s} className={s === v ? "on" : ""} onClick={() => set(s)}>{s} mm</button>)}</div>;
   return (
     <div className="view fixed-page control-view">
-      <div className="sec-h">axes</div>
+      <div className="sec-h">Axes</div>
       {/* 2×2 banner layout: gantries on top (printhead left, recoater right), pistons below
           (feed left, build right) — printhead TL, recoater TR, feed BL, build BR. */}
       <div className="axes-2x2">
         <div className="card">
-          <h3>gantries</h3>
+          <h3>Gantries</h3>
           {stepper(gantryStep, setGantryStep)}
           <div className="axis-pair">
             <Axis a={3} status={status} ok={ok} call={call} step={gantryStep} />
@@ -71,7 +71,7 @@ export function ControlView({ status, gates, call, gantryStep, pistonStep, setGa
           {lock && <div className="lock">{lock}</div>}
         </div>
         <div className="card">
-          <h3>pistons</h3>
+          <h3>Pistons</h3>
           {stepper(pistonStep, setPistonStep)}
           <div className="axis-pair">
             <Axis a={2} status={status} ok={ok} call={call} step={pistonStep} />
@@ -80,10 +80,10 @@ export function ControlView({ status, gates, call, gantryStep, pistonStep, setGa
         </div>
       </div>
 
-      <div className="sec-h">operations</div>
+      <div className="sec-h">Operations</div>
       <div className="cards-3">
         <div className="card">
-          <h3>motion</h3>
+          <h3>Motion</h3>
           <div className="actions" style={{ marginTop: 0 }}>
             <button className="cta" disabled={!ok} onClick={() => { if (window.confirm("Home the printhead gantry?")) call("home printhead", () => api.home([3])); }}>HOME PRINTHEAD</button>
             <button className="cta" disabled={!ok} onClick={() => { if (window.confirm("Home the recoater gantry?")) call("home recoater", () => api.home([4])); }}>HOME RECOATER</button>
@@ -95,7 +95,7 @@ export function ControlView({ status, gates, call, gantryStep, pistonStep, setGa
           <div className="hint" style={{ marginTop: 10 }}>Home one gantry at a time (pistons ejecting powder). Or, if the machine kept power and the positions are correct, <b>reference at current</b> to trust them without homing.</div>
         </div>
         <div className="card">
-          <h3>heater</h3>
+          <h3>Heater</h3>
           <div className="kv" style={{ marginTop: 0 }}><span>relay</span><span className={c?.heater.on ? "bad" : ""}>{tri(c?.heater.on, `ON ${fmtSecs(c?.heater.on_s)}`, "off", "not observed")}</span><span>watchdog</span><span>{fmtSecs(c?.heater.max_on_s)}</span><span>io module</span><span className="warnv">{Array.isArray(status?.device.heater_io) ? (status!.device.heater_io as number[]).join(" / ") : "—"} unverified</span></div>
           <div className="actions tight">
             <button className="cta danger" disabled={!ok} data-tip={`Turns the IR heater ON; it switches off after ${fmtSecs(c?.heater.max_on_s)} or on any fault.`} onClick={() => call("heater on", api.heaterOn)}>HEATER ON</button>
@@ -103,7 +103,7 @@ export function ControlView({ status, gates, call, gantryStep, pistonStep, setGa
           </div>
         </div>
         <div className="card">
-          <h3>controller</h3>
+          <h3>Controller</h3>
           <div className="chips" style={{ marginTop: 0 }}>
             <span className={`chip ${t?.estop_triggered ? "bad" : t?.estop_triggered === null ? "warn" : ""}`}>e-stop {tri(t?.estop_triggered, "asserted", "clear")}</span>
             <span className={`chip ${t?.drives_ready === false ? "bad" : t?.drives_ready === null ? "warn" : ""}`}>drives {tri(t?.drives_ready, "ready", "not ready")}</span>

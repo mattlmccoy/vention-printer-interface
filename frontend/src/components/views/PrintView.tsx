@@ -145,7 +145,7 @@ export function PrintView({ status, gates, call, base, onJob, onRuns, onMeteor }
   );
   const timeline = timelineRows.length > 0 ? (
     <div className="card timeline-card">
-      <h3>timeline<span className="hint" style={{ textTransform: "none", letterSpacing: 0, fontWeight: 400 }}>{paused ? "click a step to jump" : "pause to jump"}</span></h3>
+      <h3>Timeline<span className="hint" style={{ textTransform: "none", letterSpacing: 0, fontWeight: 400 }}>{paused ? "click a step to jump" : "pause to jump"}</span></h3>
       <div className="timeline">{timelineNodes}</div>
       {curStage && (
         <div className={`tl-now${paused ? " paused" : ""}`}>
@@ -232,11 +232,11 @@ export function PrintView({ status, gates, call, base, onJob, onRuns, onMeteor }
       {active ? (
         <div className="print-grid">
           {imaging}
-          {timeline ?? <div className="card"><h3>ready</h3><div className="hint">the timeline appears when a print is compiled.</div></div>}
+          {timeline ?? <div className="card"><h3>Ready</h3><div className="hint">the timeline appears when a print is compiled.</div></div>}
         </div>
       ) : (
         <>
-          <div className="sec-h">{job ? `configure & start · ${job.name}` : "configure & start · manual print"}</div>
+          <div className="sec-h">{job ? `Configure & start · ${job.name}` : "Configure & start · manual print"}</div>
           <PrintConfigurator status={status} gates={gates} call={call} onStarted={() => { /* status poll flips to the live layout */ }} />
         </>
       )}

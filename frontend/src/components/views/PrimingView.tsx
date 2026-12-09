@@ -133,10 +133,10 @@ export function PrimingView({ status, gates, call, onJob, onPrint }: { status: S
 
   return (
     <div className="view fixed-page priming-view">
-      <div className="sec-h">prime the bed · powder loading + leveling · watch the machine in the dock →</div>
+      <div className="sec-h">Prime the bed · powder loading + leveling · watch the machine in the dock →</div>
       <div className="setup-grid">
         <div className="card">
-          <h3>steps</h3>
+          <h3>Steps</h3>
           <ol className="srail" aria-label="priming walkthrough steps">
             {WALKTHROUGH_STEPS.map((w, i) => (
               <li key={w.id} className={i === step ? "on" : i < step ? "done" : ""} aria-current={i === step ? "step" : undefined} onClick={() => setStep(i)}>
@@ -207,7 +207,7 @@ export function PrimingView({ status, gates, call, onJob, onPrint }: { status: S
                 </div>
                 {row(moves.map(moveRow))}
                 <details className="params" style={{ marginTop: 16 }}>
-                  <summary>fine adjust · recoater jog &amp; rates</summary>
+                  <summary>Fine adjust · recoater jog &amp; rates</summary>
                   <div className="body">
                     <div className="btnrow">
                       <span className="hint" style={{ marginTop: 0, minWidth: 84 }}>recoater jog</span>
@@ -252,7 +252,7 @@ export function PrimingView({ status, gates, call, onJob, onPrint }: { status: S
           </div>
 
           <details className="params">
-            <summary>priming parameters</summary>
+            <summary>Priming parameters</summary>
             <PrimingFields s={s} edit={edit} setEdit={setEdit} ok={ok} save={save} />
             {invalid && <div className="lock">{p?.validation.join("; ")}</div>}
           </details>

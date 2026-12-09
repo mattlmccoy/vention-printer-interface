@@ -127,3 +127,20 @@ test("styles.css carries no color literals — every color goes through a theme.
   assert.doesNotMatch(styles, /#[0-9a-fA-F]{3,8}\b/, "found a hex color literal in styles.css — use a var(--token) instead");
   assert.doesNotMatch(styles, /\b(rgba?|hsla?)\(/i, "found an rgb()/rgba()/hsl()/hsla() literal in styles.css — use a var(--token) instead");
 });
+
+// Console makeover: sentence case everywhere; uppercase survives only on small group labels.
+const UPPERCASE_ALLOWED = [
+  ".tabgroup .tglabel", ".grp-label", ".ph-ro small", ".ph-next small",
+  // small key/value and badge labels (group-label style, not headings)
+  ".toggle .tg-state", ".h", ".timeline .tl-head", ".tl-now-lbl", ".anl-comp .k", ".lb-h", ".fstat > span", ".cmp-h", ".stage-badge", ".fields.adv .grp", ".est div .l", ".tune .lbl", ".splash .cap", ".module .mh", ".rp-card h4", ".dock-title", ".dock-chip .k", ".dock-mini .dm .k",
+];
+
+test("styles.css uses uppercase only on small group labels", () => {
+  const styles = readFileSync(stylesPath, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const offenders: string[] = [];
+  for (const m of styles.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    if (!/text-transform:\s*uppercase/.test(m[2])) continue;
+    for (const sel of m[1].split(",").map((s) => s.trim())) if (!UPPERCASE_ALLOWED.includes(sel)) offenders.push(sel);
+  }
+  assert.deepEqual(offenders, [], `uppercase outside the allowlist: ${offenders.join(" | ")}`);
+});
