@@ -9,6 +9,9 @@
 # Optional env (pin a device / jobs folder into the service):
 #   VPI_IP=192.168.0.2                      # attach the real MachineMotion at startup
 #   VPI_JOBS_ROOT="/path/to/MetPrint Hot Folder"
+#   VPI_METEOR_HOST=<controller PC>          # drive MetPrint/MetIndustrial over its Remote API
+#   VPI_METEOR_PATH_MAP="<local Dropbox>=<Meteor PC's Dropbox>"   # so MetPrint opens jobs queued here
+# Also installs vpi-serve / vpi-probe / vpi-monitor as commands you can run from any folder.
 set -euo pipefail
 
 REPO="https://github.com/mattlmccoy/vention-printer-interface.git"
@@ -50,6 +53,12 @@ fi
 say "Python environment (uv sync)"
 ( cd "$DEST/backend" && uv sync --inexact -q )
 
+say "Commands on your PATH (vpi-serve, vpi-probe, vpi-monitor)"
+# Editable: the commands run this checkout's code, so pulling updates them; --reinstall picks up
+# new dependencies. The tool environment lives in uv's tool folder, not in the checkout.
+uv tool install --editable "$DEST/backend" --reinstall --force -q
+uv tool update-shell -q 2>/dev/null || true
+
 say "Frontend build (the operator serves the built UI at :8020 too)"
 if command -v npm >/dev/null 2>&1; then
   ( cd "$DEST/frontend" && npm ci --silent && npm run build --silent ) && echo "built frontend/dist"
@@ -69,6 +78,8 @@ else
   EXTRA=""
   [ -n "${VPI_IP:-}" ] && EXTRA="$EXTRA --ip $VPI_IP"
   [ -n "${VPI_JOBS_ROOT:-}" ] && EXTRA="$EXTRA --jobs-root \"$VPI_JOBS_ROOT\""
+  [ -n "${VPI_METEOR_HOST:-}" ] && EXTRA="$EXTRA --meteor-host $VPI_METEOR_HOST"
+  [ -n "${VPI_METEOR_PATH_MAP:-}" ] && EXTRA="$EXTRA --meteor-path-map \"$VPI_METEOR_PATH_MAP\""
   cat > "$HOME/.config/systemd/user/vpi-operator.service" <<UNIT
 [Unit]
 Description=Binder Jet Console operator
@@ -87,4 +98,5 @@ fi
 say "Done"
 echo "The operator is running in the background at http://127.0.0.1:8020 (starts at login, restarts if it dies)."
 echo "Open https://mattlmccoy.github.io/vention-printer-interface/ on this machine — it finds the operator by itself."
+echo "Run it yourself from any folder with: vpi-serve --help   (open a new terminal first)"
 echo "Re-run this same command any time to update. Remove the service with deploy/uninstall-operator-service.sh."

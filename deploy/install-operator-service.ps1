@@ -5,11 +5,14 @@
 #
 # Boots IDLE by default (no device): open the UI and connect the MachineMotion at runtime.
 # Override with params, e.g.:  .\install-operator-service.ps1 -Port 8020 -Ip 192.168.0.2 -JobsRoot "C:\MetPrint\Hot Folder"
+# -MeteorHost: drive MetPrint/MetIndustrial over its Remote API. Defaults to localhost when Meteor
+# is installed on this PC (C:\Program Files\Meteor Inkjet); pass -MeteorHost none to turn it off.
 param(
   [int]$Port = 8020,
   [string]$SiteOrigin = "https://mattlmccoy.github.io",
   [string]$Ip = "",
-  [string]$JobsRoot = ""
+  [string]$JobsRoot = "",
+  [string]$MeteorHost = ""
 )
 $ErrorActionPreference = "Stop"
 $TaskName = "Binder Jet Console operator"
@@ -34,6 +37,16 @@ if (-not $JobsRoot) {
   Write-Warning "The -JobsRoot path does not exist yet (Dropbox not synced?): $JobsRoot"
 }
 
+# Meteor Remote API: MetIndustrial/MetPrint listen on this PC when Meteor is installed here.
+if (-not $MeteorHost) {
+  $meteorDir = Join-Path $env:ProgramFiles "Meteor Inkjet\Meteor"
+  if (Test-Path $meteorDir) {
+    $MeteorHost = "localhost"
+    Write-Host "Meteor is installed here: the operator will use its Remote API on localhost."
+  }
+}
+if ($MeteorHost -eq "none") { $MeteorHost = "" }
+
 # Build the argument string. Launch via the MODULE form (python -m ...) rather than the
 # installed `vpi-serve` console script: run from BackendDir, cwd is on sys.path[0], so Python
 # imports the CURRENT source tree — not a stale copied/cached wheel in .venv. This makes
@@ -43,6 +56,7 @@ $argLine = "run --directory `"$BackendDir`" python -m vention_printer_interface.
 if ($SiteOrigin) { $argLine += " --site-origin $SiteOrigin" }
 if ($Ip)         { $argLine += " --ip $Ip" }
 if ($JobsRoot)   { $argLine += " --jobs-root `"$JobsRoot`"" }
+if ($MeteorHost) { $argLine += " --meteor-host $MeteorHost" }
 
 $action   = New-ScheduledTaskAction -Execute $uv -Argument $argLine -WorkingDirectory $BackendDir
 $trigger  = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME

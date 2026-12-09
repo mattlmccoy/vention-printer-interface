@@ -11,6 +11,15 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.25.0",
+    date: "2026-12-08",
+    changes: [
+      "Drive the lab PC's Meteor from another computer: start the operator with --meteor-host <lab PC>, plus --meteor-path-map so MetPrint can open print jobs queued from there. The Meteor tab shows which host it drives.",
+      "vpi-serve, vpi-probe and vpi-monitor run from any folder after install.sh / install.ps1, and the installers keep the Meteor host for the background service.",
+      "Settings → Update & install shows the operator's version and, any time, the update command (the one the out-of-date banner shows), the full reinstall and the commands-only install, for each OS.",
+    ],
+  },
+  {
     version: "0.24.0",
     date: "2026-12-08",
     changes: [

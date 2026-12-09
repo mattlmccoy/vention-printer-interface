@@ -114,6 +114,13 @@ def build_meteor_router(
             raise HTTPException(409, str(exc)) from exc
 
     def cfg() -> MeteorCfg:
+        s = svc_fn()
+        if cfg_path is None and s is not None and not s.is_local:
+            # The cfg lookup is THIS machine's; Meteor runs elsewhere, so its cfg is there.
+            raise HTTPException(
+                404, f"Meteor runs on {s.client.host}, so its config file is on that PC. Change "
+                "waveforms and drive voltages from the operator there (or start this one with "
+                "--meteor-cfg pointing at a copy of it).")
         p = resolve_cfg_path(cfg_path)
         if p is None:
             raise HTTPException(404, "Meteor config file not found (set VPI_METEOR_CFG)")

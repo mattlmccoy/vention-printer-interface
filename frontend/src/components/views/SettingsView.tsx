@@ -21,6 +21,7 @@ import { ValidationPanel } from "../ValidationPanel.tsx";
 import { PlotExportButtons } from "../PlotExportButtons.tsx";
 import { pistonMaxPatch, type PistonField } from "../../lib/pistons.ts";
 import type { Call } from "./types.ts";
+import { UpdatePanel } from "../UpdatePanel.tsx";
 
 const PISTON_STEPS = [0.1, 1, 5, 10] as const;
 
@@ -649,6 +650,7 @@ export function SettingsView({ status, gates, call, base, onOpenQuickStart }: {
     { key: "unattended", title: "Camera inventory", sub: "ignore list · science UID" },
     { key: "offload", title: "Data offload", sub: "copy runs to a drive" },
     { key: "pacing", title: "Print pacing", sub: "inter-move timing" },
+    { key: "update", title: "Update & install", sub: "operator version · commands" },
   ];
   const current = SECTIONS.find((s) => s.key === sel) ?? SECTIONS[0];
 
@@ -719,6 +721,7 @@ export function SettingsView({ status, gates, call, base, onOpenQuickStart }: {
           {sel === "unattended" && <CameraInventoryPanel />}
           {sel === "offload" && <DataOffloadPanel />}
           {sel === "pacing" && <PrintPacingPanel />}
+          {sel === "update" && <UpdatePanel />}
         </div>
       </div>
     </div>

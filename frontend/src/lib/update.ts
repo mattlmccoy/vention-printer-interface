@@ -61,18 +61,21 @@ export function osFromPlatform(platform: string | null): Os | null {
   return null;
 }
 
-const TASK = "Binder Jet Console operator"; // deploy/install-operator-service.ps1
-
 /** Update an ALREADY-installed operator in place: back onto main (another session may have left a
- *  PR branch checked out), pull, sync keeping the plots extra, restart the service. Deliberately NOT
- *  the install one-liner: re-installing regenerates the macOS LaunchAgent plist and drops flags added
- *  to it (e.g. --print-min-wait). Assumes the default checkout ~/vention-printer-interface. */
+ *  PR branch checked out), pull, sync keeping the plots extra, refresh the vpi-* commands on PATH
+ *  (`uv tool install --editable`, so new dependencies reach them too), restart the service.
+ *  Deliberately NOT the install one-liner: re-installing regenerates the macOS LaunchAgent plist and
+ *  drops flags added to it (e.g. --print-min-wait). Windows restarts through
+ *  deploy\restart-operator-service.ps1, which also stops an old operator still holding the port (a
+ *  plain Stop/Start-ScheduledTask left it serving old code) and refuses while a print is running.
+ *  Assumes the default checkout ~/vention-printer-interface. */
 export function inPlaceUpdateCommand(os: Os): { label: string; command: string } {
   const sync = "uv sync --inexact --extra plots";
+  const tool = "uv tool install --editable . --reinstall --force -q";
   if (os === "windows") {
     return {
       label: "Windows (PowerShell)",
-      command: `cd $HOME\\vention-printer-interface; git checkout main; git pull --ff-only; cd backend; ${sync}; cd ..; Stop-ScheduledTask -TaskName "${TASK}"; Start-ScheduledTask -TaskName "${TASK}"`,
+      command: `cd $HOME\\vention-printer-interface; git checkout main; git pull --ff-only; cd backend; ${sync}; ${tool}; cd ..; powershell -ExecutionPolicy Bypass -File .\\deploy\\restart-operator-service.ps1`,
     };
   }
   const restart = os === "linux"
@@ -80,7 +83,19 @@ export function inPlaceUpdateCommand(os: Os): { label: string; command: string }
     : "launchctl kickstart -k gui/$(id -u)/com.binderjet.operator";
   return {
     label: os === "linux" ? "Linux" : "macOS",
-    command: `cd ~/vention-printer-interface && git checkout main && git pull --ff-only && (cd backend && ${sync}) && ${restart}`,
+    command: `cd ~/vention-printer-interface && git checkout main && git pull --ff-only && (cd backend && ${sync} && ${tool}) && ${restart}`,
+  };
+}
+
+/** Just the vpi-serve / vpi-probe / vpi-monitor commands on PATH, for a checkout whose service is
+ *  already set up (or that has none). Editable, so the commands run the checkout's code. */
+export function cliInstallCommand(os: Os): { label: string; command: string } {
+  if (os === "windows") {
+    return { label: "Windows (PowerShell)", command: "uv tool install --editable $HOME\\vention-printer-interface\\backend --reinstall --force; uv tool update-shell" };
+  }
+  return {
+    label: os === "linux" ? "Linux" : os === "mac" ? "macOS" : "macOS / Linux",
+    command: "uv tool install --editable ~/vention-printer-interface/backend --reinstall --force && uv tool update-shell",
   };
 }
 

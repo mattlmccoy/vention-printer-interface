@@ -712,6 +712,19 @@ button.small { height: 34px; padding: 0 12px; border: 1px solid var(--line-contr
 .skew-pop .skew-cmd code { flex: 1; min-width: 0; overflow-x: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: 11.5px var(--font-mono); background: var(--bg-deep); border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 10px; }
 .skew-pop .linklike { align-self: flex-start; }
 
+/* Settings → Update & install (components/UpdatePanel.tsx) */
+.upd { display: flex; flex-direction: column; gap: 14px; max-width: 820px; }
+.upd .kv { margin: 0; }
+.upd-state { font-size: 13px; line-height: 1.45; padding: 8px 12px; border-radius: var(--radius); border: 1px solid var(--line); color: var(--fg); }
+.upd-state.ok { border-color: var(--live); }
+.upd-state.warn { border-color: var(--accent); }
+.upd-os { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.upd section { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--line); padding-top: 12px; }
+.upd .upd-h { font: 12px var(--font-mono); letter-spacing: .09em; text-transform: uppercase; color: var(--label); }
+.upd p.hint { margin: 0; line-height: 1.45; }
+.cmdrow { display: flex; gap: 8px; align-items: flex-start; }
+.cmdrow code { flex: 1; min-width: 0; overflow-x: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: 11.5px var(--font-mono); background: var(--bg-deep); border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 10px; color: var(--fg-strong); }
+
 /* ---- Meteor control page (components/views/MeteorView.tsx) -------------------------------- */
 .mtr { display: block; padding: 24px 28px 40px; max-width: 1280px; }
 .mtr > * + * { margin-top: 16px; }

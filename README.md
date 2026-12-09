@@ -83,6 +83,36 @@ any fault, disconnect, E-STOP, disarm, or when its on-time watchdog expires. Sto
 E-STOP and disarm are never gated. Hard bounds on speed, acceleration, travel and heater on-time are
 tighten-only; the UI and config files can narrow them, never widen them.
 
+## Commands from any folder
+
+`install.sh` (macOS/Linux) and `install.ps1` (Windows) put `vpi-serve`, `vpi-probe` and
+`vpi-monitor` on your PATH. To add them to an existing checkout without reinstalling the service:
+
+```bash
+uv tool install --editable path/to/vention-printer-interface/backend
+uv tool update-shell        # once, then open a new terminal
+vpi-serve --help            # works from any folder
+```
+
+The install is editable, so the commands run the checkout's code and `git pull` updates them.
+Re-run the install after a dependency change.
+
+## Meteor from another computer
+
+MetPrint/MetIndustrial runs on the lab PC and accepts Remote API clients from the network (ports
+5555/5556), alongside the lab PC's own operator. From another computer (e.g. a Mac on the campus
+network or VPN), point its operator at the lab PC:
+
+```bash
+vpi-serve --meteor-host <lab PC address> \
+  --meteor-path-map "/Users/you/GaTech Dropbox=C:\Users\you\GaTech Dropbox"
+```
+
+`--meteor-path-map` translates job paths (MetPrint opens the files itself), so it is only needed to
+queue prints; spit, clean, voltages and the queue work without it. The waveform/cfg editor stays on
+the lab PC's operator. For the background service, set `VPI_METEOR_HOST` and `VPI_METEOR_PATH_MAP`
+before running `install.sh`.
+
 ## Quick start (no hardware)
 
 ```bash
