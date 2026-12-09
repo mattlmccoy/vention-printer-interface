@@ -11,6 +11,7 @@ from vention_printer_interface.recording.recorder import (
     derive_run_status,
     layer_accuracy_rows,
     layer_accuracy_summary,
+    list_runs_in,
     motion_profile_rows,
 )
 
@@ -478,3 +479,16 @@ def test_layers_csv(tmp_path: Path) -> None:
     assert lines[1].endswith(",1,printing,2.0,3.5")
     manifest = json.loads((run / "manifest.json").read_text())
     assert "layers.csv" in manifest["checksums"]
+
+
+def test_list_runs_skips_calibration_folders(tmp_path: Path) -> None:
+    # The experiments root also holds the calibration history (vision_calibrations/) and validation
+    # photos (validations/). Real folders captured from the lab Mac's root on 2026-12-09: neither is
+    # a run, and listing them gave the Runs tab two cards whose files all 400.
+    rec = Recorder(tmp_path)
+    rec.start("Real Run", metadata={"backend": "simulated"})
+    run = rec.stop()
+    assert run is not None
+    (tmp_path / "vision_calibrations" / "cal-20261027T175542Z").mkdir(parents=True)
+    (tmp_path / "validations" / "cal-20261027T175542Z" / "20261027T175700Z").mkdir(parents=True)
+    assert [r["run"] for r in list_runs_in(tmp_path)] == [run.name]

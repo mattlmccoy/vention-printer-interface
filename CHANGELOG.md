@@ -3,6 +3,11 @@
 Notable changes to the Vention Printer Interface. Versions follow semantic versioning; each entry
 corresponds to a tagged merge to `main`.
 
+## Unreleased
+
+### Fixed
+- **Runs no longer lists the calibration folders.** `vision_calibrations/` and `validations/` live in the experiments folder but are not runs; they showed up as two Runs cards whose files all failed to load (HTTP 400).
+
 ## v0.25.1 — 2026-12-09
 
 ### Added
