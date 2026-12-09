@@ -30,6 +30,7 @@ from pathlib import Path
 from typing import Any, Literal
 from urllib.parse import quote
 
+import cv2
 import numpy as np
 from fastapi import FastAPI, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
@@ -45,6 +46,7 @@ from pydantic import BaseModel, Field
 
 from vention_printer_interface import __version__
 from vention_printer_interface.analysis import plotting
+from vention_printer_interface.analysis.diff_map import diff_image, encode_png, score_rows
 from vention_printer_interface.analysis.dimensional import (
     DEFAULTS,
     _read_mm_per_px,
@@ -60,6 +62,7 @@ from vention_printer_interface.analysis.nozzle_usage import (
     parse_missing,
     usage_map_png,
 )
+from vention_printer_interface.analysis.print_check import check_layer, overlay_png
 from vention_printer_interface.api.autocal_routes import register_autocal_routes
 from vention_printer_interface.api.calibration_history_routes import (
     register_calibration_history_routes,
@@ -1244,6 +1247,17 @@ def create_app(
             )
             printer.meteor_exec = meteor_svc.run_step
             printer.meteor_abort = meteor_svc.abort
+
+            def record_swaths(cad_layer: int, data: dict[str, Any]) -> None:
+                run_dir = recorder.current_run_dir
+                if run_dir is None:
+                    return
+                folder = Path(run_dir) / "meteor"
+                folder.mkdir(parents=True, exist_ok=True)
+                (folder / f"swaths_cad_{int(cad_layer):04d}.json").write_text(json.dumps(
+                    {"cad_layer": cad_layer, "t": time.time(), **data}, default=str))
+
+            meteor_svc.swath_sink = record_swaths
             app.state.meteor = meteor_svc
             # Head temperatures, PrintEngine errors -> pause rules, head-power watchdog.
             def rule_pause(reason: str) -> None:
@@ -3869,6 +3883,143 @@ def create_app(
             "capture_url": _vision_file_url(run, registered_rel),  # to overlay the heatmap on
             **report,
         }
+
+    # ---- diff map: what changed between two bed photos ---------------------------------------
+    _diff_cache: dict[tuple[str, str, str | None, float], dict[str, Any]] = {}
+
+    def _run_photo(run_dir: Path, rec: dict[str, Any] | None) -> np.ndarray | None:
+        if rec is None or not rec.get("registered"):
+            return None
+        p = (run_dir / str(rec["registered"])).resolve()
+        if run_dir.resolve() not in p.parents or not p.is_file():
+            return None
+        return cv2.imdecode(np.frombuffer(p.read_bytes(), np.uint8), cv2.IMREAD_GRAYSCALE)
+
+    def _photo_record(records: list[dict[str, Any]], layer: int, stage: str
+                      ) -> dict[str, Any] | None:
+        return next((r for r in records if int(r.get("layer", -1)) == layer
+                     and r.get("stage") == stage and r.get("registered")), None)
+
+    @app.get("/api/analysis/{run}/diff.png")
+    def analysis_diff_png(run: str, layer: int, stage: str = "post_jet",
+                          ref_stage: str | None = None, ref_layer: int | None = None,
+                          gain: float = Query(4.0, ge=0.5, le=32.0),
+                          max_w: int = Query(1280, ge=160, le=1920)) -> Response:
+        """The amplified difference (layer, stage) minus (ref_layer, ref_stage): mid-grey where
+        nothing changed. Default reference: the same layer's ref_stage if given, else the same
+        stage on the previous layer. Works on raw (uncalibrated) photos."""
+        run_dir = _run_dir_404(run)
+        records = read_manifest(run_dir)
+        rl = ref_layer if ref_layer is not None else (layer if ref_stage else layer - 1)
+        after = _run_photo(run_dir, _photo_record(records, layer, stage))
+        before = _run_photo(run_dir, _photo_record(records, rl, ref_stage or stage))
+        if after is None or before is None:
+            raise HTTPException(404, f"no {stage} photo for layer {layer} or no reference photo "
+                                     f"({ref_stage or stage}, layer {rl})")
+        img = diff_image(before, after, gain=gain, max_w=max_w)
+        return Response(encode_png(img), media_type="image/png",
+                        headers={"cache-control": "max-age=3600"})
+
+    @app.get("/api/analysis/{run}/diff-scores")
+    def analysis_diff_scores(run: str, stage: str = "post_jet",
+                             ref_stage: str | None = None) -> dict[str, Any]:
+        """Per layer, how much changed: stage vs ref_stage of the same layer, or (no ref_stage)
+        vs the same stage on the previous layer. Lists the run's stages for the pickers."""
+        run_dir = _run_dir_404(run)
+        records = read_manifest(run_dir)
+        stages = sorted({str(r.get("stage")) for r in records if r.get("registered")})
+        mpath = run_dir / "vision" / "manifest.json"
+        key = (str(run_dir), stage, ref_stage, mpath.stat().st_mtime if mpath.exists() else 0.0)
+        if key not in _diff_cache:
+            rows = score_rows(records, stage, ref_stage, lambda r: _run_photo(run_dir, r))
+            _diff_cache[key] = {"run": run, "stage": stage, "ref_stage": ref_stage,
+                                "stages": stages, "layers": rows}
+            while len(_diff_cache) > 32:
+                _diff_cache.pop(next(iter(_diff_cache)))
+        return _diff_cache[key]
+
+    # ---- print check: where binder landed vs the slice --------------------------------------
+    def _capture_exact(records: list[dict[str, Any]], layer: int, stage: str
+                       ) -> dict[str, Any] | None:
+        return next((r for r in records if int(r.get("layer", -1)) == layer
+                     and r.get("stage") == stage and r.get("registered")), None)
+
+    def _read_registered(run_dir: Path, rel: str) -> np.ndarray:
+        p = (run_dir / rel).resolve()
+        if run_dir.resolve() not in p.parents:
+            raise HTTPException(400, "capture path escapes the run directory")
+        img = cv2.imdecode(np.frombuffer(p.read_bytes(), np.uint8), cv2.IMREAD_GRAYSCALE)
+        if img is None:
+            raise HTTPException(422, f"could not read {rel}")
+        return img
+
+    def _print_check(run: str, layer: int, folder: str, keep_arrays: bool = False
+                     ) -> dict[str, Any]:
+        run_dir = _run_dir_404(run)
+        records = read_manifest(run_dir)
+        post = _capture_exact(records, layer, "post_jet")
+        if post is None:
+            return {"status": "no_capture", "run": run, "layer": layer,
+                    "message": "no post_jet photo for this layer"}
+        mm_per_px = _read_mm_per_px(_sidecar_path_for(run_dir, str(post["registered"])))
+        if mm_per_px is None:
+            return {"status": "no_calibration", "run": run, "layer": layer,
+                    "message": "the photo isn't registered to the bed (no bed calibration)"}
+        job = next((j for j in jobs.scan() if j.dir.name == folder), None)
+        if job is None:
+            raise HTTPException(404, f"no job folder {folder!r}")
+        cad = int(post.get("cad_layer") or layer)
+        try:
+            page_png, page_mm = layer_png_scaled(job, cad, max_px=2400)
+        except IndexError as exc:
+            raise HTTPException(404, str(exc)) from exc
+        page = cv2.imdecode(np.frombuffer(page_png, np.uint8), cv2.IMREAD_GRAYSCALE)
+        if page is None:
+            raise HTTPException(422, f"could not read layer {cad} of {folder}")
+        pre_rec = _capture_exact(records, layer, "pre_jet")
+        pre = _read_registered(run_dir, str(pre_rec["registered"])) if pre_rec else None
+        sw_path = run_dir / "meteor" / f"swaths_cad_{cad:04d}.json"
+        swaths = None
+        if sw_path.is_file():
+            try:
+                swaths = json.loads(sw_path.read_text()).get("swaths") or None
+            except (OSError, ValueError):
+                swaths = None
+        res = check_layer(_read_registered(run_dir, str(post["registered"])), page,
+                          photo_mm_per_px=mm_per_px, page_mm_per_px=page_mm, pre=pre,
+                          swaths=swaths, dpi=float(job.dpi or 720), keep_arrays=keep_arrays)
+        return {"run": run, "layer": layer, "cad_layer": cad, "folder": folder,
+                "has_swaths": swaths is not None, **res}
+
+    @app.get("/api/analysis/{run}/print-check")
+    def analysis_print_check(run: str, layer: int, folder: str) -> dict[str, Any]:
+        """One printing layer: coverage of the part, overspray, per-swath coverage and
+        streaks along the scan (dead nozzles), from the pre/post-jetting photos."""
+        return _print_check(run, layer, folder)
+
+    @app.get("/api/analysis/{run}/print-check.png")
+    def analysis_print_check_png(run: str, layer: int, folder: str) -> Response:
+        res = _print_check(run, layer, folder, keep_arrays=True)
+        if res.get("status") != "ok":
+            raise HTTPException(404, res.get("message", res.get("status")))
+        return Response(overlay_png(res), media_type="image/png")
+
+    @app.get("/api/analysis/{run}/print-check-summary")
+    def analysis_print_check_summary(run: str, folder: str) -> dict[str, Any]:
+        """Every layer with a post_jet photo: verdict, coverage, streak and low-swath counts."""
+        run_dir = _run_dir_404(run)
+        layers = sorted({int(r["layer"]) for r in read_manifest(run_dir)
+                         if r.get("stage") == "post_jet" and r.get("registered")})
+        rows = []
+        for lyr in layers:
+            r = _print_check(run, lyr, folder)
+            rows.append({"layer": lyr, "cad_layer": r.get("cad_layer"),
+                         "status": r.get("status"), "verdict": r.get("verdict"),
+                         "coverage": r.get("coverage"), "overspray": r.get("overspray"),
+                         "streaks": len(r.get("streaks") or []),
+                         "low_swaths": sum(1 for s in r.get("swaths") or []
+                                           if s.get("flag") == "low")})
+        return {"run": run, "folder": folder, "layers": rows}
 
     @app.get("/api/vision/runs/{run}/file")
     def vision_run_file(run: str, path: str) -> FileResponse:
