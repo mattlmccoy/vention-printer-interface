@@ -46,6 +46,7 @@ from pydantic import BaseModel, Field
 
 from vention_printer_interface import __version__
 from vention_printer_interface.analysis import plotting
+from vention_printer_interface.analysis.diff_map import diff_image, encode_png, score_rows
 from vention_printer_interface.analysis.dimensional import (
     DEFAULTS,
     _read_mm_per_px,
@@ -57,6 +58,12 @@ from vention_printer_interface.analysis.dimensional import (
 from vention_printer_interface.analysis.ladder_check import analyze_ladder
 from vention_printer_interface.analysis.lane_b import analyze_lane_b_from_pngs
 from vention_printer_interface.analysis.nozzle_ladder import write_ladder_job
+from vention_printer_interface.analysis.nozzle_usage import (
+    image_offset_px,
+    job_usage,
+    parse_missing,
+    usage_map_png,
+)
 from vention_printer_interface.analysis.print_check import check_layer, overlay_png
 from vention_printer_interface.api.autocal_routes import register_autocal_routes
 from vention_printer_interface.api.calibration_history_routes import (
@@ -92,6 +99,7 @@ from vention_printer_interface.control.limits_store import load_limits, save_lim
 from vention_printer_interface.control.macros import MACROS, macro_steps
 from vention_printer_interface.control.meteor import HotFolderMeteorAdapter
 from vention_printer_interface.control.meteor_health import MeteorHealth
+from vention_printer_interface.control.meteor_outputs import MeteorOutputs
 from vention_printer_interface.control.meteor_remote_adapter import LOCAL_HOSTS, parse_path_map
 from vention_printer_interface.control.meteor_safety import MeteorSafety
 from vention_printer_interface.control.meteor_service import (
@@ -1284,6 +1292,16 @@ def create_app(
                 event_fn=events.append,
                 settings_path=root / ".meteor_safety.json",
             )
+            app.state.meteor_outputs = MeteorOutputs(
+                mclient,
+                connect_fn=meteor_svc.ensure_connected,
+                print_running_fn=lambda: printer.state
+                in (PrintState.RUNNING, PrintState.PAUSED),
+                cleaning_fn=lambda: meteor_svc.clean_running,
+                event_fn=events.append,
+                settings_path=root / ".meteor_outputs.json",
+            )
+            app.state.meteor_outputs.start()
         app.state.print_settings = load_print_settings(root, controller.limits)
         app.state.priming = load_priming(root, controller.limits)
         app.state.primed = load_primed(root)
@@ -1331,6 +1349,8 @@ def create_app(
                 app.state.overview_source.close()
             recorder.stop()
             controller.stop()
+            if getattr(app.state, "meteor_outputs", None) is not None:
+                app.state.meteor_outputs.stop()  # rule outputs off; manual ones are left alone
             if app.state.meteor_health is not None:
                 app.state.meteor_health.stop()  # disarms the watchdog: a restart keeps heads on
             if app.state.meteor is not None:
@@ -2194,6 +2214,7 @@ def create_app(
             event_fn=ev,
             cfg_path=meteor_cfg,
             health_fn=lambda: getattr(app.state, "meteor_health", None),
+            outputs_fn=lambda: getattr(app.state, "meteor_outputs", None),
             safety_fn=lambda: getattr(app.state, "meteor_safety", None),
         )
     )
@@ -2306,6 +2327,61 @@ def create_app(
         if job is None or not (job.dir / "nozzle_ladder.json").is_file():
             raise HTTPException(404, f"{folder!r} is not a nozzle-check job")
         return json.loads((job.dir / "nozzle_ladder.json").read_text())  # type: ignore[no-any-return]
+    # ---- nozzle coverage: which head nozzles a job uses ---------------------------------------
+    _nozzle_cache: dict[tuple[Any, ...], dict[str, Any]] = {}
+    _meteor_cal: dict[str, Any] = {"t": 0.0, "cal": None}
+
+    def _meteor_calibration() -> dict[str, Any] | None:
+        """Meteor's calibration (missing nozzles, image position), cached 60 s. Each read makes
+        MetIndustrial log routine errors, so don't poll it."""
+        svc = app.state.meteor
+        if svc is None:
+            return None
+        if time.monotonic() - _meteor_cal["t"] > 60.0:
+            try:
+                svc.ensure_connected()
+                _meteor_cal["cal"] = svc.client.get_calibration()
+            except Exception as exc:  # noqa: BLE001 - coverage still works without Meteor
+                log.info("nozzle coverage: no Meteor calibration (%s)", exc)
+                _meteor_cal["cal"] = None
+            _meteor_cal["t"] = time.monotonic()
+        cal = _meteor_cal["cal"]
+        return cal if isinstance(cal, dict) else None
+
+    def _nozzle_usage(folder: str, missing: str | None, keep_arrays: bool = False
+                      ) -> dict[str, Any]:
+        job = next((j for j in jobs.scan() if j.dir.name == folder), None)
+        if job is None:
+            raise HTTPException(404, f"no job folder {folder!r}")
+        cal = _meteor_calibration()
+        if missing is not None:
+            miss, source = parse_missing(missing), "query"
+        elif cal is not None:
+            miss, source = parse_missing(cal.get("MissingNozzles")), "meteor"
+        else:
+            miss, source = [], "none"
+        offset = image_offset_px(cal.get("ImagePositions"), job.dpi) if cal else 0
+        mtime = max((pg.stat().st_mtime for pg in job.pages), default=0.0)
+        key = (folder, mtime, tuple(miss), offset, keep_arrays)
+        if key not in _nozzle_cache:
+            res = job_usage(job, y_offset_px=offset, missing=miss, keep_arrays=keep_arrays)
+            res["missing_source"] = source
+            res["offset_source"] = "meteor" if cal else "assumed 0"
+            _nozzle_cache[key] = res
+            while len(_nozzle_cache) > 16:
+                _nozzle_cache.pop(next(iter(_nozzle_cache)))
+        return _nozzle_cache[key]
+
+    @app.get("/api/jobs/by-folder/{folder}/nozzle-usage")
+    def job_nozzle_usage(folder: str, missing: str | None = None) -> dict[str, Any]:
+        """Which head nozzles each layer uses, and where missing nozzles (Meteor's list, or a
+        what-if list "head:nozzle,...") hit the part."""
+        return {k: v for k, v in _nozzle_usage(folder, missing).items() if not k.startswith("_")}
+
+    @app.get("/api/jobs/by-folder/{folder}/nozzle-usage.png")
+    def job_nozzle_usage_png(folder: str, missing: str | None = None) -> Response:
+        return Response(usage_map_png(_nozzle_usage(folder, missing, keep_arrays=True)),
+                        media_type="image/png")
 
     @app.get("/api/jobs/by-folder/{folder}/preview.png")
     def job_preview_by_folder(folder: str) -> Response:
@@ -3852,6 +3928,60 @@ def create_app(
             "capture_url": _vision_file_url(run, registered_rel),  # to overlay the heatmap on
             **report,
         }
+
+    # ---- diff map: what changed between two bed photos ---------------------------------------
+    _diff_cache: dict[tuple[str, str, str | None, float], dict[str, Any]] = {}
+
+    def _run_photo(run_dir: Path, rec: dict[str, Any] | None) -> np.ndarray | None:
+        if rec is None or not rec.get("registered"):
+            return None
+        p = (run_dir / str(rec["registered"])).resolve()
+        if run_dir.resolve() not in p.parents or not p.is_file():
+            return None
+        return cv2.imdecode(np.frombuffer(p.read_bytes(), np.uint8), cv2.IMREAD_GRAYSCALE)
+
+    def _photo_record(records: list[dict[str, Any]], layer: int, stage: str
+                      ) -> dict[str, Any] | None:
+        return next((r for r in records if int(r.get("layer", -1)) == layer
+                     and r.get("stage") == stage and r.get("registered")), None)
+
+    @app.get("/api/analysis/{run}/diff.png")
+    def analysis_diff_png(run: str, layer: int, stage: str = "post_jet",
+                          ref_stage: str | None = None, ref_layer: int | None = None,
+                          gain: float = Query(4.0, ge=0.5, le=32.0),
+                          max_w: int = Query(1280, ge=160, le=1920)) -> Response:
+        """The amplified difference (layer, stage) minus (ref_layer, ref_stage): mid-grey where
+        nothing changed. Default reference: the same layer's ref_stage if given, else the same
+        stage on the previous layer. Works on raw (uncalibrated) photos."""
+        run_dir = _run_dir_404(run)
+        records = read_manifest(run_dir)
+        rl = ref_layer if ref_layer is not None else (layer if ref_stage else layer - 1)
+        after = _run_photo(run_dir, _photo_record(records, layer, stage))
+        before = _run_photo(run_dir, _photo_record(records, rl, ref_stage or stage))
+        if after is None or before is None:
+            raise HTTPException(404, f"no {stage} photo for layer {layer} or no reference photo "
+                                     f"({ref_stage or stage}, layer {rl})")
+        img = diff_image(before, after, gain=gain, max_w=max_w)
+        return Response(encode_png(img), media_type="image/png",
+                        headers={"cache-control": "max-age=3600"})
+
+    @app.get("/api/analysis/{run}/diff-scores")
+    def analysis_diff_scores(run: str, stage: str = "post_jet",
+                             ref_stage: str | None = None) -> dict[str, Any]:
+        """Per layer, how much changed: stage vs ref_stage of the same layer, or (no ref_stage)
+        vs the same stage on the previous layer. Lists the run's stages for the pickers."""
+        run_dir = _run_dir_404(run)
+        records = read_manifest(run_dir)
+        stages = sorted({str(r.get("stage")) for r in records if r.get("registered")})
+        mpath = run_dir / "vision" / "manifest.json"
+        key = (str(run_dir), stage, ref_stage, mpath.stat().st_mtime if mpath.exists() else 0.0)
+        if key not in _diff_cache:
+            rows = score_rows(records, stage, ref_stage, lambda r: _run_photo(run_dir, r))
+            _diff_cache[key] = {"run": run, "stage": stage, "ref_stage": ref_stage,
+                                "stages": stages, "layers": rows}
+            while len(_diff_cache) > 32:
+                _diff_cache.pop(next(iter(_diff_cache)))
+        return _diff_cache[key]
 
     # ---- print check: where binder landed vs the slice --------------------------------------
     def _capture_exact(records: list[dict[str, Any]], layer: int, stage: str

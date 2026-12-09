@@ -125,6 +125,7 @@ def test_start_requires_armed_and_valid() -> None:
         with pytest.raises(RuntimeError, match="thickness"):
             rc.start(bad)
         assert rc.snapshot()["state"] == "idle"
+        assert rc.snapshot()["print_layer"] is None  # no slice page before the first print layer
     finally:
         c.stop()
 
@@ -147,6 +148,7 @@ def test_one_layer_runs_to_done_with_layer_events() -> None:
         assert any(lbl == "heater_on" for lbl, _ in events)
         snap = rc.snapshot()
         assert snap["step_index"] == snap["n_steps"] and snap["layer"] == 1
+        assert snap["print_layer"] == 1  # the slice page printed (live printhead panel)
     finally:
         c.stop()
 
