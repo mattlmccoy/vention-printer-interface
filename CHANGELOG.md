@@ -3,6 +3,16 @@
 Notable changes to the Vention Printer Interface. Versions follow semantic versioning; each entry
 corresponds to a tagged merge to `main`.
 
+## v0.29.1 — 2026-12-09
+
+### Fixed
+- **The Mac service installer sometimes left nothing running.** Reinstalling (e.g. to switch to relay mode) unloaded the old launchd job and loaded the new one straight away; launchd had not finished the unload, refused with "5: Input/output error", and the script still printed "Installed + started". It now waits for the old job to be gone, retries, exits with an error and the manual commands if launchd still refuses, and reports what actually answers on the port (`/relay/status` in relay mode, `/api/health` otherwise).
+
+## v0.29.0 — 2026-12-09
+
+### Changed
+- **Settings is now grouped lists (like macOS System Settings).** The same 14 sections, grouped as Calibration (in first-time order: board → capture pose → calibrate → validate → history → manual), Cameras, Machine, and Data and access. Every row shows its live status, e.g. the active calibration's date, the last validation's worst error against the 0.05 mm target, the piston maxes, remote access on/off, whether a run drive is connected, and whether the operator matches the console. A line at the top says what needs attention. Opening a row shows that section's panel unchanged, with a grouped list beside it and "‹ All settings" to go back. Statuses only come from data the console already reads; if a read fails the row shows its plain description, never a guess.
+
 ## v0.28.0 — 2026-12-09
 
 ### Added

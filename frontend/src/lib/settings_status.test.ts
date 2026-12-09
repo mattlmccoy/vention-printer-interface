@@ -1,0 +1,41 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { dirname, join } from "node:path";
+import { rowStatus, settingsNext, type SettingsSources } from "./settings_status.ts";
+import { SETTINGS_ITEMS } from "./settings_groups.ts";
+
+// Captured from the lab Mac's operator on 2026-12-09 (see the fixture's "captured" field).
+const fx = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "fixtures", "settings_sources_20261209.json"), "utf8"));
+const real: SettingsSources = { plan: fx.plan, remote: fx.remote, calibrations: fx.calibrations, drives: fx.drives, health: fx.health, siteVersion: "0.27.0", siteBuild: "d1d69ca" };
+const none: SettingsSources = { siteVersion: "0.27.0", siteBuild: "d1d69ca" };
+
+test("pistons shows both maxes", () => assert.deepEqual(rowStatus("pistons", real), { text: "Feed 84.0 · build 77.6 mm", tone: "neutral" }));
+test("calibrate names the active calibration", () => assert.deepEqual(rowStatus("calib", real), { text: "Active since 27 Oct", tone: "ok" }));
+test("validate warns when the active calibration failed", () => assert.deepEqual(rowStatus("validate", real), { text: "0.075 mm worst · target 0.05", tone: "warn" }));
+test("history counts saved calibrations", () => assert.deepEqual(rowStatus("history", real), { text: "2 saved", tone: "neutral" }));
+test("offload warns with no run drive", () => assert.deepEqual(rowStatus("offload", real), { text: "No run drive connected", tone: "warn" }));
+test("remote access off", () => assert.deepEqual(rowStatus("remote", real), { text: "Off", tone: "neutral" }));
+test("update is up to date when version and commit match", () => assert.deepEqual(rowStatus("update", real), { text: "0.27.0 · up to date", tone: "ok" }));
+test("update warns when the commits differ even if the version matches", () => {
+  assert.deepEqual(rowStatus("update", { ...real, siteBuild: "aaf07ab" }), { text: "0.27.0 · different build", tone: "warn" });
+});
+test("update names both versions when they differ", () => {
+  assert.deepEqual(rowStatus("update", { ...real, siteVersion: "0.28.0" }), { text: "Operator 0.27.0 · console 0.28.0", tone: "warn" });
+});
+test("validate with no validation yet", () => {
+  const cals = fx.calibrations.map((c: { active: boolean }) => (c.active ? { ...c, validation: { count: 0, status: "none", latest: null } } : c));
+  assert.deepEqual(rowStatus("validate", { ...real, calibrations: cals }), { text: "Not validated", tone: "warn" });
+});
+test("no active calibration", () => {
+  const cals = fx.calibrations.map((c: object) => ({ ...c, active: false }));
+  assert.deepEqual(rowStatus("calib", { ...real, calibrations: cals }), { text: "No active calibration", tone: "warn" });
+});
+test("unknown never looks healthy: with nothing loaded every row is its plain description", () => {
+  for (const item of SETTINGS_ITEMS) assert.deepEqual(rowStatus(item.key, none), { text: item.sub, tone: "neutral" }, item.key);
+});
+test("next step points at the failed validation first", () => {
+  assert.deepEqual(settingsNext(real), { kind: "warn", text: "Calibration misses the 0.05 mm target. Run the plate calibration, then validate." });
+});
+test("next step with nothing loaded claims nothing", () => assert.equal(settingsNext(none), null));

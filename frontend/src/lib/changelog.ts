@@ -11,6 +11,20 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.29.1",
+    date: "2026-12-09",
+    changes: [
+      "Mac service installer: waits for the old service to stop before starting the new one, and says if it didn't start (it used to report success after launchd refused).",
+    ],
+  },
+  {
+    version: "0.29.0",
+    date: "2026-12-09",
+    changes: [
+      "Settings is now grouped lists, like macOS System Settings: Calibration (in first-time order), Cameras, Machine, and Data and access. Every row shows its live status (calibration date, last validation vs. the 0.05 mm target, piston maxes, remote access, run drive, update), and a line at the top says what needs attention. Opening a row shows the same panel as before, with a list beside it and ‹ All settings to go back.",
+    ],
+  },
+  {
     version: "0.28.0",
     date: "2026-12-09",
     changes: [

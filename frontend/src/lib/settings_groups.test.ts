@@ -1,0 +1,19 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { SETTINGS_GROUPS } from "./settings_groups.ts";
+
+// The 14 sections Settings has today (SettingsView SECTIONS). None may be lost or duplicated.
+const OLD_KEYS = ["pistons", "assign", "camset", "board", "calib", "validate", "history", "pose", "manual", "unattended", "offload", "pacing", "remote", "update"];
+
+test("every existing section survives exactly once", () => {
+  const keys = SETTINGS_GROUPS.flatMap((g) => g.items.map((i) => i.key));
+  assert.deepEqual([...keys].sort(), [...OLD_KEYS].sort());
+});
+
+test("calibration is in first-time order", () => {
+  assert.deepEqual(SETTINGS_GROUPS[0].items.map((i) => i.key), ["board", "pose", "calib", "validate", "history", "manual"]);
+});
+
+test("groups in the agreed order", () => {
+  assert.deepEqual(SETTINGS_GROUPS.map((g) => g.title), ["Calibration", "Cameras", "Machine", "Data and access"]);
+});
