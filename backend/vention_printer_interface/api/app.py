@@ -56,6 +56,7 @@ from vention_printer_interface.analysis.dimensional import (
     load_report,
 )
 from vention_printer_interface.analysis.lane_b import analyze_lane_b_from_pngs
+from vention_printer_interface.analysis.print_check import check_layer, overlay_png
 from vention_printer_interface.api.autocal_routes import register_autocal_routes
 from vention_printer_interface.api.calibration_history_routes import (
     register_calibration_history_routes,
@@ -1240,6 +1241,17 @@ def create_app(
             )
             printer.meteor_exec = meteor_svc.run_step
             printer.meteor_abort = meteor_svc.abort
+
+            def record_swaths(cad_layer: int, data: dict[str, Any]) -> None:
+                run_dir = recorder.current_run_dir
+                if run_dir is None:
+                    return
+                folder = Path(run_dir) / "meteor"
+                folder.mkdir(parents=True, exist_ok=True)
+                (folder / f"swaths_cad_{int(cad_layer):04d}.json").write_text(json.dumps(
+                    {"cad_layer": cad_layer, "t": time.time(), **data}, default=str))
+
+            meteor_svc.swath_sink = record_swaths
             app.state.meteor = meteor_svc
             # Head temperatures, PrintEngine errors -> pause rules, head-power watchdog.
             def rule_pause(reason: str) -> None:
@@ -3863,6 +3875,89 @@ def create_app(
             while len(_diff_cache) > 32:
                 _diff_cache.pop(next(iter(_diff_cache)))
         return _diff_cache[key]
+
+    # ---- print check: where binder landed vs the slice --------------------------------------
+    def _capture_exact(records: list[dict[str, Any]], layer: int, stage: str
+                       ) -> dict[str, Any] | None:
+        return next((r for r in records if int(r.get("layer", -1)) == layer
+                     and r.get("stage") == stage and r.get("registered")), None)
+
+    def _read_registered(run_dir: Path, rel: str) -> np.ndarray:
+        p = (run_dir / rel).resolve()
+        if run_dir.resolve() not in p.parents:
+            raise HTTPException(400, "capture path escapes the run directory")
+        img = cv2.imdecode(np.frombuffer(p.read_bytes(), np.uint8), cv2.IMREAD_GRAYSCALE)
+        if img is None:
+            raise HTTPException(422, f"could not read {rel}")
+        return img
+
+    def _print_check(run: str, layer: int, folder: str, keep_arrays: bool = False
+                     ) -> dict[str, Any]:
+        run_dir = _run_dir_404(run)
+        records = read_manifest(run_dir)
+        post = _capture_exact(records, layer, "post_jet")
+        if post is None:
+            return {"status": "no_capture", "run": run, "layer": layer,
+                    "message": "no post_jet photo for this layer"}
+        mm_per_px = _read_mm_per_px(_sidecar_path_for(run_dir, str(post["registered"])))
+        if mm_per_px is None:
+            return {"status": "no_calibration", "run": run, "layer": layer,
+                    "message": "the photo isn't registered to the bed (no bed calibration)"}
+        job = next((j for j in jobs.scan() if j.dir.name == folder), None)
+        if job is None:
+            raise HTTPException(404, f"no job folder {folder!r}")
+        cad = int(post.get("cad_layer") or layer)
+        try:
+            page_png, page_mm = layer_png_scaled(job, cad, max_px=2400)
+        except IndexError as exc:
+            raise HTTPException(404, str(exc)) from exc
+        page = cv2.imdecode(np.frombuffer(page_png, np.uint8), cv2.IMREAD_GRAYSCALE)
+        if page is None:
+            raise HTTPException(422, f"could not read layer {cad} of {folder}")
+        pre_rec = _capture_exact(records, layer, "pre_jet")
+        pre = _read_registered(run_dir, str(pre_rec["registered"])) if pre_rec else None
+        sw_path = run_dir / "meteor" / f"swaths_cad_{cad:04d}.json"
+        swaths = None
+        if sw_path.is_file():
+            try:
+                swaths = json.loads(sw_path.read_text()).get("swaths") or None
+            except (OSError, ValueError):
+                swaths = None
+        res = check_layer(_read_registered(run_dir, str(post["registered"])), page,
+                          photo_mm_per_px=mm_per_px, page_mm_per_px=page_mm, pre=pre,
+                          swaths=swaths, dpi=float(job.dpi or 720), keep_arrays=keep_arrays)
+        return {"run": run, "layer": layer, "cad_layer": cad, "folder": folder,
+                "has_swaths": swaths is not None, **res}
+
+    @app.get("/api/analysis/{run}/print-check")
+    def analysis_print_check(run: str, layer: int, folder: str) -> dict[str, Any]:
+        """One printing layer: coverage of the part, overspray, per-swath coverage and
+        streaks along the scan (dead nozzles), from the pre/post-jetting photos."""
+        return _print_check(run, layer, folder)
+
+    @app.get("/api/analysis/{run}/print-check.png")
+    def analysis_print_check_png(run: str, layer: int, folder: str) -> Response:
+        res = _print_check(run, layer, folder, keep_arrays=True)
+        if res.get("status") != "ok":
+            raise HTTPException(404, res.get("message", res.get("status")))
+        return Response(overlay_png(res), media_type="image/png")
+
+    @app.get("/api/analysis/{run}/print-check-summary")
+    def analysis_print_check_summary(run: str, folder: str) -> dict[str, Any]:
+        """Every layer with a post_jet photo: verdict, coverage, streak and low-swath counts."""
+        run_dir = _run_dir_404(run)
+        layers = sorted({int(r["layer"]) for r in read_manifest(run_dir)
+                         if r.get("stage") == "post_jet" and r.get("registered")})
+        rows = []
+        for lyr in layers:
+            r = _print_check(run, lyr, folder)
+            rows.append({"layer": lyr, "cad_layer": r.get("cad_layer"),
+                         "status": r.get("status"), "verdict": r.get("verdict"),
+                         "coverage": r.get("coverage"), "overspray": r.get("overspray"),
+                         "streaks": len(r.get("streaks") or []),
+                         "low_swaths": sum(1 for s in r.get("swaths") or []
+                                           if s.get("flag") == "low")})
+        return {"run": run, "folder": folder, "layers": rows}
 
     @app.get("/api/vision/runs/{run}/file")
     def vision_run_file(run: str, path: str) -> FileResponse:

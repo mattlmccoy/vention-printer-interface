@@ -86,9 +86,41 @@ PLIST
 # (Re)load it. bootstrap/bootout are the modern launchctl verbs; fall back to load/unload.
 GUI="gui/$(id -u)"
 launchctl bootout "$GUI/$LABEL" 2>/dev/null || launchctl unload "$PLIST" 2>/dev/null || true
-launchctl bootstrap "$GUI" "$PLIST" 2>/dev/null || launchctl load "$PLIST"
+# bootout returns before launchd has finished removing the old job, and bootstrapping again too
+# soon fails with "5: Input/output error" (seen 2026-12-09). Wait until it is really gone.
+for _ in $(seq 1 20); do
+  launchctl print "$GUI/$LABEL" >/dev/null 2>&1 || break
+  sleep 0.5
+done
+loaded=0
+for _ in 1 2 3; do
+  if launchctl bootstrap "$GUI" "$PLIST" 2>/dev/null || launchctl load "$PLIST" 2>/dev/null; then
+    loaded=1
+    break
+  fi
+  sleep 2
+done
+if [[ $loaded -ne 1 ]]; then
+  echo "error: launchd would not start $LABEL. Retry by hand:" >&2
+  echo "  launchctl bootout $GUI/$LABEL; sleep 3; launchctl bootstrap $GUI $PLIST" >&2
+  exit 1
+fi
+# Report what is actually answering, not just that launchd accepted the job.
+CHECK="/api/health"
+[[ -n "${VPI_RELAY_LINK:-}" ]] && CHECK="/relay/status"
+answer=""
+for _ in $(seq 1 30); do
+  answer="$(curl -s -m 2 "http://127.0.0.1:$PORT$CHECK" 2>/dev/null || true)"
+  [[ -n "$answer" && "$answer" != *'"Not Found"'* ]] && break
+  sleep 1
+done
 
 echo "Installed + started $LABEL"
+if [[ -n "$answer" ]]; then
+  echo "  answering on $CHECK: $answer"
+else
+  echo "  warning: nothing answered on http://127.0.0.1:$PORT$CHECK yet; check the log below" >&2
+fi
 echo "  plist:  $PLIST"
 echo "  log:    $LOG"
 echo "  serves: http://127.0.0.1:$PORT  (boots idle — connect the MachineMotion from the UI's connect popover)"

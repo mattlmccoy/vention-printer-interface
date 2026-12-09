@@ -3,6 +3,18 @@
 Notable changes to the Vention Printer Interface. Versions follow semantic versioning; each entry
 corresponds to a tagged merge to `main`.
 
+## v0.30.0 — 2026-12-09
+
+### Added
+- **Analysis → Print check: where binder landed, compared with the slice.** For each printing layer, the bed photos before and after jetting (`pre_jet` − `post_jet`; the after photo alone as a fallback) give the jetted area. The slice is aligned over it in all 8 right-angle orientations, since nothing records the image's placement on the bed. It then reports coverage of the part, overspray, coverage per Meteor swath, and streaks along the scan (rows that printed far less than their neighbours: dead or deflected nozzle groups). There's a per-layer overlay and a whole-run summary. It needs a bed calibration, and works best with the `pre_jet` photo turned on.
+  - When the photos show no binder at all, it reports **"no binder visible"** instead of failing the layer. That is the case on every recorded run so far (`E:\vpi-runs`, 2026-09): the binder doesn't show to the camera there, so a bench check is needed before this can judge real prints.
+- **Meteor's swath list is saved with each run.** During a Meteor-driven print, the operator saves the swath list after each confirmed layer (`<run>/meteor/swaths_cad_NNNN.json`); it never faults the print.
+
+## v0.29.1 — 2026-12-09
+
+### Fixed
+- **The Mac service installer sometimes left nothing running.** Reinstalling (e.g. to switch to relay mode) unloaded the old launchd job and loaded the new one straight away; launchd had not finished the unload, refused with "5: Input/output error", and the script still printed "Installed + started". It now waits for the old job to be gone, retries, exits with an error and the manual commands if launchd still refuses, and reports what actually answers on the port (`/relay/status` in relay mode, `/api/health` otherwise).
+
 ## v0.29.0 — 2026-12-09
 
 ### Changed
