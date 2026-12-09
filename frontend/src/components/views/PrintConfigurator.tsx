@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { api, type FeedBudgetPayload, type MeteorStatus } from "../../lib/api.ts";
+import { api, type FeedBudgetPayload, type MeteorStatus, type PrimedPayload } from "../../lib/api.ts";
+import type { ReactNode } from "react";
 import { feedBudgetLine } from "../../lib/feed_budget.ts";
 import { printFlow, type PrimeStatus } from "../../lib/print_flow.ts";
 import { printChecklist } from "../../lib/print_checklist.ts";
@@ -20,10 +21,12 @@ function num(v: string, fb: number): number { const n = Number(v); return v !== 
 /** Configure + START a print. Lives on the Print tab (the Job tab only queues a job). Works for the
  *  selected sliced job (status.job) or a manual print (no job): edits print_settings, validates,
  *  and calls api.printStart directly — no navigation. `onStarted` fires once a start is accepted. */
-export function PrintConfigurator({ status, gates, call, onStarted, onJob }: {
+export function PrintConfigurator({ status, gates, call, onStarted, onJob, side }: {
   status: StatusPayload | null; gates: Gates; call: Call; onStarted: () => void;
   /** opens the Job tab (choose / change the sliced job) */
   onJob?: () => void;
+  /** extra live cards for the side column (e.g. the Meteor nozzle card) */
+  side?: ReactNode;
 }) {
   const [plan, setPlan] = useState<PrintSettings | null>(null);
   const [dirty, setDirty] = useState(false);
@@ -32,7 +35,9 @@ export function PrintConfigurator({ status, gates, call, onStarted, onJob }: {
   const [meteor, setMeteor] = useState<MeteorStatus | null>(null);
   // Is the captured bed ready for THIS plan? null = the operator didn't say (never "ready").
   const [prime, setPrime] = useState<PrimeStatus | null>(null);
+  const [primedAt, setPrimedAt] = useState<PrimedPayload["primed"]>(null); // where the bed was primed
   const refreshPrime = () => api.primed()
+    .then((r) => (setPrimedAt(r.primed), r))
     .then((r) => setPrime(r.status ?? (r.primed ? null : { state: "none", reason: "the bed hasn't been primed" })))
     .catch(() => setPrime(null));
   const [budget, setBudget] = useState<FeedBudgetPayload | null>(null); // feed powder vs this print's demand
@@ -139,8 +144,31 @@ export function PrintConfigurator({ status, gates, call, onStarted, onJob }: {
             <div><span>Build height</span><b>{total.toFixed(1)}<i> of {plan.feed_end_mm} mm</i></b></div>
             <div><span>Estimated time</span><b>{fmtSecs(estimateDurationS(plan, minWait))}</b></div>
             <div><span>Heater</span><b>{plan.heater_enabled ? `On · ${plan.n_heater_passes}×` : "Off"}</b></div>
+            <div className={budget?.sufficient === false ? "bad" : budget?.sufficient ? "" : "warn"}>
+              <span>Powder in feed / needed</span>
+              <b>{budget?.available_mm != null ? budget.available_mm.toFixed(1) : "?"}<i> / {budget ? budget.demand_mm.toFixed(1) : "?"} mm</i></b>
+            </div>
+            {job && <div className={meteor?.ready ? "" : "warn"}><span>Printhead layers ready</span><b>{meteor ? meteor.layers_ready : "?"}<i> / {meteor ? meteor.layers_expected : "?"}</i></b></div>}
           </div>
         )}
+        {plan && (
+          <div className="pr-bar" role="img" aria-label={`build stack ${total.toFixed(1)} of ${plan.feed_end_mm} mm`}>
+            <div className={total > plan.feed_end_mm ? "over" : "thin"} style={{ width: pct(thin) }} title={`precoat ${thin.toFixed(1)} mm`} />
+            <div className={total > plan.feed_end_mm ? "over" : "lay"} style={{ width: pct(pr) }} title={`${plan.printing.n_layers} × ${cleanNum(plan.printing.layer_thickness_mm)} mm`} />
+            {plan.postcoat_enabled && <div className={total > plan.feed_end_mm ? "over" : "post"} style={{ width: pct(post) }} title={`postcoat ${post.toFixed(1)} mm`} />}
+            <span className="pr-bar-l">Precoat {thin.toFixed(1)} · print {pr.toFixed(1)}{plan.postcoat_enabled ? ` · postcoat ${post.toFixed(1)}` : ""} mm · max {plan.feed_end_mm}</span>
+          </div>
+        )}
+        {/* Readiness as one strip: passing checks are a tick, problems show why and the fix. */}
+        <div className="pr-status" aria-label="before you start">
+          {checklist.map((row) => (
+            <span key={row.id} className={`pr-chip ${row.state}`} title={row.note}>
+              <b>{row.state === "ok" ? "✓" : "!"} {row.label}</b>
+              {row.state !== "ok" && <span>{row.note}</span>}
+              {row.action && <button className="small" disabled={running} onClick={() => runFix(row.action!)}>{fixLabel[row.action]}</button>}
+            </span>
+          ))}
+        </div>
       </div>
 
       <div className="pr-grid">
@@ -148,16 +176,7 @@ export function PrintConfigurator({ status, gates, call, onStarted, onJob }: {
           <h3>Print settings</h3>
           {plan ? (
             <>
-              <div className="stack compact">
-                <div className="scale">{[0, 50, 100, 145].map((mm) => <span key={mm} style={{ bottom: pct(mm) }}>{mm}</span>)}</div>
-                <div className="col">
-                  <div className={total > plan.feed_end_mm ? "over" : "thin"} style={{ bottom: 0, height: pct(thin) }}>{thin > 0 ? `precoat ${thin.toFixed(1)}` : ""}</div>
-                  <div className={total > plan.feed_end_mm ? "over" : "lay"} style={{ bottom: pct(thin), height: pct(pr) }}>{plan.printing.n_layers} × {cleanNum(plan.printing.layer_thickness_mm)}</div>
-                  {plan.postcoat_enabled && <div className={total > plan.feed_end_mm ? "over" : "post"} style={{ bottom: pct(thin + pr), height: pct(post) }}>{post > 0 ? `postcoat ${post.toFixed(1)}` : ""}</div>}
-                </div>
-                <div className="legend" style={{ lineHeight: 1.7, fontSize: 14 }}><b>{total.toFixed(1)} mm</b> of {plan.feed_end_mm}<br /><b>{layers}</b> layers<br />heater <b>{plan.heater_enabled ? `${plan.n_heater_passes}×` : "off"}</b></div>
-              </div>
-              <div className="fields" style={{ marginTop: 16, maxWidth: "none" }}>
+              <div className="fields pr-fields" style={{ marginTop: 0, maxWidth: "none" }}>
                 <span data-tip="Thin precoat layers spread before printing — kept very thin to lay a fresh, level powder bed. Count × thickness (mm). Thick priming precoats now live on the Priming tab.">Precoat</span><span className="row"><NumberField value={plan.thin_precoat.n_layers} disabled={running} onChange={(v) => editPh("thin_precoat", { n_layers: v })} style={{ width: 56 }} /> × <NumberField step="0.1" value={plan.thin_precoat.layer_thickness_mm} disabled={running} onChange={(v) => editPh("thin_precoat", { layer_thickness_mm: snapLayerHeightMm(v) })} style={{ width: 72 }} /> mm <span className="hint">(thin precoat — thick precoats now live in Priming)</span></span>
                 <span data-tip="Capping layers spread after the last printing layer to bury and protect the finished part. Toggle on, then count × thickness (mm).">Postcoat</span><label className="row"><Toggle checked={plan.postcoat_enabled} disabled={running} onChange={(v) => edit({ postcoat_enabled: v })} />{plan.postcoat_enabled && <> · <NumberField value={plan.postcoat.n_layers} disabled={running} onChange={(v) => editPh("postcoat", { n_layers: v })} style={{ width: 56 }} /> × <NumberField step="0.1" value={plan.postcoat.layer_thickness_mm} disabled={running} onChange={(v) => editPh("postcoat", { layer_thickness_mm: snapLayerHeightMm(v) })} style={{ width: 72 }} /> mm</>}</label>
                 <span data-tip="Printed layer thickness (mm) — how far the build piston drops before each printing layer. Match the slicer's layer height; the segmented buttons are the common presets.">Layer height</span><label className="row">
@@ -191,19 +210,23 @@ export function PrintConfigurator({ status, gates, call, onStarted, onJob }: {
 
         <div className="pr-side">
           <div className="card">
-            <h3>Before you start</h3>
-            <ul className="pr-check" aria-label="before you start">
-              {checklist.map((row) => (
-                <li key={row.id} className={row.state}>
-                  <span className="pr-ic" aria-hidden="true">{row.state === "ok" ? "✓" : "!"}</span>
-                  <div className="pr-cx"><b>{row.label}</b><span>{row.note}</span></div>
-                  {row.action && <button className="cta sm" disabled={running} onClick={() => runFix(row.action!)}>{fixLabel[row.action]}</button>}
-                </li>
-              ))}
-            </ul>
+            <h3>This run</h3>
+            {(() => {
+              const pos = status?.controller?.telemetry?.positions;
+              const mm = (v: number | undefined | null) => (v == null || !Number.isFinite(v) ? "—" : `${v.toFixed(1)} mm`);
+              const ago = primedAt ? Math.max(0, Date.now() / 1000 - primedAt.captured_at) : null;
+              const agoTxt = ago == null ? "" : ago < 3600 ? `${Math.round(ago / 60)} min ago` : ago < 172800 ? `${Math.round(ago / 3600)} h ago` : `${Math.round(ago / 86400)} days ago`;
+              return (
+                <div className="kv pr-kv">
+                  <span>Bed primed at</span><span>{primedAt ? `part ${mm(primedAt.part_mm)} · feed ${mm(primedAt.feed_mm)}` : "not recorded"}</span>
+                  {primedAt && <><span>Primed</span><span>{agoTxt}</span></>}
+                  <span>Build piston now</span><span>{mm(pos?.["1"])}</span>
+                  <span>Feed piston now</span><span>{mm(pos?.["2"])}</span>
+                </div>
+              );
+            })()}
             {plan && (
               <>
-                <h4 className="pr-sub">This run</h4>
                 <div className="chk">
                   <label data-tip="Fires the IR heater during the printing layers (after the precoats)."><Toggle label="Heater" danger checked={plan.heater_enabled} disabled={running} onChange={(v) => edit({ heater_enabled: v })} /></label>
                   <label data-tip="Start paused and advance ONE step at a time (debugging)."><input type="checkbox" checked={single} onChange={(e) => setSingle(e.target.checked)} /> Single-step</label>
@@ -213,6 +236,7 @@ export function PrintConfigurator({ status, gates, call, onStarted, onJob }: {
               </>
             )}
           </div>
+          {side}
           {job && plan && (
             <div className="card">
               <h3>Job vs. print</h3>

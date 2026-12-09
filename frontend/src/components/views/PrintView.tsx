@@ -239,8 +239,7 @@ export function PrintView({ status, gates, call, base, onJob, onRuns, onMeteor }
         </div>
       ) : (
         <>
-          <PrintConfigurator status={status} gates={gates} call={call} onJob={onJob} onStarted={() => { /* status poll flips to the live layout */ }} />
-          <PrintNozzleCard status={status} onOpenMeteor={onMeteor} />
+          <PrintConfigurator status={status} gates={gates} call={call} onJob={onJob} side={<PrintNozzleCard status={status} onOpenMeteor={onMeteor} />} onStarted={() => { /* status poll flips to the live layout */ }} />
         </>
       )}
 

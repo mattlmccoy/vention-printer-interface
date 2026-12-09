@@ -880,10 +880,10 @@ button.small { height: 34px; padding: 0 12px; border: 1px solid var(--line-contr
 
 /* Print (idle): one header with the key numbers and main actions, then settings beside a
    "Before you start" checklist. */
-.pr-head { display: flex; flex-direction: column; gap: 16px; }
+.pr-head { display: flex; flex-direction: column; gap: 12px; }
 .pr-title { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .pr-title h2 { margin: 0; font: 600 18px var(--font-ui); color: var(--fg-strong); }
-.pr-facts { display: flex; flex-wrap: wrap; gap: 12px 40px; }
+.pr-facts { display: flex; flex-wrap: wrap; gap: 8px 32px; }
 .pr-facts div { display: flex; flex-direction: column; gap: 4px; }
 .pr-facts span { font-size: 12px; color: var(--muted); }
 .pr-facts b { font: 600 20px var(--font-ui); color: var(--fg-strong); font-variant-numeric: tabular-nums; }
@@ -891,16 +891,26 @@ button.small { height: 34px; padding: 0 12px; border: 1px solid var(--line-contr
 .pr-grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 16px; align-items: start; margin-top: 16px; }
 @media (max-width: 1200px) { .pr-grid { grid-template-columns: minmax(0, 1fr); } }
 .pr-side { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
-.pr-check { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
-.pr-check li { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); }
-.pr-check li:first-child { border-top: 0; padding-top: 4px; }
-.pr-ic { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font: 700 12px var(--font-ui); }
-.pr-check li.ok .pr-ic { background: var(--live-bg); color: var(--live); }
-.pr-check li.warn .pr-ic { background: var(--warn-bg); color: var(--warn); }
-.pr-check li.bad .pr-ic { background: var(--err-bg); color: var(--err); }
-.pr-cx { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.pr-cx b { font-weight: 600; font-size: 14px; color: var(--fg-strong); }
-.pr-cx span { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
-.pr-check li.warn .pr-cx span { color: var(--warn); }
-.pr-check li.bad .pr-cx span { color: var(--err); }
-.pr-sub { margin: 16px 0 8px; padding-top: 16px; border-top: 1px solid var(--line); font: 600 13px var(--font-ui); color: var(--fg-strong); }
+.pr-facts div.warn b { color: var(--warn); }
+.pr-facts div.bad b { color: var(--err); }
+/* build stack as one slim bar: precoat / printed layers / postcoat against the feed's max height */
+.pr-bar { position: relative; display: flex; height: 10px; border-radius: 5px; background: var(--bg-deep); border: 1px solid var(--line); overflow: visible; margin-bottom: 16px; }
+.pr-bar > div { height: 100%; }
+.pr-bar > div:first-child { border-radius: 5px 0 0 5px; }
+.pr-bar .thin, .pr-bar .post { background: var(--trace-feed); }
+.pr-bar .lay { background: var(--trace-part); }
+.pr-bar .over { background: var(--err); }
+.pr-bar-l { position: absolute; left: 0; top: 14px; font-size: 12px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* readiness strip: ticks for what's fine, the reason + fix inline for what isn't */
+.pr-status { display: flex; flex-wrap: wrap; gap: 8px; }
+.pr-chip { display: inline-flex; align-items: center; gap: 8px; padding: 4px 4px 4px 12px; min-height: 32px; border-radius: 16px; border: 1px solid var(--line); font-size: 13px; color: var(--fg); max-width: 100%; }
+.pr-chip b { font-weight: 600; white-space: nowrap; }
+.pr-chip > span { color: inherit; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.pr-chip.ok { color: var(--live); border-color: transparent; background: var(--live-bg); padding-right: 12px; }
+.pr-chip.warn { color: var(--warn); border-color: var(--warn); background: var(--warn-bg); }
+.pr-chip.bad { color: var(--err); border-color: var(--err); background: var(--err-bg); }
+.pr-chip:not(:has(button)) { padding-right: 12px; }
+.pr-chip button.small { height: 24px; padding: 0 8px; border-radius: 12px; }
+/* everyday settings: tighter rows so the page shows more at once */
+.pr-fields { gap: 8px 16px; }
+.pr-kv { margin: 0 0 16px; font-size: 13px; gap: 4px 16px; }
