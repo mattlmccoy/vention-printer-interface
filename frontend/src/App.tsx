@@ -182,14 +182,14 @@ export function App() {
     <ErrorBoundary>
       <div className="console">
         <header className="top">
-          <span className="wordmark">VENTION PRINTER INTERFACE<span className="sub">MachineMotion 2</span></span>
+          <span className="wordmark">Vention Printer Interface<span className="sub">MachineMotion 2</span></span>
           <nav className="tabs">
             <div className="tabgroup build">
-              <span className="tglabel">BUILD</span>
-              {(["job", "priming", "print"] as View[]).map((v) => <button key={v} className={`bt${ui.view === v ? " active" : ""}`} onClick={() => setView(v)}>{v}</button>)}
+              <span className="tglabel">Build</span>
+              {(["job", "priming", "print"] as View[]).map((v) => <button key={v} className={`bt${ui.view === v ? " active" : ""}`} onClick={() => setView(v)}>{v[0].toUpperCase() + v.slice(1)}</button>)}
             </div>
             <div className="tabgroup">
-              {(["control", "meteor", "runs", "analysis", "settings"] as View[]).map((v) => <button key={v} className={`bt${ui.view === v || (v === "settings" && ui.view === "cameras") ? " active" : ""}`} onClick={() => setView(v)}>{v}</button>)}
+              {(["control", "meteor", "runs", "analysis", "settings"] as View[]).map((v) => <button key={v} className={`bt${ui.view === v || (v === "settings" && ui.view === "cameras") ? " active" : ""}`} onClick={() => setView(v)}>{v[0].toUpperCase() + v.slice(1)}</button>)}
             </div>
           </nav>
           <button className={`pill${g.faulted ? " err" : ""}`} onClick={() => setShowConnect((s) => !s)} title="connection">

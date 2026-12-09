@@ -25,17 +25,21 @@ details > .body { margin-top: 12px; }
 
 /* ---- shell ---- */
 .console { display: flex; flex-direction: column; height: 100vh; min-height: 640px; }
-.top { flex: none; height: 56px; display: flex; align-items: center; gap: 24px; padding: 0 24px; background: var(--bg-deep); border-bottom: 1px solid var(--line); min-width: 0; }
-.wordmark { font-family: var(--font-ui); font-weight: 700; letter-spacing: .14em; font-size: 12px; color: var(--fg-strong); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.tabs { display: flex; align-items: center; gap: 12px; height: 100%; }
+.top { flex: none; height: 52px; display: flex; align-items: center; gap: 16px; padding: 0 16px; background: var(--panel); border-bottom: 1px solid var(--line); min-width: 0; }
+.wordmark { font: 650 14px var(--font-ui); color: var(--fg-strong); white-space: nowrap; }
+.tabs { display: flex; align-items: center; gap: 12px; height: 100%; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+/* E-STOP must never be pushed off-screen: it and the icon buttons never shrink; the tabs scroll first. */
+.top > .estop, .top > .iconbtn, .top > .pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; font: 600 11.5px var(--font-ui); border: 1px solid var(--line); color: var(--fg); white-space: nowrap; background: var(--panel); cursor: pointer; }
+@media (max-width: 1400px) { .wordmark .sub { color: var(--faint); font-weight: 400; font-size: 11px; margin-left: 8px; } .top { gap: 12px; } }
 /* grouped tabs: the BUILD sequence (Job·Priming·Print) sits in an accent-capable pill group; the
    rest (Control·Runs·Cameras) sit in a neutral group. Keeps the app's mono/uppercase family. */
-.tabgroup { display: flex; align-items: center; gap: 2px; height: 34px; padding: 0 4px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--bg); }
-.tabgroup .tglabel { font: 10px var(--font-ui); letter-spacing: .12em; color: var(--faint); padding: 0 8px 0 6px; text-transform: uppercase; font-variant-numeric: tabular-nums; }
-.tabs .bt { background: none; border: 0; color: var(--muted); padding: 0 12px; height: 26px; border-radius: 6px; font: 12px var(--font-ui); cursor: pointer; font-variant-numeric: tabular-nums; }
-.tabs .bt:hover { color: var(--fg); }
-.tabs .bt.active { color: var(--fg-strong); background: var(--panel); }
-.tabgroup.build .bt.active { background: var(--accent); color: var(--accent-ink); }
+.tabgroup { display: flex; align-items: center; gap: 2px; height: 34px; padding: 3px; border-radius: 10px; background: var(--hover); }
+.tabgroup:not(.build) { background: transparent; padding: 0; }
+.tabgroup .tglabel { font: 600 10.5px var(--font-ui); letter-spacing: .04em; color: var(--faint); padding: 0 6px 0 8px; text-transform: uppercase; }
+.tabs .bt { background: none; border: 0; color: var(--muted); padding: 0 12px; height: 28px; border-radius: 8px; font: 500 13px var(--font-ui); cursor: pointer; white-space: nowrap; }
+.tabs .bt:hover { color: var(--fg); background: var(--hover); }
+.tabs .bt.active { color: var(--accent); background: var(--accent-weak); font-weight: 600; }
+.tabgroup.build .bt.active { background: var(--panel); color: var(--accent); box-shadow: 0 1px 2px var(--line-strong); }
 
 /* toggle switch — position IS the state (replaces confusing "checkbox + ON/OFF" text) */
 .toggle { display: inline-flex; align-items: center; gap: 10px; font-size: 14px; color: var(--fg); cursor: pointer; user-select: none; }
@@ -50,21 +54,21 @@ details > .body { margin-top: 12px; }
 .toggle.danger.on .tg-state { color: var(--err); }
 .wordmark .sub { color: var(--faint); font-weight: 400; letter-spacing: .04em; margin-left: 8px; }
 /* circular icon buttons (dock toggle, theme) — proper round targets, not tiny pills */
-.iconbtn { width: 40px; height: 40px; flex: none; border-radius: 50%; border: 1px solid var(--line-control); background: var(--panel); color: var(--fg); display: inline-grid; place-items: center; cursor: pointer; padding: 0; }
-.iconbtn:hover { border-color: var(--accent); color: var(--accent); }
-.iconbtn.on { border-color: var(--accent); color: var(--accent); background: var(--warn-bg); }
-.iconbtn svg { width: 19px; height: 19px; }
+.iconbtn { width: 32px; height: 32px; flex: none; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--muted); display: inline-grid; place-items: center; cursor: pointer; padding: 0; }
+.iconbtn:hover { border-color: var(--line-strong); color: var(--fg); background: var(--hover); }
+.iconbtn.on { border-color: var(--accent); color: var(--accent); background: var(--accent-weak); }
+.iconbtn svg { width: 17px; height: 17px; }
 .pill { display: inline-flex; align-items: center; gap: 8px; padding: 5px 11px; border-radius: 14px; font: 12px var(--font-ui); border: 1px solid var(--line-strong); color: var(--fg); white-space: nowrap; background: transparent; cursor: pointer; font-variant-numeric: tabular-nums; }
-.pill.warn { border-color: var(--warn); color: var(--warn); }
-.pill.err { border-color: var(--err); color: var(--err); }
+.pill.warn { border-color: transparent; background: var(--warn-bg); color: var(--warn); }
+.pill.err { border-color: transparent; background: var(--err-bg); color: var(--err); }
 .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--line-control); display: inline-block; }
 .dot.live { background: var(--live); box-shadow: var(--live-glow); }
 .dot.warn { background: var(--warn); }
 .dot.err { background: var(--err); }
 .arm { display: flex; align-items: center; gap: 10px; height: 38px; padding: 0 16px; border-radius: var(--radius); border: 1px solid var(--line-control); background: var(--panel); color: var(--fg); font: 600 13px var(--font-ui); letter-spacing: .06em; cursor: pointer; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.arm.on { border-color: var(--accent); background: var(--warn-bg); color: var(--accent); }
+.arm.on { border-color: var(--accent); background: var(--accent-weak); color: var(--accent); }
 .arm svg { width: 15px; height: 15px; }
-.estop { width: 130px; height: 40px; border: 0; border-radius: var(--radius); background: var(--err-btn); color: var(--danger-ink); font: 700 14px var(--font-ui); letter-spacing: .14em; cursor: pointer; box-shadow: inset 0 -3px 0 var(--bg-deep); font-variant-numeric: tabular-nums; }
+.estop { min-width: 112px; height: 34px; padding: 0 14px; border: 0; border-radius: 8px; background: var(--err-btn); color: var(--danger-ink); font: 700 13px var(--font-ui); letter-spacing: .06em; cursor: pointer; }
 .banner { display: flex; align-items: center; gap: 18px; padding: 10px 24px; font-size: 14px; border-bottom: 1px solid var(--line); min-height: 0; flex-wrap: wrap; }
 .banner.err { background: var(--err-bg); color: var(--err); border-bottom-color: var(--err); }
 .banner.warn { background: var(--warn-bg); color: var(--warn); }
@@ -457,7 +461,7 @@ button.small { height: 34px; padding: 0 12px; border: 1px solid var(--line-contr
 .run-log td.d { max-width: none; overflow: visible; text-overflow: clip; }
 
 /* status bar */
-.statusbar { flex: none; height: 30px; display: flex; align-items: center; gap: 22px; padding: 0 24px; background: var(--bg-deep); border-top: 1px solid var(--line); font-family: var(--font-ui); font-size: 12px; color: var(--muted); overflow: hidden; font-variant-numeric: tabular-nums; }
+.statusbar { flex: none; height: 30px; display: flex; align-items: center; gap: 20px; padding: 0 16px; background: var(--panel); border-top: 1px solid var(--line); font: 12px var(--font-ui); color: var(--muted); overflow: hidden; font-variant-numeric: tabular-nums; }
 .statusbar b { color: var(--fg); font-weight: 500; }
 .statusbar .bad { color: var(--err); }
 .statusbar .warnv { color: var(--warn); }
