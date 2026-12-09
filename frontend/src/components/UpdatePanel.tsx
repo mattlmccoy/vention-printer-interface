@@ -8,7 +8,7 @@ const SITE_VERSION = __APP_VERSION__;
 const SITE_BUILD = __BUILD_ID__;
 const OSES: ReadonlyArray<[Os, string]> = [["mac", "macOS"], ["windows", "Windows"], ["linux", "Linux"]];
 
-function CopyCmd({ command }: { command: string }) {
+export function CopyCmd({ command }: { command: string }) {
   const [copied, setCopied] = useState(false);
   const copy = () => {
     navigator.clipboard?.writeText(command)

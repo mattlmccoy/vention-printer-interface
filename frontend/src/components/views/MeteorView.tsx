@@ -6,11 +6,15 @@ import type { StatusPayload } from "../../lib/telemetry.ts";
 import { NozzleControls } from "../meteor/NozzleControls.tsx";
 import { ConfirmButton, Field, NumIn, Result, useAction } from "../meteor/ui.tsx";
 import { Toggle } from "../Toggle.tsx";
+import { CopyCmd } from "../UpdatePanel.tsx";
+import { osFromPlatform, type Os } from "../../lib/update.ts";
 import type { Call } from "./types.ts";
 
 type Tab = "operate" | "tune" | "setup";
 type Nested = Record<string, Record<string, string>>;
 const TABS: Array<[Tab, string]> = [["operate", "Operate"], ["tune", "Voltages & nozzles"], ["setup", "Waveforms & setup"]];
+/** The lab PC: runs MetIndustrial (Remote API on 5555/5556) and the MachineMotion link. */
+const LAB_PC = "143.215.240.116";
 const clock = (t: number) => new Date(t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 
 /** Meteor control: printhead status, nozzle clearing (spit / clean), head + queue controls, live
@@ -22,6 +26,7 @@ export function MeteorView({ status, gates }: { status: StatusPayload | null; ga
   const [ov, setOv] = useState<MeteorOverview | null>(null);
   const [cfg, setCfg] = useState<MeteorCfg | null>(null);
   const [cal, setCal] = useState<MeteorCalibration | null>(null);
+  const [opOs, setOpOs] = useState<Os | null>(null);
   const busy = gates.printActive;
 
   const loadTel = () => api.meteorTelemetry().then(setTel).catch(() => setTel(null));
@@ -30,6 +35,7 @@ export function MeteorView({ status, gates }: { status: StatusPayload | null; ga
   // Each calibration read makes MetIndustrial log 3 harmless errors, so read it only on demand.
   const loadCal = () => api.meteorCalibration().then(setCal).catch(() => setCal(null));
   useEffect(() => { loadTel(); loadOv(); loadCfg(); }, [gates.reachable]);
+  useEffect(() => { api.health().then((h) => setOpOs(osFromPlatform(h.platform ?? null))).catch(() => {}); }, []);
   useEffect(() => { if (tab !== "operate" && cal == null) loadCal(); }, [tab]);
   useEffect(() => {
     const a = setInterval(loadTel, 1500);
@@ -38,13 +44,30 @@ export function MeteorView({ status, gates }: { status: StatusPayload | null; ga
   }, []);
 
   if (tel && !tel.enabled) {
+    // The lab PC runs MetIndustrial itself; any other machine points its operator at the lab PC.
+    const onLabPc = opOs === "windows";
+    const remote = opOs === "windows" ? null
+      : `vpi-serve --meteor-host ${LAB_PC} --meteor-path-map "${opOs === "mac" ? "/Users/$USER" : "$HOME"}/GaTech Dropbox=C:\\Users\\mmccoy49\\GaTech Dropbox"`;
     return (
       <div className="mtr">
         <div className="mtr-head"><h2>Meteor control</h2></div>
         <div className="mtr-card">
           <h3>Not connected to Meteor</h3>
-          <p className="sub">This operator was started without the Meteor Remote API. On the controller PC run it with:</p>
-          <pre style={{ margin: 0 }}>uv run vpi-serve --backend machinemotion --ip 192.168.0.2 --meteor-host localhost</pre>
+          <p className="sub">
+            This operator{opOs ? ` (${opOs === "mac" ? "macOS" : opOs === "windows" ? "Windows" : "Linux"})` : ""} was started without
+            the Meteor Remote API. This page stays like this until it is restarted with <code>--meteor-host</code>.
+          </p>
+          {(onLabPc || opOs === null) && <>
+            <p className="sub" style={{ marginTop: 12 }}>On the lab PC (where MetIndustrial runs):</p>
+            <CopyCmd command="vpi-serve --backend machinemotion --ip 192.168.0.2 --meteor-host localhost" />
+          </>}
+          {!onLabPc && <>
+            <p className="sub" style={{ marginTop: 12 }}>
+              From this computer, point it at the lab PC ({LAB_PC}). Stop the background operator first, and be on
+              campus or the GT VPN; check with <code>nc -zv -G 3 {LAB_PC} 5555</code>.
+            </p>
+            <CopyCmd command={remote ?? `vpi-serve --meteor-host ${LAB_PC}`} />
+          </>}
           <p className="sub" style={{ marginTop: 12 }}>MetIndustrial/MetPrint needs Setup → System Configuration → Meteor Remote API → “Accept TCP Commands” (ports 5555/5556).</p>
         </div>
       </div>
