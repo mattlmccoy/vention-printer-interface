@@ -6,7 +6,7 @@ import { DockMachine } from "./DockMachine.tsx";
 import { OverviewCameraPanel } from "./OverviewCameraPanel.tsx";
 import type { Call } from "./views/types.ts";
 
-const SHORT: Record<AxisNo, string> = { 1: "build", 2: "feed", 3: "printhead", 4: "recoater" };
+const SHORT: Record<AxisNo, string> = { 1: "Build", 2: "Feed", 3: "Printhead", 4: "Recoater" };
 const AXCLS: Record<AxisNo, string> = { 1: "ax-build", 2: "ax-feed", 3: "ax-ph", 4: "ax-rc" };
 // Chip order: gantries first (printhead, recoater), then pistons FEED, BUILD — left-to-right the
 // same as the machine diagram and the physical machine, so the readouts never contradict the picture.
@@ -33,7 +33,7 @@ export function MachineDock({ status, base, gates, call, view }: {
   return (
     <>
       <div className="dock-head">
-        <span className="dock-title">machine monitor</span>
+        <span className="dock-title">Machine monitor</span>
         <span className={`dot ${t ? "live" : "warn"}`} />
       </div>
       <div className="dock-body">
@@ -41,7 +41,7 @@ export function MachineDock({ status, base, gates, call, view }: {
 
         {active && (
           <div className="dock-print">
-            <div className="dp-row"><span className="dp-state">{r.state === "paused" ? "PAUSED" : "PRINTING"}</span><span className="dp-layer num">layer {r.layer}/{r.n_layers}</span></div>
+            <div className="dp-row"><span className="dp-state">{r.state === "paused" ? "Paused" : "Printing"}</span><span className="dp-layer num">layer {r.layer}/{r.n_layers}</span></div>
             <div className="bar" style={{ margin: "8px 0 4px" }}><i style={{ width: `${pct}%` }} /></div>
             <div className="bar-lbl">{pct}% · {fmtSecs(r.elapsed_s)}</div>
           </div>
@@ -63,15 +63,15 @@ export function MachineDock({ status, base, gates, call, view }: {
         <OverviewCameraPanel base={base} view={view} />
 
         <div className="dock-mini">
-          <div className={`dm${heater ? " hot" : ""}`}><span className="k">heater</span><span className="v">{heater === null ? "—" : heater ? `on ${fmtSecs(c?.heater.on_s)}` : "off"}</span></div>
-          <div className={`dm${health === "bad" ? " bad" : ""}`}><span className="k">health</span><span className="v">{health}</span></div>
+          <div className={`dm${heater ? " hot" : ""}`}><span className="k">Heater</span><span className="v">{heater === null ? "—" : heater ? `on ${fmtSecs(c?.heater.on_s)}` : "off"}</span></div>
+          <div className={`dm${health === "bad" ? " bad" : ""}`}><span className="k">Health</span><span className="v">{health}</span></div>
         </div>
 
         {active && (
           <div className="dock-actions">
-            {r.state === "running" && <button className="cta danger" disabled={!gates.connected} onClick={() => call("pause", api.printPause)}>PAUSE</button>}
-            {r.state === "paused" && <button className="cta primary" disabled={!gates.controllable} onClick={() => call("resume", api.printResume)}>RESUME</button>}
-            <button className="cta danger" disabled={!gates.connected} onClick={() => call("abort", api.printAbort)}>ABORT</button>
+            {r.state === "running" && <button className="cta danger" disabled={!gates.connected} onClick={() => call("pause", api.printPause)}>Pause</button>}
+            {r.state === "paused" && <button className="cta primary" disabled={!gates.controllable} onClick={() => call("resume", api.printResume)}>Resume</button>}
+            <button className="cta danger" disabled={!gates.connected} onClick={() => call("abort", api.printAbort)}>Abort</button>
           </div>
         )}
       </div>

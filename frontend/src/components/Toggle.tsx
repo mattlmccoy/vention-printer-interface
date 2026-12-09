@@ -22,7 +22,7 @@ export function Toggle({ checked, onChange, label, disabled = false, danger = fa
       >
         <span className="tg-knob" />
       </button>
-      <span className="tg-state">{checked ? "on" : "off"}</span>
+      <span className="tg-state">{checked ? "On" : "Off"}</span>
     </span>
   );
 }

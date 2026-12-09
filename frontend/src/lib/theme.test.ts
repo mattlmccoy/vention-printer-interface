@@ -130,9 +130,8 @@ test("styles.css carries no color literals — every color goes through a theme.
 
 // Console makeover: sentence case everywhere; uppercase survives only on small group labels.
 const UPPERCASE_ALLOWED = [
-  ".tabgroup .tglabel", ".grp-label", ".ph-ro small", ".ph-next small",
-  // small key/value and badge labels (group-label style, not headings)
-  ".toggle .tg-state", ".h", ".timeline .tl-head", ".tl-now-lbl", ".anl-comp .k", ".lb-h", ".fstat > span", ".cmp-h", ".stage-badge", ".fields.adv .grp", ".est div .l", ".tune .lbl", ".splash .cap", ".module .mh", ".rp-card h4", ".dock-title", ".dock-chip .k", ".dock-mini .dm .k",
+  // Not yet converted (their pages get their own pass): Analysis, Runs/lightbox, Settings modules.
+  ".h", ".anl-comp .k", ".lb-h", ".splash .cap", ".module .mh",
 ];
 
 test("styles.css uses uppercase only on small group labels", () => {

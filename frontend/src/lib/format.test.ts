@@ -46,9 +46,9 @@ test("accel formatter and home-side gantry jog labels", () => {
   assert.equal(fmtAccel(15), "15 mm/s²");
   assert.equal(fmtAccel(null), "—");
   // printhead homes LEFT: toward-home arrow points left, away points right
-  assert.deepEqual(gantryJogLabels("left"), { toHome: "◀ home", away: "away ▶" });
+  assert.deepEqual(gantryJogLabels("left"), { toHome: "◀ Home", away: "Away ▶" });
   // recoater homes RIGHT: toward-home arrow points right, away points left
-  assert.deepEqual(gantryJogLabels("right"), { toHome: "home ▶", away: "◀ away" });
+  assert.deepEqual(gantryJogLabels("right"), { toHome: "Home ▶", away: "◀ Away" });
 });
 
 test("arm hint is state-specific", () => {

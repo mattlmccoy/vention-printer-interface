@@ -33,7 +33,7 @@ export function DockMachine({ status }: { status: StatusPayload | null }) {
     <svg className="dockdiag" viewBox="0 0 300 244" role="img" aria-label="machine positions">
       <rect className="frame" x="8" y="8" width="284" height="228" rx="6" />
       {/* gantries */}
-      <text className="lbl" x="16" y="40">GANTRY</text>
+      <text className="lbl" x="16" y="40">Gantry</text>
       <line className="rail" x1={railX0} y1="56" x2={railX1} y2="56" />
       <line className="rail" x1={railX0} y1="92" x2={railX1} y2="92" />
       <text className="lbl dim" x="16" y="60">PH</text>
@@ -47,9 +47,9 @@ export function DockMachine({ status }: { status: StatusPayload | null }) {
       <rect className="bin" x="162" y={binY0} width="82" height={binH} rx="2" />
       <rect className={`feed${mv(2) ? " mv" : ""}`} x="58" y={binY1 - feedFill} width="78" height={feedFill} />
       <rect className={`build${mv(1) ? " mv" : ""}`} x="164" y={binY1 - buildFill} width="78" height={buildFill} />
-      <text className="lbl" x="97" y="230" textAnchor="middle">FEED</text>
-      <text className="lbl" x="203" y="230" textAnchor="middle">BUILD</text>
-      {!t && <text className="lbl dim" x="150" y="120" textAnchor="middle">no telemetry — connect a controller</text>}
+      <text className="lbl" x="97" y="230" textAnchor="middle">Feed</text>
+      <text className="lbl" x="203" y="230" textAnchor="middle">Build</text>
+      {!t && <text className="lbl dim" x="150" y="120" textAnchor="middle">No position data — connect the printer</text>}
     </svg>
   );
 }

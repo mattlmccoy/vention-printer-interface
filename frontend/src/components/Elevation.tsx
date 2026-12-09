@@ -123,7 +123,7 @@ export function Elevation({
         <circle className="mk-model" cx={66} cy={-4} r={5} />
         <text className="el-lbl" x={77} y={0}>model</text>
       </g>
-      {!t && <text className="el-empty" x={e.vb.w / 2} y={e.vb.h / 2} textAnchor="middle">no telemetry — connect a controller</text>}
+      {!t && <text className="el-empty" x={e.vb.w / 2} y={e.vb.h / 2} textAnchor="middle">No position data — connect the printer</text>}
     </svg>
   );
 }

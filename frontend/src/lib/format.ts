@@ -59,8 +59,8 @@ export function fmtAccel(v: number | null | undefined): string {
  *  real home side so the operator isn't fighting a mislabelled control. */
 export function gantryJogLabels(side: "left" | "right"): { toHome: string; away: string } {
   return side === "left"
-    ? { toHome: "◀ home", away: "away ▶" }
-    : { toHome: "home ▶", away: "◀ away" };
+    ? { toHome: "◀ Home", away: "Away ▶" }
+    : { toHome: "Home ▶", away: "◀ Away" };
 }
 
 export function fmtSecs(s: number | null | undefined): string {

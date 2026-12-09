@@ -191,7 +191,7 @@ export function OverviewCameraPanel({ view }: { base?: string; view: View }) {
   return (
     <section className="cam-panel">
       <header className="cam-panel-head">
-        <span className="cam-panel-title">live feed</span>
+        <span className="cam-panel-title">Live feed</span>
         <span className="row" style={{ gap: 6 }}>
           {status === "live" && (
             <>
@@ -200,7 +200,7 @@ export function OverviewCameraPanel({ view }: { base?: string; view: View }) {
               <button className="small" onClick={changeCamera} title="choose a different camera">camera</button>
             </>
           )}
-          <button className="small" aria-expanded={visible} onClick={toggle}>{visible ? "hide" : "show"}</button>
+          <button className="small" aria-expanded={visible} onClick={toggle}>{visible ? "Hide" : "Show"}</button>
         </span>
       </header>
       {visible && (
