@@ -132,6 +132,21 @@ export interface MeteorOverview {
 }
 export interface MeteorSpitResult { queued: boolean; fired: boolean; count?: number; position_mm?: number; detail?: string; cancelled?: boolean; reason?: string }
 export type MeteorCalibration = Record<string, unknown>;
+export interface MeteorHeadInfo { key: string; pcc: number; hdc: number; head: number; temp_c: number | null; serial: string | null; supported: boolean; error?: string }
+export interface MeteorHealthEvent { t: number; kind: "error" | "temperature"; text: string; action: string; paused: boolean; extra: Record<string, unknown> }
+export interface MeteorWatchdog { enabled: boolean; timeout_s: number; renew_every_s: number; armed: boolean; last_renewal: number | null; last_error: string | null; renewals: number }
+export interface MeteorHealth {
+  reachable: boolean | null; error: string | null; discovered: boolean; heads: MeteorHeadInfo[]; temp_period_s: number;
+  history: Array<{ t: number; temps: Record<string, number> }>; events: MeteorHealthEvent[];
+  rules: { pause_on_error: boolean; temp_limit_c: number | null }; watchdog: MeteorWatchdog; now: number;
+}
+export interface MeteorSwath { index: number; reverse: boolean; y_px: number | null; start_px: number | null; length_px: number | null; loaded: boolean; printed: boolean; state: "printed" | "loaded" | "waiting" }
+export interface MeteorSwaths {
+  jobid: string | null; job_state: string | null; file: string | null; printed: number | null;
+  swaths: MeteorSwath[]; swaths_required: number | null; swath_result: string | null;
+  encoder: { frequency_hz: number | null; pd_count: number | null; scan_x_px: number | null };
+  events: Array<{ t: number; jobid: string; state: string }>; now: number;
+}
 export interface MeteorCfgWaveform { idx: number; path: string; name: string; exists: boolean }
 export interface MeteorCfgHdc { pcc: number; hdc: number; used: boolean; waveform_idx: number; waveform_explicit: boolean; head_voltage: number | null }
 export interface MeteorCfg {
@@ -391,6 +406,11 @@ export const api = {
   meteorQueue: (operate: string, jobid = "", confirm_during_print = false) => req<unknown>("POST", "/api/meteor/queue", { operate, jobid, confirm_during_print }),
   meteorPrintMode: (name: string) => req<unknown>("POST", "/api/meteor/print-mode", { name }),
   meteorCalibration: () => req<MeteorCalibration>("GET", "/api/meteor/calibration"),
+  meteorHealth: () => req<MeteorHealth>("GET", "/api/meteor/health"),
+  meteorSetRules: (pause_on_error: boolean, temp_limit_c: number | null) => req<MeteorHealth>("PUT", "/api/meteor/health/rules", { pause_on_error, temp_limit_c }),
+  meteorWatchdog: (enabled: boolean, timeout_s: number) => req<MeteorHealth>("PUT", "/api/meteor/watchdog", { enabled, timeout_s }),
+  meteorRediscover: () => req<MeteorHealth>("POST", "/api/meteor/health/rediscover"),
+  meteorSwaths: () => req<MeteorSwaths>("GET", "/api/meteor/swaths"),
   meteorSetCalibration: (sections: Record<string, unknown>, confirm_during_print = false) => req<{ calibration: MeteorCalibration }>("PUT", "/api/meteor/calibration", { sections, confirm_during_print }),
   meteorConfig: () => req<MeteorCfg>("GET", "/api/meteor/config"),
   meteorSetConfig: (body: MeteorCfgEdit) => req<MeteorCfg>("PUT", "/api/meteor/config", body),

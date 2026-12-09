@@ -54,6 +54,41 @@ DEFAULT_APP_DIR = Path(r"C:\Program Files\Meteor Inkjet\Meteor\DFE\MetPrint")
 LOCAL_HOSTS = ("localhost", "127.0.0.1", "::1")
 
 
+def _field(msg: dict[str, Any] | None, name: str) -> Any:
+    """A message field by name, ignoring case (Meteor's JSON casing varies by message)."""
+    for k, v in (msg or {}).items():
+        if k.lower() == name:
+            return v
+    return None
+
+
+def _num(v: Any) -> float | None:
+    try:
+        return float(v) if v not in (None, "") else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _flag(v: Any) -> bool:
+    return v is True or str(v).strip().lower() in ("true", "1", "yes")
+
+
+def normalize_swath(index: int, raw: dict[str, Any]) -> dict[str, Any]:
+    """One MetIndustrialSwathDetailsAckData entry -> snake_case, typed (all positions in px).
+    ``state``: printed / loaded (sent to the hardware, printing) / waiting."""
+    printed, loaded = _flag(_field(raw, "swathprinted")), _flag(_field(raw, "swathloaded"))
+    return {
+        "index": index + 1,
+        "reverse": _flag(_field(raw, "isreverse")),
+        "y_px": _num(_field(raw, "yprintposition")),
+        "start_px": _num(_field(raw, "swathstartpx")),
+        "length_px": _num(_field(raw, "swathlengthpx")),
+        "loaded": loaded,
+        "printed": printed,
+        "state": "printed" if printed else "loaded" if loaded else "waiting",
+    }
+
+
 class MeteorService:
     def __init__(
         self,
@@ -399,6 +434,45 @@ class MeteorService:
         subprocess.Popen([str(exe)], cwd=str(exe.parent), creationflags=flags, close_fds=True)
         return {"restarted": app["name"],
                 "detail": "relaunched; it may take ~20 s to reconnect to the PCC"}
+
+    # ------------------------------------------------------------------ live swaths
+    def live_swaths(self) -> dict[str, Any]:
+        """The current job's swaths (MetIndustrial), the encoder, and recent job events. Read on
+        demand while the Live swaths tab is open; nothing here changes the machine."""
+        self.ensure_connected()
+        cur = self.client.current_job_state()
+        jobid = str(_field(cur, "jobid") or "") or (self.adapter.jobid or "")
+        out: dict[str, Any] = {
+            "jobid": jobid or None,
+            "job_state": _field(cur, "jobstate"),
+            "file": _field(cur, "filename") or None,
+            "printed": _field(cur, "printednum"),
+            "swaths": [], "swaths_required": None, "swath_result": None,
+        }
+        if jobid:
+            sd = self.client.swath_details(jobid)
+            out["swath_result"] = sd.get("result")
+            out["swaths"] = [normalize_swath(i, s) for i, s in enumerate(sd.get("swaths") or [])
+                             if isinstance(s, dict)]
+            req = _field(sd, "swathsrequired")
+            try:
+                out["swaths_required"] = int(req) if req not in (None, "") else None
+            except (TypeError, ValueError):
+                out["swaths_required"] = None
+        enc = self.client.encoder()
+        out["encoder"] = {
+            "frequency_hz": _num(_field(enc, "frequency")),
+            "pd_count": _num(_field(enc, "pdcount")),
+            "scan_x_px": _num(_field(enc, "scanningabsxcount")),
+        }
+        recs = [r for key, dq in list(self.client.job_events.items()) if key != "*"
+                for r in list(dq)]
+        recs.sort(key=lambda r: r.t)
+        out["events"] = [{"t": r.t, "jobid": r.jobid, "state": str(getattr(r.state, "value",
+                                                                          r.state))}
+                         for r in recs[-20:]][::-1]
+        out["now"] = time.time()
+        return out
 
     # ------------------------------------------------------------------ UI
     def telemetry(self) -> dict[str, Any]:
