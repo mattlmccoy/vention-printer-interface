@@ -11,6 +11,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.27.0",
+    date: "2026-12-09",
+    changes: [
+      "Use the lab PC from another computer without the Cloudflare page: vpi-serve --relay <VPI remote link.html> makes that computer's operator follow the lab's current link from Dropbox, log in with a saved passcode and forward everything, so its usual console drives the lab PC.",
+    ],
+  },
+  {
     version: "0.26.0",
     date: "2026-12-09",
     changes: [

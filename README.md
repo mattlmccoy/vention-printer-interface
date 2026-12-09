@@ -86,6 +86,23 @@ Invoke-WebRequest -UseBasicParsing https://github.com/cloudflare/cloudflared/rel
 Whoever has the address and the passcode can move the machine and fire the printhead: keep both
 private, and turn remote access off when nobody needs it.
 
+### Use the lab PC from another computer (relay)
+
+To use the lab PC from a Mac without the Cloudflare page, run the Mac's operator as a relay. Save the
+passcode once, then point the relay at the lab's link file in Dropbox:
+
+```bash
+vpi-serve --save-passcode
+launchctl bootout gui/$(id -u)/com.binderjet.operator 2>/dev/null   # stop the Mac's own operator
+VPI_RELAY_LINK="$HOME/GaTech Dropbox/<path to>/binderjet/VPI remote link.html" \
+  bash deploy/install-operator-service.sh                           # relay as the background service
+```
+
+Then open the console as usual (`http://localhost:8020` or the GitHub Pages console): it drives the
+lab PC. The relay follows the lab's new address after a restart and logs in again on its own.
+`http://localhost:8020/relay/status` shows which address it is using. To go back to a normal
+operator, rerun `install-operator-service.sh` without `VPI_RELAY_LINK`.
+
 ## Scientific / engineering stance
 
 Only the documented protocol. Every HTTP route, MQTT topic and G-code string is transcribed from
