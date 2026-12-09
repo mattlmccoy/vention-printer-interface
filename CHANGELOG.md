@@ -3,6 +3,11 @@
 Notable changes to the Vention Printer Interface. Versions follow semantic versioning; each entry
 corresponds to a tagged merge to `main`.
 
+## v0.31.0 — 2026-12-09
+
+### Added
+- **Analysis → Diff map: what changed on the bed.** Shows the amplified difference between two bed photos (`128 + gain × (after − before)`: grey = unchanged, darker or lighter = the later photo is darker or lighter). It compares two stages of one layer (e.g. after heating minus after jetting) or the same stage against the previous layer. A strip scores every layer (the share of the image that moved ≥ 8 grey levels) so outliers stand out; click a bar or step prev/next. It needs no bed calibration, so it works on every recorded run: on `E:\vpi-runs` it scores a 49-layer run in about 7 s and picks out pyramid layer 29 (50% changed after heating, against about 13% typical).
+
 ## v0.30.0 — 2026-12-09
 
 ### Added
