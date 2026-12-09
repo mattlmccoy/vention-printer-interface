@@ -1,0 +1,34 @@
+{
+ "captured": "2026-12-09 from the lab Mac operator (0.27.0), printer disconnected, no job selected",
+ "primed": {
+  "primed": {
+   "part_mm": 15.0,
+   "feed_mm": 20.0,
+   "captured_at": 1790099312.500683,
+   "plan_fingerprint": null,
+   "consumed_at": null
+  },
+  "status": {
+   "state": "unverified",
+   "reason": "the bed was primed before the console recorded which plan it was for"
+  }
+ },
+ "feed_budget": {
+  "demand_mm": 2.4000000000000004,
+  "available_mm": null,
+  "layers_total": 6,
+  "layers_supported": null,
+  "sufficient": null,
+  "unknown_reason": "no controller telemetry \u2014 connect the printer"
+ },
+ "meteor": {
+  "backend": "hot_folder",
+  "available": true,
+  "ready": false,
+  "job_name": null,
+  "layers_ready": 0,
+  "layers_expected": 0,
+  "detail": "no job selected \u2014 select the sliced job Meteor will fire",
+  "remote_api": false
+ }
+}
