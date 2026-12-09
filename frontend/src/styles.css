@@ -846,3 +846,23 @@ button.small { height: 34px; padding: 0 12px; border: 1px solid var(--line-contr
 
 /* Console makeover: small uppercase group label (the only uppercase style besides the tab-group label). */
 .grp-label { font: 600 11px var(--font-ui); letter-spacing: .04em; text-transform: uppercase; color: var(--faint); }
+
+/* Page header (console makeover): title + main buttons, key readouts, one next-step callout. */
+.ph { display: flex; flex-direction: column; gap: 12px; padding: 16px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-panel); box-shadow: var(--shadow-panel); }
+.ph-top { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.ph-top h2 { margin: 0; font: 650 17px var(--font-ui); color: var(--fg-strong); }
+.ph-context { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ph-actions { margin-left: auto; display: flex; gap: 8px; flex: none; }
+.ph-tiles { display: grid; gap: 12px; }
+.ph-ro { background: var(--bg-deep); border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px; min-width: 0; }
+.ph-ro small, .ph-next small { display: block; font: 600 10.5px var(--font-ui); letter-spacing: .04em; text-transform: uppercase; color: var(--faint); }
+.ph-ro b { display: block; font: 650 20px var(--font-ui); font-variant-numeric: tabular-nums; color: var(--fg-strong); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ph-ro b i { font-style: normal; font-size: 12px; font-weight: 500; color: var(--muted); margin-left: 4px; }
+.ph-ro.unknown b { color: var(--faint); }
+.ph-next { border-radius: 10px; padding: 12px 16px; min-width: 0; background: var(--bg-deep); }
+.ph-next p { margin: 4px 0 0; line-height: 1.4; }
+.ph-next.ok { background: var(--ok-bg); color: var(--ok); }
+.ph-next.warn { background: var(--warn-bg); color: var(--warn); }
+.ph-next.err { background: var(--err-bg); color: var(--err); }
+.ph-next.info { background: var(--accent-weak); color: var(--accent); }
+.ph-next.ok small, .ph-next.warn small, .ph-next.err small, .ph-next.info small { color: inherit; }
