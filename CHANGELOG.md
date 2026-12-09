@@ -5,6 +5,9 @@ corresponds to a tagged merge to `main`.
 
 ## Unreleased
 
+### Added
+- **Jobs grouped by project (Job tab).** A job whose `job_info.json` carries a `label` (project, name, status, run order, when to run; written by the lab's labeling tool) is listed under its project, in run order, with its label name, a status chip and its "when to run" line. The project with a job to run next comes first; projects whose jobs are all obsolete start collapsed; unlabeled jobs sit under "Unlabeled". The console only reads labels (it never writes to the hot folder), and a missing or malformed label never stops a job loading or printing.
+
 ### Fixed
 - **Runs no longer lists the calibration folders.** `vision_calibrations/` and `validations/` live in the experiments folder but are not runs; they showed up as two Runs cards whose files all failed to load (HTTP 400).
 
