@@ -54,6 +54,11 @@ fi
 if [[ -n "${VPI_METEOR_PATH_MAP:-}" ]]; then
   ARGS+=("<string>--meteor-path-map</string>" "<string>$VPI_METEOR_PATH_MAP</string>")
 fi
+if [[ -n "${VPI_RELAY_LINK:-}" ]]; then
+  # Relay mode: forward everything to the lab PC's remote access (see README, "Use the lab PC
+  # from another computer"). Run `vpi-serve --save-passcode` once first.
+  ARGS+=("<string>--relay</string>" "<string>$VPI_RELAY_LINK</string>")
+fi
 PROGRAM_ARGS="$(printf '        %s\n' "${ARGS[@]}")"
 
 cat > "$PLIST" <<PLIST

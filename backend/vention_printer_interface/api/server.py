@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import getpass
 import logging
 import os
 from pathlib import Path
@@ -10,6 +11,28 @@ from pathlib import Path
 import uvicorn
 
 from vention_printer_interface.api.app import create_app
+from vention_printer_interface.relay import LabLink, create_relay_app
+
+
+def passcode_file() -> Path:
+    return Path.home() / ".config" / "vention-printer-interface" / "remote-passcode"
+
+
+def save_passcode(code: str) -> None:
+    p = passcode_file()
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(code.strip())
+    p.chmod(0o600)
+
+
+def load_passcode() -> str | None:
+    env = os.environ.get("VPI_REMOTE_PASSCODE")
+    if env:
+        return env.strip()
+    try:
+        return passcode_file().read_text().strip() or None
+    except OSError:
+        return None
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -83,12 +106,38 @@ def main(argv: list[str] | None = None) -> int:
         "e.g. '/Users/me/GaTech Dropbox=C:\\Users\\me\\GaTech Dropbox'. MetPrint opens the files "
         "itself, so print jobs need this. Default: $VPI_METEOR_PATH_MAP",
     )
+    ap.add_argument(
+        "--relay",
+        type=Path,
+        default=Path(os.environ["VPI_RELAY_LINK"]) if os.environ.get("VPI_RELAY_LINK") else None,
+        metavar="LINK_FILE",
+        help="relay mode: forward everything to the lab PC's remote access instead of running a "
+        "printer here. LINK_FILE is the lab's 'VPI remote link.html' in the shared Dropbox "
+        "folder. The passcode comes from $VPI_REMOTE_PASSCODE or the file saved by "
+        "--save-passcode. Default: $VPI_RELAY_LINK",
+    )
+    ap.add_argument("--save-passcode", action="store_true",
+                    help="ask for the lab PC's remote-access passcode and save it on this computer "
+                    f"({passcode_file()}, readable only by you), then exit")
     ap.add_argument("-v", "--verbose", action="store_true")
     args = ap.parse_args(argv)
     logging.basicConfig(
         level=logging.DEBUG if args.verbose else logging.INFO,
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     )
+    if args.save_passcode:
+        save_passcode(getpass.getpass("Lab PC remote-access passcode: "))
+        print(f"saved to {passcode_file()}")
+        return 0
+    if args.relay is not None:
+        code = load_passcode()
+        if not code:
+            ap.error("no passcode for the lab PC: run `vpi-serve --save-passcode` first "
+                     "(or set $VPI_REMOTE_PASSCODE)")
+        logging.getLogger(__name__).info("relay mode: forwarding to the lab PC via %s", args.relay)
+        uvicorn.run(create_relay_app(LabLink(args.relay, code)), host=args.host, port=args.port,
+                    log_level="info")
+        return 0
     backend = "machinemotion" if args.ip else args.backend
     dev, pin = (int(x) for x in args.heater_io.split(","))
     app = create_app(
