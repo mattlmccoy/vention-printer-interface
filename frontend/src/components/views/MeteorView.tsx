@@ -5,6 +5,7 @@ import type { Gates } from "../../lib/format.ts";
 import type { StatusPayload } from "../../lib/telemetry.ts";
 import { MuteCard } from "../meteor/MuteCard.tsx";
 import { mutedSummary } from "../../lib/mute.ts";
+import { PrintheadLivePanel } from "../meteor/PrintheadLivePanel.tsx";
 import { NozzleCoveragePanel } from "../meteor/NozzleCoveragePanel.tsx";
 import { HealthPanel } from "../meteor/HealthPanel.tsx";
 import { NozzleControls } from "../meteor/NozzleControls.tsx";
@@ -15,9 +16,9 @@ import { CopyCmd } from "../UpdatePanel.tsx";
 import { osFromPlatform, type Os } from "../../lib/update.ts";
 import type { Call } from "./types.ts";
 
-type Tab = "operate" | "health" | "swaths" | "nozzles" | "tune" | "setup";
+type Tab = "live" | "operate" | "health" | "swaths" | "nozzles" | "tune" | "setup";
 type Nested = Record<string, Record<string, string>>;
-const TABS: Array<[Tab, string]> = [["operate", "Operate"], ["health", "Head health"], ["swaths", "Live swaths"], ["nozzles", "Nozzle coverage"], ["tune", "Voltages & nozzles"], ["setup", "Waveforms & setup"]];
+const TABS: Array<[Tab, string]> = [["live", "Printhead live"], ["operate", "Operate"], ["health", "Head health"], ["swaths", "Live swaths"], ["nozzles", "Nozzle coverage"], ["tune", "Voltages & nozzles"], ["setup", "Waveforms & setup"]];
 /** The lab PC: runs MetIndustrial (Remote API on 5555/5556) and the MachineMotion link. */
 const LAB_PC = "143.215.240.116";
 const clock = (t: number) => new Date(t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
@@ -119,6 +120,8 @@ export function MeteorView({ status, gates, base = "" }: { status: StatusPayload
           </div>
         </div>
       )}
+
+      {tab === "live" && <PrintheadLivePanel status={status} />}
 
       {tab === "health" && <HealthPanel />}
 
