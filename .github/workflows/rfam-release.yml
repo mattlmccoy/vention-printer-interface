@@ -1,6 +1,7 @@
 # Publishes a GitHub Release that RFAM Suite can install and update from.
-# Push a tag (e.g. `git tag v0.25.0 && git push origin v0.25.0`) and this workflow:
-#   1. checks the tag matches the version in the code,
+# To release: bump the version in the code and merge to main. This workflow sees a version
+# that has no Release yet and publishes v<version>. (Pushing a v<version> tag works too.)
+#   1. reads the version from the code (a pushed tag must match it),
 #   2. builds the UI the operator serves,
 #   3. zips every tracked file plus the built UI into rfam-tool-vpi-<version>.zip,
 #   4. publishes the Release with that zip and its notes.
@@ -8,10 +9,16 @@
 name: rfam-release
 on:
   push:
+    branches: [main]
     tags: ["v*"]
+  workflow_dispatch:
 
 permissions:
   contents: write
+
+concurrency:
+  group: rfam-release
+  cancel-in-progress: false
 
 jobs:
   release:
@@ -19,26 +26,42 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
-      - name: Tag matches the code version
+      - name: Version
+        id: v
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="${GITHUB_REF_NAME#v}"
           CODE="$(sed -n 's/^__version__ = "\(.*\)"/\1/p' backend/vention_printer_interface/__init__.py)"
-          echo "tag $TAG, code $CODE"
-          if [ "$TAG" != "$CODE" ]; then
-            echo "::error::Tag v$TAG does not match the version in the code ($CODE). Bump the version or fix the tag."
-            exit 1
+          if [ -z "$CODE" ]; then echo "::error::Could not read the version from the code."; exit 1; fi
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            TAG="$GITHUB_REF_NAME"
+            if [ "${TAG#v}" != "$CODE" ]; then
+              echo "::error::Tag $TAG does not match the version in the code ($CODE). Bump the version or fix the tag."
+              exit 1
+            fi
+          else
+            TAG="v$CODE"
           fi
+          if gh release view "$TAG" >/dev/null 2>&1 && [ "$GITHUB_REF_TYPE" != "tag" ]; then
+            echo "$TAG is already released; nothing to do."
+            echo "skip=1" >> "$GITHUB_OUTPUT"
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$CODE" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@v4
+        if: steps.v.outputs.skip != '1'
         with: { node-version: "23" }
       - name: Build the UI the operator serves
+        if: steps.v.outputs.skip != '1'
         working-directory: frontend
         run: |
           npm ci
           npm test
           npm run build
       - name: Package for RFAM Suite
+        if: steps.v.outputs.skip != '1'
         run: |
-          V="${GITHUB_REF_NAME#v}"
+          V="${{ steps.v.outputs.version }}"
           NAME="rfam-tool-vpi-$V.zip"
           git ls-files > files.txt
           find frontend/dist -type f >> files.txt
@@ -46,18 +69,23 @@ jobs:
           sha256sum "$NAME"
           echo "ASSET=$NAME" >> "$GITHUB_ENV"
       - name: Release notes
+        if: steps.v.outputs.skip != '1'
+        env:
+          TAG: ${{ steps.v.outputs.tag }}
+          V: ${{ steps.v.outputs.version }}
         run: |
-          V="${GITHUB_REF_NAME#v}"
           # The CHANGELOG section for this version, if there is one.
           awk -v v="$V" '$0 ~ "^## v?"v"( |$)" {on=1; next} on && /^## / {exit} on {print}' CHANGELOG.md > notes.md || true
-          [ -s notes.md ] || echo "Release $GITHUB_REF_NAME" > notes.md
+          [ -s notes.md ] || echo "Release $TAG" > notes.md
           cat notes.md
       - name: Publish the Release
+        if: steps.v.outputs.skip != '1'
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.v.outputs.tag }}
         run: |
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" "$ASSET" --clobber
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$ASSET" --clobber
           else
-            gh release create "$GITHUB_REF_NAME" "$ASSET" --title "$GITHUB_REF_NAME" --notes-file notes.md
+            gh release create "$TAG" "$ASSET" --target "$GITHUB_SHA" --title "$TAG" --notes-file notes.md
           fi
