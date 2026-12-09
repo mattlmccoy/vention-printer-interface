@@ -3,6 +3,11 @@
 Notable changes to the Vention Printer Interface. Versions follow semantic versioning; each entry
 corresponds to a tagged merge to `main`.
 
+## v0.29.1 — 2026-12-09
+
+### Fixed
+- **The Mac service installer sometimes left nothing running.** Reinstalling (e.g. to switch to relay mode) unloaded the old launchd job and loaded the new one straight away; launchd had not finished the unload, refused with "5: Input/output error", and the script still printed "Installed + started". It now waits for the old job to be gone, retries, exits with an error and the manual commands if launchd still refuses, and reports what actually answers on the port (`/relay/status` in relay mode, `/api/health` otherwise).
+
 ## v0.29.0 — 2026-12-09
 
 ### Changed
