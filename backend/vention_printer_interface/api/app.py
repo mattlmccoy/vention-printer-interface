@@ -87,6 +87,7 @@ from vention_printer_interface.control.heater_model import exposure
 from vention_printer_interface.control.limits_store import load_limits, save_limits
 from vention_printer_interface.control.macros import MACROS, macro_steps
 from vention_printer_interface.control.meteor import HotFolderMeteorAdapter
+from vention_printer_interface.control.meteor_health import MeteorHealth
 from vention_printer_interface.control.meteor_remote_adapter import LOCAL_HOSTS, parse_path_map
 from vention_printer_interface.control.meteor_service import (
     DEFAULT_MANUAL_SPIT_COUNT,
@@ -1215,6 +1216,7 @@ def create_app(
         # Meteor Remote API: one owner per operator (downlink events must be acked by exactly one
         # client). Connects lazily, so the operator still boots when MetPrint isn't running yet.
         app.state.meteor = None
+        app.state.meteor_health = None
         mclient = meteor_client or (
             MeteorClient(meteor_host, meteor_port, meteor_downlink_port) if meteor_host else None
         )
@@ -1236,6 +1238,20 @@ def create_app(
             printer.meteor_exec = meteor_svc.run_step
             printer.meteor_abort = meteor_svc.abort
             app.state.meteor = meteor_svc
+            # Head temperatures, PrintEngine errors -> pause rules, head-power watchdog.
+            def rule_pause(reason: str) -> None:
+                printer.pause()  # the VPI print: motion stops at the next safe point too
+                events.append("print_pause_rule", {"reason": reason})
+
+            app.state.meteor_health = MeteorHealth(
+                mclient,
+                connect_fn=meteor_svc.ensure_connected,
+                print_running_fn=lambda: printer.state == PrintState.RUNNING,
+                pause_fn=rule_pause,
+                event_fn=events.append,
+                settings_path=root / ".meteor_health.json",
+            )
+            app.state.meteor_health.start()
         app.state.print_settings = load_print_settings(root, controller.limits)
         app.state.priming = load_priming(root, controller.limits)
         app.state.primed = load_primed(root)
@@ -1283,6 +1299,8 @@ def create_app(
                 app.state.overview_source.close()
             recorder.stop()
             controller.stop()
+            if app.state.meteor_health is not None:
+                app.state.meteor_health.stop()  # disarms the watchdog: a restart keeps heads on
             if app.state.meteor is not None:
                 app.state.meteor.client.close()
 
@@ -2138,6 +2156,7 @@ def create_app(
             print_busy_fn=lambda: printer().state in (PrintState.RUNNING, PrintState.PAUSED),
             event_fn=ev,
             cfg_path=meteor_cfg,
+            health_fn=lambda: getattr(app.state, "meteor_health", None),
         )
     )
 

@@ -795,6 +795,30 @@ button.small { height: 34px; padding: 0 12px; border: 1px solid var(--line-contr
 .mtr-progress { height: 6px; border-radius: 3px; background: var(--bg-deep); overflow: hidden; margin-top: 12px; }
 .mtr-progress > i { display: block; height: 100%; background: var(--accent); transition: width .3s; }
 
+/* Meteor head health: temperature bars (one per minute) with the alarm line */
+.mtr-bars { position: relative; height: 160px; display: flex; align-items: flex-end; gap: 2px; border-bottom: 1px solid var(--line); }
+.mtr-bars > span { flex: 1; min-width: 0; background: color-mix(in srgb, var(--accent) 45%, transparent); border-radius: 2px 2px 0 0; }
+.mtr-bars > span.now { background: var(--accent); }
+.mtr-bars > span.hot { background: var(--err); }
+.mtr-bars > span.gap { background: none; }
+.mtr-bars > i.limit { position: absolute; left: 0; right: 0; border-top: 1px dashed var(--err); pointer-events: none; }
+.mtr-axis { display: flex; justify-content: space-between; gap: 8px; margin-top: 6px; font: 11px var(--font-mono); color: var(--faint); }
+
+/* Meteor live swaths: one band per swath, top view */
+.mtr-swaths { display: grid; gap: 4px; }
+.mtr-swaths .sw { display: flex; align-items: center; gap: 10px; }
+.mtr-swaths .lbl { width: 52px; font: 12px var(--font-mono); color: var(--muted); }
+.mtr-swaths .band { flex: 1; height: 26px; border-radius: 4px; background: var(--bg-deep); border: 1px solid var(--line); box-sizing: border-box; }
+.mtr-swaths .printed .band { background: color-mix(in srgb, var(--accent) 40%, transparent); border-color: transparent; }
+.mtr-swaths .loaded .band { border: 1px dashed var(--warn); background: var(--warn-bg); }
+.mtr-swaths .loaded .lbl { color: var(--warn); }
+.mtr-legend { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 12px; font-size: 12px; color: var(--muted); }
+.mtr-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.mtr-legend i { width: 12px; height: 12px; border-radius: 2px; box-sizing: border-box; }
+.mtr-legend i.printed { background: color-mix(in srgb, var(--accent) 40%, transparent); }
+.mtr-legend i.loaded { border: 1px dashed var(--warn); background: var(--warn-bg); }
+.mtr-legend i.waiting { background: var(--bg-deep); border: 1px solid var(--line); }
+
 .mtr-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
 .mtr-row:first-of-type { border-top: 0; padding-top: 0; }
 .mtr-row > .l { flex: 1; min-width: 0; }

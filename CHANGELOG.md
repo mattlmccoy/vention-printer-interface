@@ -3,10 +3,17 @@
 Notable changes to the Vention Printer Interface. Versions follow semantic versioning; each entry
 corresponds to a tagged merge to `main`.
 
-## Unreleased
+## v0.26.0 — 2026-12-09
 
 ### Added
+- **Meteor → Head health.** Head temperatures (read every 5 s, one-minute bars over the last hour), each head found on the controller and its serial number where the head reports one (the Xaar 200X does not), and every PrintEngine error since the operator started with what VPI did about it. Routine messages from harmless reads are left out.
+  - **Rules** (off by default, saved in `.meteor_health.json`): pause the print on a PrintEngine error, and/or when a head goes above a temperature limit. They pause the VPI print, so motion stops at the next safe point too, and only while a print is running. A head that stays hot is reported once; it re-arms after cooling.
+  - **Head-power watchdog** (off by default): while armed, the operator renews a 1–65 s timer on the controller; if the operator crashes, the PC sleeps or the network drops, Meteor powers the heads off by itself. Stopping the operator normally disarms it, so restarts and updates don't cut head power.
+- **Meteor → Live swaths.** The current Meteor job's swaths, as a top view and a table (direction, Y, start and length in pixels, printed / printing / waiting), the encoder's fire frequency, product-detect count and scan position, and Meteor's job events. Read once a second while the tab is open; it changes nothing.
 - **Jobs grouped by project (Job tab).** A job whose `job_info.json` carries a `label` (project, name, status, run order, when to run; written by the lab's labeling tool) is listed under its project, in run order, with its label name, a status chip and its "when to run" line. The project with a job to run next comes first; projects whose jobs are all obsolete start collapsed; unlabeled jobs sit under "Unlabeled". The console only reads labels (it never writes to the hot folder), and a missing or malformed label never stops a job loading or printing.
+
+### Changed
+- The Meteor tab only reads Meteor's calibration on the Voltages and Waveforms tabs (each read makes MetIndustrial log routine errors).
 
 ### Fixed
 - **Runs no longer lists the calibration folders.** `vision_calibrations/` and `validations/` live in the experiments folder but are not runs; they showed up as two Runs cards whose files all failed to load (HTTP 400).

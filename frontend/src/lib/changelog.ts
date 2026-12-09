@@ -11,6 +11,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.26.0",
+    date: "2026-12-09",
+    changes: [
+      "Meteor → Head health: head temperatures over the last hour, PrintEngine errors with what VPI did, rules that pause the print on an error or when a head is too hot, and a head-power watchdog that turns the heads off if the operator stops.",
+      "Meteor → Live swaths: the current job's swaths (printed, printing, waiting), the encoder's fire frequency and position, and Meteor's job events, live.",
+    ],
+  },
+  {
     version: "0.25.1",
     date: "2026-12-09",
     changes: [
