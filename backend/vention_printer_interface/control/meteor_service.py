@@ -117,6 +117,9 @@ class MeteorService:
         self.base_freq_hz = base_freq_hz
         self._clean: dict[str, Any] | None = None
         self._clean_cancel = threading.Event()
+        # Called with (cad_layer, MetIndustrialSwathDetailsAck) after each confirmed layer, so
+        # the run keeps Meteor's swath list for the print check. Never faults the print.
+        self.swath_sink: Callable[[int, dict[str, Any]], None] | None = None
 
     # ------------------------------------------------------------------ connection
     def ensure_connected(self) -> None:
@@ -363,11 +366,21 @@ class MeteorService:
             return out
         if step.kind == "meteor_confirm":
             rec_c = self.adapter.confirm_layer(layer, timeout=float(step.value or 30.0))
+            self._record_swaths(layer)
             return {"doc_state": rec_c.state, "waited_s": round(rec_c.waited_s, 3)}
         if step.kind == "meteor_end":
             self.adapter.end_job()
             return {}
         raise MeteorError(step.kind, "unknown Meteor step kind")
+
+    def _record_swaths(self, layer: int) -> None:
+        jobid = self.adapter.jobid
+        if self.swath_sink is None or not jobid:
+            return
+        try:
+            self.swath_sink(layer, self.client.swath_details(jobid))
+        except Exception as exc:  # noqa: BLE001 - bookkeeping must never fault a print
+            log.warning("could not record swaths for layer %s: %s", layer, exc)
 
     def abort(self) -> None:
         """Best effort on abort / fault: stop the Meteor queue and drop the job set."""
