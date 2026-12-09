@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import { api, operatorBase, setOperatorBase, SITE_MODE, type VisionStatus } from "./lib/api.ts";
+import { resolveTheme, THEME_KEY, type Theme } from "./lib/theme_pref.ts";
 import { formatError, gates as computeGates } from "./lib/format.ts";
 import { checkHandshake, saveOperatorBase, UI_API_VERSION, wsUrl } from "./lib/operator.ts";
 import { loadConsole, saveConsole, type View } from "./lib/console.ts";
@@ -54,16 +55,22 @@ export function App() {
   const [visionStatus, setVisionStatus] = useState<VisionStatus | null>(null);
   const [quickStartOpen, setQuickStartOpen] = useState(false); // explicit re-open, e.g. from Settings
   const [cameraStudio, setCameraStudio] = useState(false); // both-cameras studio modal (#12)
-  const [theme, setTheme] = useState<"dark" | "light">(() => {
+  const [theme, setTheme] = useState<Theme>(() => {
     const q = typeof location !== "undefined" ? new URLSearchParams(location.search).get("theme") : null;
-    if (q === "light" || q === "dark") return q;
-    return storage?.getItem("vpi.theme") === "light" ? "light" : "dark";
+    let stored: string | null = null;
+    try { stored = storage?.getItem(THEME_KEY) ?? null; } catch { /* ignore */ }
+    return resolveTheme(q, stored);
   });
+  // Only an explicit toggle is remembered (see lib/theme_pref.ts).
+  const toggleTheme = () => {
+    const next: Theme = theme === "dark" ? "light" : "dark";
+    try { storage?.setItem(THEME_KEY, next); } catch { /* ignore */ }
+    setTheme(next);
+  };
 
-  // Theme: dark is the default (bare :root); "light" stamps data-theme on <html> to swap tokens.
+  // Theme: light is the default (bare :root); "dark" stamps data-theme on <html> to swap tokens.
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
-    try { storage?.setItem("vpi.theme", theme); } catch { /* ignore */ }
   }, [theme]);
 
   // Persistent machine dock (right side): width + open state, remembered locally.
@@ -198,7 +205,7 @@ export function App() {
           <button className={`iconbtn${dock.open ? " on" : ""}`} onClick={() => setDock((d) => ({ ...d, open: !d.open }))} title="Toggle machine dock" aria-label="toggle machine dock" aria-pressed={dock.open}>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="4" width="18" height="16" rx="2" /><line x1="15" y1="4" x2="15" y2="20" /></svg>
           </button>
-          <button className="iconbtn" onClick={() => setTheme((t) => (t === "dark" ? "light" : "dark"))} title={`Switch to ${theme === "dark" ? "light" : "dark"} theme`} aria-label="toggle theme">
+          <button className="iconbtn" onClick={toggleTheme} title={`Switch to ${theme === "dark" ? "light" : "dark"} theme`} aria-label="toggle theme">
             {theme === "dark"
               ? <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></svg>
               : <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" /></svg>}
