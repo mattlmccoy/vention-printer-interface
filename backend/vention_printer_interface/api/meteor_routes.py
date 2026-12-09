@@ -20,6 +20,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
+from vention_printer_interface.control.meteor_health import WATCHDOG_MAX_S, MeteorHealth
 from vention_printer_interface.control.meteor_service import METEOR_APPS, MeteorService
 from vention_printer_interface.meteor_remote import MeteorError, Operate, Sig
 from vention_printer_interface.meteor_remote.cfg import (
@@ -74,6 +75,16 @@ class CfgBody(BaseModel):
     force_immediate_voltage_update: bool | None = None
 
 
+class RulesBody(BaseModel):
+    pause_on_error: bool = False
+    temp_limit_c: float | None = Field(None, ge=10.0, le=90.0)
+
+
+class WatchdogBody(BaseModel):
+    enabled: bool
+    timeout_s: int = Field(20, ge=1, le=WATCHDOG_MAX_S)
+
+
 class RestartBody(BaseModel):
     confirm: bool = False
     launch: str | None = None  # start this app if none is running
@@ -84,6 +95,7 @@ def build_meteor_router(
     print_busy_fn: Callable[[], bool],
     event_fn: Callable[[str, dict[str, Any] | None], None],
     cfg_path: Path | None = None,
+    health_fn: Callable[[], MeteorHealth | None] = lambda: None,
 ) -> APIRouter:
     r = APIRouter(prefix="/api/meteor")
 
@@ -168,6 +180,47 @@ def build_meteor_router(
                 dirs.update(d for d in (root / fam).rglob("*") if d.is_dir())
         files = sorted({str(f) for d in dirs if d.is_dir() for f in d.glob("*.txt")})
         return {"files": files[:500]}
+
+    # ---------------------------------------------------------------- head health + swaths
+    def health() -> MeteorHealth:
+        svc()
+        h = health_fn()
+        if h is None:
+            raise HTTPException(409, "head health monitor not running")
+        return h
+
+    @r.get("/health")
+    def get_health() -> dict[str, Any]:
+        """Head temperatures (60 min), heads + serials, PrintEngine errors with what VPI did,
+        pause rules and the head-power watchdog."""
+        return health().snapshot()
+
+    @r.put("/health/rules")
+    def put_rules(body: RulesBody) -> dict[str, Any]:
+        h = health()
+        try:
+            h.set_rules(body.pause_on_error, body.temp_limit_c)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        return h.snapshot()
+
+    @r.put("/watchdog")
+    def put_watchdog(body: WatchdogBody) -> dict[str, Any]:
+        """Arm (heads power off unless renewed within timeout_s) or disarm the watchdog."""
+        h = health()
+        call(lambda: h.set_watchdog(body.enabled, body.timeout_s))
+        return h.snapshot()
+
+    @r.post("/health/rediscover")
+    def rediscover() -> dict[str, Any]:
+        h = health()
+        h.rediscover()
+        return h.snapshot()
+
+    @r.get("/swaths")
+    def swaths() -> dict[str, Any]:
+        """The current job's swaths, the encoder and recent job events (read only)."""
+        return call(lambda: svc().live_swaths())  # type: ignore[no-any-return]
 
     # ---------------------------------------------------------------- manual controls
     @r.post("/tickle")
