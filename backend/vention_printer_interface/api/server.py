@@ -97,6 +97,7 @@ def main(argv: list[str] | None = None) -> int:
         meteor_port=args.meteor_port,
         meteor_downlink_port=args.meteor_downlink_port,
         meteor_cfg=args.meteor_cfg,
+        port=args.port,
     )
     uvicorn.run(app, host=args.host, port=args.port, log_level="info")
     return 0

@@ -69,6 +69,23 @@ cross-section with progress.
 | Sliced-job intake: Meteor RIP `job_info.json` folders + `_Page<N>_Clr1.tif` pages (real format captured), layer PNGs, job → print settings mapping | `backend/.../jobs/store.py`, `/api/jobs*` | tested with captured-shape fixtures; verified on real jobs |
 | Binder Jet Console: Print (current layer cross-section + progress, print card, machine), Job (pick a sliced job, preview any layer, powder stack, start), Control (jog pads, park macros, heater), Runs; draggable self-sized modules; connect takes control (read-only optional); E-STOP always on screen | `frontend/` (Vite + React + TS; FLIR design language, printer layout) | logic tested (`node --test`, 30); browser-verified with real jobs |
 
+## Remote access (from anywhere)
+
+To use the lab PC's console from another computer without a VPN, open **Settings › Remote access**
+on the lab PC: set a passcode, then turn remote access on. The operator starts a Cloudflare quick
+tunnel (`cloudflared` dials out, so it needs no admin rights or firewall change) and shows the
+public address. Anyone visiting it must enter the passcode first. The address changes whenever the
+tunnel restarts; `VPI remote link.html` in the experiments folder always opens the current one, so
+open that file from Dropbox on the other computer. Install `cloudflared` once, without admin:
+
+```powershell
+New-Item -ItemType Directory -Force $HOME\tools\cloudflared | Out-Null
+Invoke-WebRequest -UseBasicParsing https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe -OutFile $HOME\tools\cloudflared\cloudflared.exe
+```
+
+Whoever has the address and the passcode can move the machine and fire the printhead: keep both
+private, and turn remote access off when nobody needs it.
+
 ## Scientific / engineering stance
 
 Only the documented protocol. Every HTTP route, MQTT topic and G-code string is transcribed from

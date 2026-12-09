@@ -19,6 +19,7 @@ import { waitSettled as sharedWaitSettled } from "../../lib/autocal.ts";
 import { parseFinalizeInputs } from "../../lib/calib_finalize.ts";
 import { ValidationPanel } from "../ValidationPanel.tsx";
 import { PlotExportButtons } from "../PlotExportButtons.tsx";
+import { RemoteAccessPanel } from "../RemoteAccessPanel.tsx";
 import { pistonMaxPatch, type PistonField } from "../../lib/pistons.ts";
 import type { Call } from "./types.ts";
 
@@ -649,6 +650,7 @@ export function SettingsView({ status, gates, call, base, onOpenQuickStart }: {
     { key: "unattended", title: "Camera inventory", sub: "ignore list · science UID" },
     { key: "offload", title: "Data offload", sub: "copy runs to a drive" },
     { key: "pacing", title: "Print pacing", sub: "inter-move timing" },
+    { key: "remote", title: "Remote access", sub: "use the console from anywhere" },
   ];
   const current = SECTIONS.find((s) => s.key === sel) ?? SECTIONS[0];
 
@@ -670,6 +672,7 @@ export function SettingsView({ status, gates, call, base, onOpenQuickStart }: {
         <div className="card">
           <h3>{current.title} <span className="hint" style={{ textTransform: "none", letterSpacing: 0, fontWeight: 400 }}>· {current.sub}</span></h3>
 
+          {sel === "remote" && <RemoteAccessPanel />}
           {sel === "pistons" && (
             <div className="grid-gap">
               {pistonLock && <div className="lock" style={{ marginTop: 0 }}>{pistonLock}</div>}
