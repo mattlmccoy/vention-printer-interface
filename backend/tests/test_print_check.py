@@ -123,6 +123,16 @@ def test_no_visible_binder_is_reported_not_called_a_failed_layer() -> None:
     assert "verdict" not in r
 
 
+def test_grey_level_pages_count_every_ink_level() -> None:
+    # A real 4-bit, 8-grey-level page loads as 255 - k*17: full ink (k=7) = 136, lightest = 238.
+    page = slice_page()
+    page[page == 0] = 136
+    page[40:60, 30:270] = 238  # a band of the lightest drops
+    pre, post = photos()
+    r = check_layer(post, page, photo_mm_per_px=PHOTO_MM, page_mm_per_px=PAGE_MM, pre=pre)
+    assert r["status"] == "ok" and r["coverage"] > 0.95
+
+
 def test_empty_slice_is_skipped() -> None:
     pre, post = photos()
     r = check_layer(post, np.full((50, 50), 255, np.uint8), photo_mm_per_px=PHOTO_MM,

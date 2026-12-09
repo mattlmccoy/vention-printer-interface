@@ -35,6 +35,7 @@ SWATH_LOW = 0.80  # a swath below this coverage is flagged
 STREAK_RATIO = 0.55  # a row printing below this share of its neighbourhood is in a streak
 MIN_ROW_PX = 6  # rows with fewer part pixels than this are not judged
 OVERSPRAY_CHECK = 0.08
+INK_BELOW = 250  # slice pixels darker than this carry ink (255 = no ink)
 
 
 def _gray(img: np.ndarray) -> np.ndarray:
@@ -120,7 +121,9 @@ def check_layer(
     dpi: float = 720.0,
     keep_arrays: bool = False,
 ) -> dict[str, Any]:
-    part = _gray(page) < 128  # slice: dark = print
+    # Ink is any level above zero. Pillow loads WhiteIsZero pages on the 4-bit container, so an
+    # 8-level head's full ink is ~136 grey and its lightest drop ~238: anything not white prints.
+    part = _gray(page) < INK_BELOW
     if not part.any():
         return {"status": "empty_layer", "message": "nothing to print on this layer"}
     scale = page_mm_per_px / photo_mm_per_px
