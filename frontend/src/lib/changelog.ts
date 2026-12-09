@@ -11,6 +11,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.31.0",
+    date: "2026-12-09",
+    changes: [
+      "Analysis → Diff map: the amplified difference between two bed photos (two stages of a layer, or layer vs the previous layer), with a per-layer change strip to find outliers. Works on every recorded run, no calibration needed.",
+    ],
+  },
+  {
     version: "0.30.0",
     date: "2026-12-09",
     changes: [

@@ -1,6 +1,7 @@
 /** REST client. Every state-changing call carries X-VPI-Client: 1 (the operator's cross-origin
  *  guard). Method + path per call are locked by api.test.ts so a Save can never silently 405. */
 
+import type { DiffScores } from "./diff_map.ts";
 import type { PrintCheckReport, PrintCheckSummary } from "./print_check.ts";
 import type { UsbHealth } from "./usb_health.ts";
 import { apiUrl, loadOperatorBase } from "./operator.ts";
@@ -388,6 +389,8 @@ export const api = {
       return "";
     }
   },
+  diffScores: (run: string, stage: string, refStage: string | null) =>
+    req<DiffScores>("GET", `/api/analysis/${encodeURIComponent(run)}/diff-scores?stage=${encodeURIComponent(stage)}${refStage ? `&ref_stage=${encodeURIComponent(refStage)}` : ""}`),
   printCheck: (run: string, layer: number, folder: string) =>
     req<PrintCheckReport>("GET", `/api/analysis/${encodeURIComponent(run)}/print-check?layer=${layer}&folder=${encodeURIComponent(folder)}`),
   printCheckSummary: (run: string, folder: string) =>
