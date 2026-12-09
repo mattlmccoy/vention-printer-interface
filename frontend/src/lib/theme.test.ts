@@ -221,3 +221,10 @@ test("alert banners and pass badges take theme tokens, not dark-theme hex colour
   assert.doesNotMatch(comp("PathsBanner.tsx"), /background:\s*"#[0-9a-f]{3,6}"/i, "PathsBanner hard-codes a dark background");
   assert.doesNotMatch(comp("ToleranceBand.tsx"), /color:\s*"#fff"/i, "ToleranceBand badge hard-codes white text (2:1 on the dark --ok)");
 });
+
+test("floating banners are opaque (a translucent tint over page content is unreadable in dark)", () => {
+  const styles = readFileSync(stylesPath, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const m = styles.match(/\.update-banner\s*\{([^}]*)\}/);
+  assert.ok(m, ".update-banner rule missing");
+  assert.match(m![1], /background:[^;]*var\(--panel\)/, ".update-banner must paint an opaque --panel under its tint");
+});

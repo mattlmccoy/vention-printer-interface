@@ -26,7 +26,7 @@ export function PathsBanner() {
     .catch((e) => setMsg(String(e?.message ?? "failed")));
 
   return (
-    <div className="update-banner" role="alert" style={{ background: "var(--err-bg)", borderColor: "var(--err)", flexWrap: "wrap" }}>
+    <div className="update-banner" role="alert" style={{ background: "linear-gradient(var(--err-bg), var(--err-bg)), var(--panel)", borderColor: "var(--err)", flexWrap: "wrap" }}>
       <span className="msg">
         ⚠ <b>Data-location problem.</b> The operator is reading an empty install-local folder — your real jobs/runs are elsewhere.
         {info.jobs_root_is_fallback && <> Jobs → <b>{info.jobs_root}</b>.</>}
