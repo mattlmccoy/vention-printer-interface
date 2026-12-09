@@ -1,6 +1,7 @@
 /** REST client. Every state-changing call carries X-VPI-Client: 1 (the operator's cross-origin
  *  guard). Method + path per call are locked by api.test.ts so a Save can never silently 405. */
 
+import type { UsbHealth } from "./usb_health.ts";
 import { apiUrl, loadOperatorBase } from "./operator.ts";
 import type { CalibrationDetail, CalibrationSummary } from "./calibration_history.ts";
 import type { ResidualGroup, SelfCheckResult } from "./autocal.ts";
@@ -21,6 +22,30 @@ export class ApiError extends Error {
   }
 }
 
+/** A remote-access session ended (expired, or the passcode changed): go back to the login page. */
+export function needsRemoteLogin(status: number, detail: string): boolean {
+  return status === 401 && detail.startsWith("remote access:");
+}
+export function remoteLoginUrl(here: string): string {
+  return `/remote-login?next=${encodeURIComponent(here || "/")}`;
+}
+
+/** Remote access (Settings › Remote access): the lab PC's Cloudflare tunnel and its passcode. */
+export type RemoteStatus = {
+  state: "stopped" | "starting" | "running" | "error";
+  url: string | null;
+  error: string | null;
+  started_at: number | null;
+  log: string[];
+  has_passcode: boolean;
+  autostart: boolean;
+  link_file: string;
+  link_error: string | null;
+  cloudflared: string | null;
+  install_hint: string | null;
+  via_tunnel: boolean;
+};
+
 async function req<T>(method: string, path: string, body?: unknown): Promise<T> {
   const headers: Record<string, string> = {};
   if (method !== "GET" && method !== "HEAD") headers[CLIENT_HEADER] = "1";
@@ -31,6 +56,9 @@ async function req<T>(method: string, path: string, body?: unknown): Promise<T> 
   try { data = text ? JSON.parse(text) : null; } catch { data = text; }
   if (!res.ok) {
     const detail = data && typeof data === "object" && "detail" in data ? String((data as { detail: unknown }).detail) : text || res.statusText;
+    if (needsRemoteLogin(res.status, detail) && typeof location !== "undefined") {
+      location.assign(remoteLoginUrl(location.pathname + location.search));
+    }
     throw new ApiError(res.status, `${res.status} ${detail}`);
   }
   return data as T;
@@ -281,6 +309,12 @@ export interface VisionCaptureSidecar {
 
 export const api = {
   health: () => req<Health>("GET", "/api/health"),
+  remoteStatus: () => req<RemoteStatus>("GET", "/api/remote/status"),
+  remoteConfig: (body: { passcode?: string; autostart?: boolean; link_dir?: string }) =>
+    req<RemoteStatus>("PUT", "/api/remote/config", body),
+  remoteStart: () => req<RemoteStatus>("POST", "/api/remote/start"),
+  remoteStop: () => req<RemoteStatus>("POST", "/api/remote/stop"),
+  remoteLogout: () => req<{ ok: boolean }>("POST", "/api/remote/logout"),
   status: () => req<StatusPayload>("GET", "/api/status"),
   offloadDrives: () => req<{ drives: Drive[] }>("GET", "/api/offload/drives"),
   offloadPlan: (dest: string) => req<{ plan: OffloadPlanRow[]; job: OffloadJob }>("GET", `/api/offload/plan?dest=${encodeURIComponent(dest)}`),
@@ -419,6 +453,7 @@ export const api = {
   visionStatus: () => req<VisionStatus>("GET", "/api/vision/status"),
   visionCameras: () => req<VisionCameras>("GET", "/api/vision/cameras"),
   visionDevices: () => req<VisionDevicesResponse>("GET", "/api/vision/devices"),
+  visionUsbHealth: () => req<UsbHealth>("GET", "/api/vision/usb-health"),
   visionGetRoles: () => req<VisionRoleMap>("GET", "/api/vision/roles"),
   visionSetRoles: (mapping: VisionRoleMap) => req<VisionRolesPutResult>("PUT", "/api/vision/roles", { mapping }),
   visionGetSettings: () => req<Record<string, CameraSettings>>("GET", "/api/vision/settings"),

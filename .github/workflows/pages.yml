@@ -4,7 +4,8 @@ name: pages
 on:
   push:
     branches: [main]
-    paths: ["frontend/**", ".github/workflows/pages.yml"]
+    # No paths filter: the status bar compares the console's commit with the operator's, so the site
+    # must move with every merge (a backend-only merge left it on an older commit -> false "≠").
   workflow_dispatch:
 permissions: { contents: read, pages: write, id-token: write }
 concurrency: { group: pages, cancel-in-progress: true }

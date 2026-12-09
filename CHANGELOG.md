@@ -10,9 +10,21 @@ corresponds to a tagged merge to `main`.
   - **Rules** (off by default, saved in `.meteor_health.json`): pause the print on a PrintEngine error, and/or when a head goes above a temperature limit. They pause the VPI print, so motion stops at the next safe point too, and only while a print is running. A head that stays hot is reported once; it re-arms after cooling.
   - **Head-power watchdog** (off by default): while armed, the operator renews a 1–65 s timer on the controller; if the operator crashes, the PC sleeps or the network drops, Meteor powers the heads off by itself. Stopping the operator normally disarms it, so restarts and updates don't cut head power.
 - **Meteor → Live swaths.** The current Meteor job's swaths, as a top view and a table (direction, Y, start and length in pixels, printed / printing / waiting), the encoder's fire frequency, product-detect count and scan position, and Meteor's job events. Read once a second while the tab is open; it changes nothing.
+- **Jobs grouped by project (Job tab).** A job whose `job_info.json` carries a `label` (project, name, status, run order, when to run; written by the lab's labeling tool) is listed under its project, in run order, with its label name, a status chip and its "when to run" line. The project with a job to run next comes first; projects whose jobs are all obsolete start collapsed; unlabeled jobs sit under "Unlabeled". The console only reads labels (it never writes to the hot folder), and a missing or malformed label never stops a job loading or printing.
 
 ### Changed
 - The Meteor tab only reads Meteor's calibration on the Voltages and Waveforms tabs (each read makes MetIndustrial log routine errors).
+
+### Fixed
+- **Runs no longer lists the calibration folders.** `vision_calibrations/` and `validations/` live in the experiments folder but are not runs; they showed up as two Runs cards whose files all failed to load (HTTP 400).
+
+## v0.25.1 — 2026-12-09
+
+### Added
+- **Remote access from anywhere (Settings › Remote access).** The lab PC's operator can open a Cloudflare quick tunnel (`cloudflared`, no admin rights, no VPN, no inbound firewall rule) and gets a public `https://….trycloudflare.com` address for the full console. Everything that arrives through the tunnel needs a passcode first (scrypt-hashed; sessions are signed cookies that last 30 days and end when the passcode changes; 5 wrong tries lock that address for a minute). Use on the lab PC itself is unchanged. Turning the tunnel on or off and changing the passcode only work on the lab PC. The address changes each time the tunnel starts, so the operator writes `VPI remote link.html` (which opens the current address) to the experiments folder for opening from Dropbox elsewhere. "Start with the operator" brings it up at every boot.
+
+### Fixed
+- **Cameras that never connect now say why.** On the lab PC the cameras had dropped off USB (both at once on 8 Dec 10:26) and their ports failed with Windows error code 43 ("device descriptor request failed"), so the browser had no camera to open and "Grant camera access" could not help. When the browser sees no camera, the camera prompt now asks the operator (`GET /api/vision/usb-health`, Windows only, no admin needed) whether Windows sees the USB Video cameras, when they were last seen and which USB devices failed with code 43, and shows one instruction: power-cycle the camera hub and replug, ideally into a powered USB 3 port.
 
 ## v0.25.0 — 2026-12-08
 

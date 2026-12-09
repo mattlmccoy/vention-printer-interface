@@ -1,0 +1,84 @@
+{
+  "$comment": "How RFAM Suite runs this version. Read from the installed release; see mattlmccoy/rfam-suite docs/manifest.md.",
+  "id": "vpi",
+  "name": "Printer",
+  "step": "print",
+  "kind": "operator",
+  "summary": "Vention MachineMotion printer console with Meteor job control, recoater and cameras.",
+  "setup": {
+    "python": "3.12",
+    "uv_project": "backend"
+  },
+  "run": {
+    "argv": [
+      "vpi-serve",
+      "--port",
+      "{port}"
+    ],
+    "cwd": "data",
+    "port": 8020,
+    "health": "/api/health",
+    "ui": "/"
+  },
+  "settings": [
+    {
+      "key": "VPI_IP",
+      "label": "MachineMotion IP",
+      "arg": "--ip",
+      "help": "Leave empty to connect from the console's connect popover."
+    },
+    {
+      "key": "VPI_JOBS_ROOT",
+      "label": "MetPrint hot folder",
+      "env": "VPI_JOBS_ROOT",
+      "kind": "folder"
+    },
+    {
+      "key": "VPI_METEOR_HOST",
+      "label": "Meteor host",
+      "env": "VPI_METEOR_HOST",
+      "help": "localhost on the lab PC, or the lab PC's address from another computer."
+    },
+    {
+      "key": "VPI_METEOR_PATH_MAP",
+      "label": "Meteor path map",
+      "env": "VPI_METEOR_PATH_MAP",
+      "help": "SRC=DST, when queuing prints on a Meteor PC from another computer."
+    }
+  ],
+  "busy": [
+    {
+      "url": "/api/status",
+      "path": "print.state",
+      "any_of": [
+        "running",
+        "paused"
+      ],
+      "label": "a print is running"
+    },
+    {
+      "url": "/api/status",
+      "path": "print.macro",
+      "truthy": true,
+      "label": "a park macro is running"
+    },
+    {
+      "url": "/api/status",
+      "path": "recording.active",
+      "truthy": true,
+      "label": "a run is being recorded"
+    },
+    {
+      "url": "/api/status",
+      "path": "controller.homing",
+      "truthy": true,
+      "label": "axes are homing"
+    },
+    {
+      "url": "/api/status",
+      "path": "controller.heater.on",
+      "truthy": true,
+      "label": "the heater is on"
+    }
+  ]
+}

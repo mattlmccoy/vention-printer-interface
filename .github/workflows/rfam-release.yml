@@ -1,0 +1,91 @@
+# Publishes a GitHub Release that RFAM Suite can install and update from.
+# To release: bump the version in the code and merge to main. This workflow sees a version
+# that has no Release yet and publishes v<version>. (Pushing a v<version> tag works too.)
+#   1. reads the version from the code (a pushed tag must match it),
+#   2. builds the UI the operator serves,
+#   3. zips every tracked file plus the built UI into rfam-tool-vpi-<version>.zip,
+#   4. publishes the Release with that zip and its notes.
+# RFAM Suite then offers it under "Check for updates". Nothing else changes for existing installs.
+name: rfam-release
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: rfam-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: Version
+        id: v
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          CODE="$(sed -n 's/^__version__ = "\(.*\)"/\1/p' backend/vention_printer_interface/__init__.py)"
+          if [ -z "$CODE" ]; then echo "::error::Could not read the version from the code."; exit 1; fi
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            TAG="$GITHUB_REF_NAME"
+            if [ "${TAG#v}" != "$CODE" ]; then
+              echo "::error::Tag $TAG does not match the version in the code ($CODE). Bump the version or fix the tag."
+              exit 1
+            fi
+          else
+            TAG="v$CODE"
+          fi
+          if gh release view "$TAG" >/dev/null 2>&1 && [ "$GITHUB_REF_TYPE" != "tag" ]; then
+            echo "$TAG is already released; nothing to do."
+            echo "skip=1" >> "$GITHUB_OUTPUT"
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$CODE" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v4
+        if: steps.v.outputs.skip != '1'
+        with: { node-version: "23" }
+      - name: Build the UI the operator serves
+        if: steps.v.outputs.skip != '1'
+        working-directory: frontend
+        run: |
+          npm ci
+          npm test
+          npm run build
+      - name: Package for RFAM Suite
+        if: steps.v.outputs.skip != '1'
+        run: |
+          V="${{ steps.v.outputs.version }}"
+          NAME="rfam-tool-vpi-$V.zip"
+          git ls-files > files.txt
+          find frontend/dist -type f >> files.txt
+          zip -q -X "$NAME" -@ < files.txt
+          sha256sum "$NAME"
+          echo "ASSET=$NAME" >> "$GITHUB_ENV"
+      - name: Release notes
+        if: steps.v.outputs.skip != '1'
+        env:
+          TAG: ${{ steps.v.outputs.tag }}
+          V: ${{ steps.v.outputs.version }}
+        run: |
+          # The CHANGELOG section for this version, if there is one.
+          awk -v v="$V" '$0 ~ "^## v?"v"( |$)" {on=1; next} on && /^## / {exit} on {print}' CHANGELOG.md > notes.md || true
+          [ -s notes.md ] || echo "Release $TAG" > notes.md
+          cat notes.md
+      - name: Publish the Release
+        if: steps.v.outputs.skip != '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.v.outputs.tag }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$ASSET" --clobber
+          else
+            gh release create "$TAG" "$ASSET" --target "$GITHUB_SHA" --title "$TAG" --notes-file notes.md
+          fi

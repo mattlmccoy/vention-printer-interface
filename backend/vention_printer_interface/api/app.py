@@ -59,6 +59,7 @@ from vention_printer_interface.api.calibration_history_routes import (
     register_calibration_history_routes,
 )
 from vention_printer_interface.api.meteor_routes import build_meteor_router
+from vention_printer_interface.api.remote_routes import build_remote_router
 from vention_printer_interface.api.uvc_routes import register_uvc_routes
 from vention_printer_interface.build_info import operator_build
 from vention_printer_interface.control.backlash_cal import (
@@ -153,6 +154,7 @@ from vention_printer_interface.recording.libraries import (
     run_roots,
 )
 from vention_printer_interface.recording.recorder import Recorder, list_runs_in
+from vention_printer_interface.remote_access import RemoteAccess, RemoteGate
 from vention_printer_interface.timing_config import TimingConfig, load_timing, save_timing
 from vention_printer_interface.vision.avfoundation import list_avf_cameras
 from vention_printer_interface.vision.board_gen import (
@@ -227,6 +229,7 @@ from vention_printer_interface.vision.registration import (
     view_tilt_deg,
 )
 from vention_printer_interface.vision.store import read_manifest, write_overview_frame
+from vention_printer_interface.vision.usb_health import usb_camera_health
 from vention_printer_interface.vision.uvc_backend import MacUvcBackend, UvcBackend
 from vention_printer_interface.vision.validation_view import (
     annotate_validation,
@@ -874,6 +877,9 @@ def create_app(
     meteor_downlink_port: int = 5556,
     meteor_client: MeteorClient | None = None,
     meteor_cfg: Path | None = None,  # None = the cfg PrintEngine uses (registry) / $VPI_METEOR_CFG
+    # Remote access (Cloudflare quick tunnel + passcode). The tunnel forwards to this port.
+    port: int = 8020,
+    remote_access: RemoteAccess | None = None,
     # Job paths on this machine -> the Meteor PC's (an operator on another PC): "SRC=DST".
     meteor_path_map: str | None = None,
 ) -> FastAPI:
@@ -887,6 +893,7 @@ def create_app(
         default=Path.cwd() / "experiments",
     )
     root = _exp.path
+    remote = remote_access or RemoteAccess(root, port)
     # Print-timing knobs: a persisted UI value OVERRIDES the CLI/plist default (the Settings UI is
     # the source of truth for these — set once, survives restarts). Unset -> keep the CLI default.
     _timing = load_timing()
@@ -1277,8 +1284,13 @@ def create_app(
             except Exception as exc:  # noqa: BLE001 - device may be absent; serve anyway
                 log.warning("boot attach failed (%s); serving idle", exc)
         try:
+            remote.autostart()
+        except Exception as exc:  # noqa: BLE001 - never block boot
+            log.warning("remote access autostart failed: %s", exc)
+        try:
             yield
         finally:
+            remote.tunnel.stop()
             if app.state.vision is not None:
                 app.state.vision.stop()
             if app.state.overview_streamer is not None:
@@ -2133,6 +2145,10 @@ def create_app(
         ev("meteor_clean_cancel")
         return {"cancelling": True, "clean": svc.clean_status()}
 
+    # Remote access: tunnel on/off, passcode, and the login for tunnel visitors.
+    app.state.remote = remote
+    app.include_router(build_remote_router(remote, ev))
+
     # Meteor control page: manual controls, live calibration, cfg/waveforms, restart.
     app.include_router(
         build_meteor_router(
@@ -2814,6 +2830,13 @@ def create_app(
             "overview": _spec_to_settings(camera_config.overview),
             "science": _spec_to_settings(camera_config.science),
         }
+
+    @app.get("/api/vision/usb-health")
+    def vision_usb_health() -> dict[str, Any]:
+        """Windows: are the cameras visible to Windows at all? Names a USB failure (code 43,
+        cameras last seen at ...) that no browser permission can fix. {"supported": false}
+        elsewhere."""
+        return usb_camera_health()
 
     @app.get("/api/vision/devices")
     def vision_devices() -> dict[str, Any]:
@@ -3934,6 +3957,8 @@ def create_app(
         @app.get("/", include_in_schema=False)
         def local_console_pointer() -> HTMLResponse:
             return HTMLResponse(page, headers={"Cache-Control": "no-store"})
+    # Outermost (added last): tunnel visitors need a session before anything else runs.
+    app.add_middleware(RemoteGate, cfg_fn=lambda: remote.cfg)
     return app
 
 
