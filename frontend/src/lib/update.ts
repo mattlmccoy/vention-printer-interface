@@ -115,3 +115,31 @@ export function mismatchAdvice(i: { siteVersion: string; opVersion: string | nul
   }
   return { behind: "unknown", showCommand: true, text: `Same version, different commits. ${reload} If it still differs, update the operator:` };
 }
+
+/** /relay/status from a `vpi-serve --relay` operator; null when the operator is not a relay. */
+export type RelayInfo = { relay: true; version?: string | null; platform?: string | null };
+
+export type UpdateTarget = { where: string; version: string | null; label: string; command: string };
+
+/** Which machines need updating, each with ITS OWN OS's command. Through a relay, /api/health is
+ *  forwarded, so it describes the lab PC; the relay's own version/OS come from /relay/status
+ *  (older relays don't report a version, so only the lab PC is checked then). */
+export function updateTargets(i: {
+  siteVersion: string;
+  health: { version: string | null; platform: string | null };
+  relay: RelayInfo | null;
+  fallbackOs: Os;
+}): UpdateTarget[] {
+  const out: UpdateTarget[] = [];
+  const add = (where: string, version: string | null, platform: string | null) => {
+    if (!operatorBehind(version, i.siteVersion)) return;
+    out.push({ where, version, ...inPlaceUpdateCommand(osFromPlatform(platform) ?? i.fallbackOs) });
+  };
+  if (!i.relay) {
+    add("the operator machine", i.health.version, i.health.platform);
+    return out;
+  }
+  add("the lab PC", i.health.version, i.health.platform);
+  add("this computer (relay)", i.relay.version ?? null, i.relay.platform ?? null);
+  return out;
+}
