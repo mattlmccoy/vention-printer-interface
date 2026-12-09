@@ -877,3 +877,30 @@ button.small { height: 34px; padding: 0 12px; border: 1px solid var(--line-contr
 .sgl-side-row { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 0; border-radius: 8px; background: none; color: var(--fg); font: 13px var(--font-ui); text-align: left; cursor: pointer; }
 .sgl-side-row:hover { background: var(--bg-deep); }
 .sgl-side-row.on { background: var(--bg-deep); color: var(--fg-strong); font-weight: 600; }
+
+/* Print (idle): one header with the key numbers and main actions, then settings beside a
+   "Before you start" checklist. */
+.pr-head { display: flex; flex-direction: column; gap: 16px; }
+.pr-title { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.pr-title h2 { margin: 0; font: 600 18px var(--font-ui); color: var(--fg-strong); }
+.pr-facts { display: flex; flex-wrap: wrap; gap: 12px 40px; }
+.pr-facts div { display: flex; flex-direction: column; gap: 4px; }
+.pr-facts span { font-size: 12px; color: var(--muted); }
+.pr-facts b { font: 600 20px var(--font-ui); color: var(--fg-strong); font-variant-numeric: tabular-nums; }
+.pr-facts b i { font-style: normal; font-size: 13px; font-weight: 400; color: var(--muted); }
+.pr-grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 16px; align-items: start; margin-top: 16px; }
+@media (max-width: 1200px) { .pr-grid { grid-template-columns: minmax(0, 1fr); } }
+.pr-side { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.pr-check { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.pr-check li { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); }
+.pr-check li:first-child { border-top: 0; padding-top: 4px; }
+.pr-ic { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font: 700 12px var(--font-ui); }
+.pr-check li.ok .pr-ic { background: var(--live-bg); color: var(--live); }
+.pr-check li.warn .pr-ic { background: var(--warn-bg); color: var(--warn); }
+.pr-check li.bad .pr-ic { background: var(--err-bg); color: var(--err); }
+.pr-cx { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.pr-cx b { font-weight: 600; font-size: 14px; color: var(--fg-strong); }
+.pr-cx span { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+.pr-check li.warn .pr-cx span { color: var(--warn); }
+.pr-check li.bad .pr-cx span { color: var(--err); }
+.pr-sub { margin: 16px 0 8px; padding-top: 16px; border-top: 1px solid var(--line); font: 600 13px var(--font-ui); color: var(--fg-strong); }

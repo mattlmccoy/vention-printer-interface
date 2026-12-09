@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { api, type FeedBudgetPayload, type MeteorStatus } from "../../lib/api.ts";
-import { feedBudgetLine, type BudgetTone } from "../../lib/feed_budget.ts";
+import { feedBudgetLine } from "../../lib/feed_budget.ts";
 import { printFlow, type PrimeStatus } from "../../lib/print_flow.ts";
+import { printChecklist } from "../../lib/print_checklist.ts";
 import { estimateDurationS } from "../../lib/estimate.ts";
 import { cleanNum, fmtSecs, type Gates } from "../../lib/format.ts";
 import { CAPTURE_STAGES, CAPTURE_STAGE_LABEL, multipassMismatch, toggleCaptureStage, totalLayers, totalThickness, validate, type PrintSettings } from "../../lib/print_settings.ts";
@@ -12,7 +13,6 @@ import { LAYER_HEIGHTS_MM, snapLayerHeightMm } from "../../lib/layer_height.ts";
 import { loadOverviewTimelapse, saveOverviewTimelapse } from "../../lib/timelapse_settings.ts";
 import type { Call } from "./types.ts";
 
-const BUDGET_LINE_CLASS: Record<BudgetTone, string> = { ok: "okline", warn: "warnline", bad: "errline" };
 
 const BUDGET = 145;
 function num(v: string, fb: number): number { const n = Number(v); return v !== "" && Number.isFinite(n) ? n : fb; }
@@ -20,8 +20,10 @@ function num(v: string, fb: number): number { const n = Number(v); return v !== 
 /** Configure + START a print. Lives on the Print tab (the Job tab only queues a job). Works for the
  *  selected sliced job (status.job) or a manual print (no job): edits print_settings, validates,
  *  and calls api.printStart directly — no navigation. `onStarted` fires once a start is accepted. */
-export function PrintConfigurator({ status, gates, call, onStarted }: {
+export function PrintConfigurator({ status, gates, call, onStarted, onJob }: {
   status: StatusPayload | null; gates: Gates; call: Call; onStarted: () => void;
+  /** opens the Job tab (choose / change the sliced job) */
+  onJob?: () => void;
 }) {
   const [plan, setPlan] = useState<PrintSettings | null>(null);
   const [dirty, setDirty] = useState(false);
@@ -108,11 +110,42 @@ export function PrintConfigurator({ status, gates, call, onStarted }: {
     await call("start", () => api.printStart({ single_step: single, name: name || job?.name || "print", accept_feed_risk: powder.tone !== "ok", accept_prime_risk: !primeOk }).then(onStarted).finally(refreshPrime));
   };
 
+  const checklist = printChecklist({
+    planValid: !!plan && reasons.length === 0, reasons, dirty, prime, powder: feedBudgetLine(budget),
+    connected: gates.connected, controllable: gates.controllable, job: !!job,
+    meteor: meteor ? { ready: meteor.ready, detail: meteor.detail } : null,
+  });
+  const goPrime = async () => { if (dirty) await save(); window.location.hash = "priming"; };
+  const fixLabel: Record<string, string> = { save: "Save changes", prime: "Prime the bed →", reprime: "Re-prime →" };
+  const runFix = (a: string) => (a === "save" ? save() : goPrime());
+  const startLabel = flow.startMode === "override" ? "Start anyway…" : "Start print";
+  const printState = status?.print?.state ?? "idle";
+
   return (
     <>
-      <div className="cards-2">
+      {/* One header for the idle page: what will print, its key numbers, and the main actions. */}
+      <div className="card pr-head">
+        <div className="pr-title">
+          <span className="state-pill idle">{!status ? "Offline" : printState[0].toUpperCase() + printState.slice(1)}</span>
+          <h2>{job ? job.name : "Manual print"}</h2>
+          {onJob && <button className="cta sm" onClick={onJob}>{job ? "Change job" : "Choose a job"}</button>}
+          <span className="spacer" />
+          {dirty && <button className="cta sm" disabled={running} onClick={save}>Save changes</button>}
+          <button className="cta sm primary" disabled={!plan || !gates.controllable || running || flow.startMode === "blocked"} onClick={start}>{startLabel}</button>
+        </div>
+        {plan && (
+          <div className="pr-facts">
+            <div><span>Layers</span><b>{layers}</b></div>
+            <div><span>Build height</span><b>{total.toFixed(1)}<i> of {plan.feed_end_mm} mm</i></b></div>
+            <div><span>Estimated time</span><b>{fmtSecs(estimateDurationS(plan, minWait))}</b></div>
+            <div><span>Heater</span><b>{plan.heater_enabled ? `On · ${plan.n_heater_passes}×` : "Off"}</b></div>
+          </div>
+        )}
+      </div>
+
+      <div className="pr-grid">
         <div className="card">
-          <h3>powder stack</h3>
+          <h3>Print settings</h3>
           {plan ? (
             <>
               <div className="stack compact">
@@ -125,17 +158,17 @@ export function PrintConfigurator({ status, gates, call, onStarted }: {
                 <div className="legend" style={{ lineHeight: 1.7, fontSize: 14 }}><b>{total.toFixed(1)} mm</b> of {plan.feed_end_mm}<br /><b>{layers}</b> layers<br />heater <b>{plan.heater_enabled ? `${plan.n_heater_passes}×` : "off"}</b></div>
               </div>
               <div className="fields" style={{ marginTop: 16, maxWidth: "none" }}>
-                <span data-tip="Thin precoat layers spread before printing — kept very thin to lay a fresh, level powder bed. Count × thickness (mm). Thick priming precoats now live on the Priming tab.">precoat</span><span className="row"><NumberField value={plan.thin_precoat.n_layers} disabled={running} onChange={(v) => editPh("thin_precoat", { n_layers: v })} style={{ width: 56 }} /> × <NumberField step="0.1" value={plan.thin_precoat.layer_thickness_mm} disabled={running} onChange={(v) => editPh("thin_precoat", { layer_thickness_mm: snapLayerHeightMm(v) })} style={{ width: 72 }} /> mm <span className="hint">(thin precoat — thick precoats now live in Priming)</span></span>
-                <span data-tip="Capping layers spread after the last printing layer to bury and protect the finished part. Toggle on, then count × thickness (mm).">postcoat</span><label className="row"><Toggle checked={plan.postcoat_enabled} disabled={running} onChange={(v) => edit({ postcoat_enabled: v })} />{plan.postcoat_enabled && <> · <NumberField value={plan.postcoat.n_layers} disabled={running} onChange={(v) => editPh("postcoat", { n_layers: v })} style={{ width: 56 }} /> × <NumberField step="0.1" value={plan.postcoat.layer_thickness_mm} disabled={running} onChange={(v) => editPh("postcoat", { layer_thickness_mm: snapLayerHeightMm(v) })} style={{ width: 72 }} /> mm</>}</label>
-                <span data-tip="Printed layer thickness (mm) — how far the build piston drops before each printing layer. Match the slicer's layer height; the segmented buttons are the common presets.">layer height</span><label className="row">
+                <span data-tip="Thin precoat layers spread before printing — kept very thin to lay a fresh, level powder bed. Count × thickness (mm). Thick priming precoats now live on the Priming tab.">Precoat</span><span className="row"><NumberField value={plan.thin_precoat.n_layers} disabled={running} onChange={(v) => editPh("thin_precoat", { n_layers: v })} style={{ width: 56 }} /> × <NumberField step="0.1" value={plan.thin_precoat.layer_thickness_mm} disabled={running} onChange={(v) => editPh("thin_precoat", { layer_thickness_mm: snapLayerHeightMm(v) })} style={{ width: 72 }} /> mm <span className="hint">(thin precoat — thick precoats now live in Priming)</span></span>
+                <span data-tip="Capping layers spread after the last printing layer to bury and protect the finished part. Toggle on, then count × thickness (mm).">Postcoat</span><label className="row"><Toggle checked={plan.postcoat_enabled} disabled={running} onChange={(v) => edit({ postcoat_enabled: v })} />{plan.postcoat_enabled && <> · <NumberField value={plan.postcoat.n_layers} disabled={running} onChange={(v) => editPh("postcoat", { n_layers: v })} style={{ width: 56 }} /> × <NumberField step="0.1" value={plan.postcoat.layer_thickness_mm} disabled={running} onChange={(v) => editPh("postcoat", { layer_thickness_mm: snapLayerHeightMm(v) })} style={{ width: 72 }} /> mm</>}</label>
+                <span data-tip="Printed layer thickness (mm) — how far the build piston drops before each printing layer. Match the slicer's layer height; the segmented buttons are the common presets.">Layer height</span><label className="row">
                   <span className="seg">{LAYER_HEIGHTS.map((h) => <button key={h} type="button" className={`small${Math.abs(plan.printing.layer_thickness_mm - h) < 1e-6 ? " on" : ""}`} aria-pressed={Math.abs(plan.printing.layer_thickness_mm - h) < 1e-6} disabled={running} onClick={() => editPh("printing", { layer_thickness_mm: h })}>{h}</button>)}</span>
                   <input type="number" step="0.1" min="0.1" value={plan.printing.layer_thickness_mm} disabled={running} onChange={(e) => editPh("printing", { layer_thickness_mm: snapLayerHeightMm(num(e.target.value, plan.printing.layer_thickness_mm)) })} style={{ width: 72 }} /> mm{job ? <span className="hint" style={{ marginLeft: 6 }}>slicer: {cleanNum(job.layer_height_mm)} mm</span> : null}
                 </label>
-                {!job && <><span data-tip="Number of printing layers to run (manual print only — a sliced job sets this from its layer count).">print layers</span><input type="number" value={plan.printing.n_layers} disabled={running} onChange={(e) => editPh("printing", { n_layers: num(e.target.value, plan.printing.n_layers) })} /></>}
-                <span data-tip="Fire the IR heater after each printing layer to drive off binder solvent. Set how many heater sweeps per layer.">heater</span><label className="row"><Toggle checked={plan.heater_enabled} disabled={running} onChange={(v) => edit({ heater_enabled: v })} /> <span className="hint">fire the IR heater each printing layer,</span> <input type="number" value={plan.n_heater_passes} disabled={running || !plan.heater_enabled} onChange={(e) => edit({ n_heater_passes: num(e.target.value, plan.n_heater_passes) })} style={{ width: 56 }} /> pass(es)</label>
-                <span data-tip="Emit layerwise vision capture marks (pre-jet / post-jet / post-heat) for the camera on the recoater gantry.">layer captures</span><label className="row"><Toggle checked={plan.capture_stages} disabled={running} onChange={(v) => edit({ capture_stages: v })} /> <span className="hint">record the science camera at each layer stage</span></label>
+                {!job && <><span data-tip="Number of printing layers to run (manual print only — a sliced job sets this from its layer count).">Print layers</span><input type="number" value={plan.printing.n_layers} disabled={running} onChange={(e) => editPh("printing", { n_layers: num(e.target.value, plan.printing.n_layers) })} /></>}
+                <span data-tip="Fire the IR heater after each printing layer to drive off binder solvent. Set how many heater sweeps per layer.">Heater</span><label className="row"><Toggle checked={plan.heater_enabled} disabled={running} onChange={(v) => edit({ heater_enabled: v })} /> <span className="hint">Fire the IR heater each printing layer,</span> <input type="number" value={plan.n_heater_passes} disabled={running || !plan.heater_enabled} onChange={(e) => edit({ n_heater_passes: num(e.target.value, plan.n_heater_passes) })} style={{ width: 56 }} /> pass(es)</label>
+                <span data-tip="Emit layerwise vision capture marks (pre-jet / post-jet / post-heat) for the camera on the recoater gantry.">Layer captures</span><label className="row"><Toggle checked={plan.capture_stages} disabled={running} onChange={(v) => edit({ capture_stages: v })} /> <span className="hint">Record the science camera at each layer stage</span></label>
                 {plan.capture_stages && (<>
-                  <span data-tip="Choose which of the three per-layer stages to photograph. Fewer stages = less disk. At least one must stay on.">capture stages</span>
+                  <span data-tip="Choose which of the three per-layer stages to photograph. Fewer stages = less disk. At least one must stay on.">Capture stages</span>
                   <span className="row" style={{ gap: 10, flexWrap: "wrap" }}>
                     {CAPTURE_STAGES.map((s) => {
                       const on = plan.capture_stages_enabled.includes(s);
@@ -150,29 +183,52 @@ export function PrintConfigurator({ status, gates, call, onStarted }: {
                     })}
                   </span>
                 </>)}
-                <span data-tip="Capture the wide overview camera on a timer for whole-print playback under Runs.">overview timelapse</span><label className="row"><Toggle checked={overviewTl.enabled} disabled={running} onChange={(v) => editOverviewTl({ enabled: v })} /> <span className="hint">record wide view every</span> <input type="number" min={0.5} max={60} step={0.5} value={overviewTl.intervalS} disabled={running || !overviewTl.enabled} onChange={(e) => editOverviewTl({ intervalS: Number(e.target.value) || 3 })} style={{ width: 64 }} /> <span className="hint">seconds</span></label>
+                <span data-tip="Capture the wide overview camera on a timer for whole-print playback under Runs.">Overview timelapse</span><label className="row"><Toggle checked={overviewTl.enabled} disabled={running} onChange={(v) => editOverviewTl({ enabled: v })} /> <span className="hint">Record wide view every</span> <input type="number" min={0.5} max={60} step={0.5} value={overviewTl.intervalS} disabled={running || !overviewTl.enabled} onChange={(e) => editOverviewTl({ intervalS: Number(e.target.value) || 3 })} style={{ width: 64 }} /> <span className="hint">seconds</span></label>
               </div>
-              {reasons.length > 0 ? <div className="errline">{reasons.join(" · ")}</div> : <div className="okline">printable</div>}
             </>
-          ) : <div className="hint">loading print_settings…</div>}
+          ) : <div className="hint">Loading print settings…</div>}
         </div>
-        <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+
+        <div className="pr-side">
+          <div className="card">
+            <h3>Before you start</h3>
+            <ul className="pr-check" aria-label="before you start">
+              {checklist.map((row) => (
+                <li key={row.id} className={row.state}>
+                  <span className="pr-ic" aria-hidden="true">{row.state === "ok" ? "✓" : "!"}</span>
+                  <div className="pr-cx"><b>{row.label}</b><span>{row.note}</span></div>
+                  {row.action && <button className="cta sm" disabled={running} onClick={() => runFix(row.action!)}>{fixLabel[row.action]}</button>}
+                </li>
+              ))}
+            </ul>
+            {plan && (
+              <>
+                <h4 className="pr-sub">This run</h4>
+                <div className="chk">
+                  <label data-tip="Fires the IR heater during the printing layers (after the precoats)."><Toggle label="Heater" danger checked={plan.heater_enabled} disabled={running} onChange={(v) => edit({ heater_enabled: v })} /></label>
+                  <label data-tip="Start paused and advance ONE step at a time (debugging)."><input type="checkbox" checked={single} onChange={(e) => setSingle(e.target.checked)} /> Single-step</label>
+                  <label><input type="checkbox" checked={status?.auto_log ?? true} onChange={(e) => call("auto-log", () => api.setAutoLog(e.target.checked))} /> Record this run</label>
+                </div>
+                <input type="text" placeholder={job?.name ?? "Run name (optional)"} value={name} onChange={(e) => setName(e.target.value)} style={{ width: "100%" }} />
+              </>
+            )}
+          </div>
           {job && plan && (
             <div className="card">
-              <h3>job → motion</h3>
+              <h3>Job vs. print</h3>
               <div className="job-map" style={{ marginTop: 0 }}>
-                <span data-tip="Number of printed layers in the selected slicer job. Flagged if it doesn't match the print's layer count.">layers</span><span className={mismatch ? "warnv" : ""}>{job.layer_count}{mismatch ? " ≠ print" : ""}</span>
-                <span data-tip="Per-layer thickness the slicer used (informational — the print uses the layer height you set above).">slicer layer height</span><span>{cleanNum(job.layer_height_mm)} mm</span>
-                <span data-tip="Total part height from the slicer (layers × slicer layer height).">part height</span><span>{cleanNum(job.height_mm)} mm</span>
-                <span data-tip="Part bounding-box footprint on the bed (X × Y, mm).">footprint</span><span>{cleanNum(job.bbox_mm.x)} × {cleanNum(job.bbox_mm.y)} mm</span>
-                <span data-tip="What THIS print is set to run: printing layers × layer height. Flagged if it differs from the job.">print_settings</span><span className={mismatch ? "warnv" : ""}>{plan.printing.n_layers} × {cleanNum(plan.printing.layer_thickness_mm)} mm{mismatch ? " ≠ job" : ""}</span>
+                <span data-tip="Number of printed layers in the selected slicer job. Flagged if it doesn't match the print's layer count.">Layers</span><span className={mismatch ? "warnv" : ""}>{job.layer_count}{mismatch ? " ≠ print" : ""}</span>
+                <span data-tip="Per-layer thickness the slicer used (informational — the print uses the layer height you set above).">Slicer layer height</span><span>{cleanNum(job.layer_height_mm)} mm</span>
+                <span data-tip="Total part height from the slicer (layers × slicer layer height).">Part height</span><span>{cleanNum(job.height_mm)} mm</span>
+                <span data-tip="Part bounding-box footprint on the bed (X × Y, mm).">Footprint</span><span>{cleanNum(job.bbox_mm.x)} × {cleanNum(job.bbox_mm.y)} mm</span>
+                <span data-tip="What THIS print is set to run: printing layers × layer height. Flagged if it differs from the job.">Print_settings</span><span className={mismatch ? "warnv" : ""}>{plan.printing.n_layers} × {cleanNum(plan.printing.layer_thickness_mm)} mm{mismatch ? " ≠ job" : ""}</span>
                 <span data-tip="Whether Meteor can fire this job: via the Remote API (connected + complete job) or, without it, whether the layers are staged in the hot folder.">{meteor?.remote_api ? "Meteor (Remote API)" : "MetPrint firing"}</span>{meteor
                   ? <span className={meteor.ready ? "okv" : "warnv"} data-tip={meteor.detail}>{meteor.ready
                       ? (meteor.remote_api ? `ready · ${meteor.layers_expected} layers · ${plan.meteor_control ? "operator-controlled" : "meteor control off"}` : `ready · ${meteor.layers_expected} layers in the hot folder`)
                       : `not ready · ${meteor.detail}`}</span>
                   : <span className="warnv">firing status unavailable</span>}
                 {job.slicer_multipass != null && <>
-                  <span data-tip="Multipass factor declared by the slicer when this file was created.">slicer multipass</span>
+                  <span data-tip="Multipass factor declared by the slicer when this file was created.">Slicer multipass</span>
                   <span className={multipassMismatch(job.slicer_multipass, plan.n_jet_passes) ? "warnv" : ""}>
                     {job.slicer_multipass}× {plan.n_jet_passes !== job.slicer_multipass ? `(print: ${plan.n_jet_passes}×)` : ""}
                   </span>
@@ -187,92 +243,56 @@ export function PrintConfigurator({ status, gates, call, onStarted }: {
               )}
             </div>
           )}
-          <div className="card">
-            <h3>start</h3>
-            {plan ? (
-              <>
-                {!running && (
-                  <ol className="flow-strip" aria-label="configure, prime, start">
-                    {flow.steps.map((st, i) => (
-                      <li key={st.id} className={st.state} aria-current={st.state === "current" ? "step" : undefined}>
-                        <span className="n">{st.state === "done" ? "✓" : i + 1}</span>
-                        <div><div className="t">{st.label}</div><div className="sd">{st.note}</div></div>
-                      </li>
-                    ))}
-                  </ol>
-                )}
-                <div className="est" style={{ gridTemplateColumns: "1fr 1fr" }}><div><div className="l">about</div><div className="v" style={{ fontSize: 26 }}>{fmtSecs(estimateDurationS(plan, minWait))}</div></div><div><div className="l">layers</div><div className="v" style={{ fontSize: 26 }}>{layers}</div></div></div>
-                <div className="chk" style={{ margin: "16px 0" }}>
-                  <label data-tip="Fires the IR heater during the printing layers (after the precoats)."><Toggle label="heater" danger checked={plan.heater_enabled} disabled={running} onChange={(v) => edit({ heater_enabled: v })} /></label>
-                  <label data-tip="Start paused and advance ONE step at a time (debugging)."><input type="checkbox" checked={single} onChange={(e) => setSingle(e.target.checked)} /> single-step</label>
-                  <label><input type="checkbox" checked={status?.auto_log ?? true} onChange={(e) => call("auto-log", () => api.setAutoLog(e.target.checked))} /> record</label>
-                </div>
-                <input type="text" placeholder={job?.name ?? "run name"} value={name} onChange={(e) => setName(e.target.value)} style={{ width: "100%" }} />
-                {!running && (() => { const l = feedBudgetLine(budget); return <div className={BUDGET_LINE_CLASS[l.tone]} data-tip="Feed powder this print consumes (feed per layer × layers) vs. the powder column in the feed piston now.">powder · {l.text}</div>; })()}
-                {!running && flow.startMode !== "go" && flow.steps[1].state === "current" && (
-                  <div className={flow.startMode === "blocked" ? "errline" : "warnline"} style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-                    <span>{flow.startMode === "blocked" ? "⚠ " : ""}{flow.steps[1].note}</span>
-                    <button className="cta sm" onClick={async () => { if (dirty) await save(); window.location.hash = "priming"; }}>{prime?.state === "none" ? "Prime the bed →" : "Re-prime →"}</button>
-                  </div>
-                )}
-                <div className="actions one tight">
-                  <button className="cta primary" disabled={!gates.controllable || running || flow.startMode === "blocked"} onClick={start}>{flow.startMode === "override" ? "START ANYWAY…" : "START PRINT"}</button>
-                  {dirty && <button className="cta" disabled={running} onClick={save}>SAVE CHANGES</button>}
-                </div>
-                {!gates.controllable && <div className="lock">{gates.connected ? "read-only · take control from the connection pill" : "connect a controller to start"}</div>}
-              </>
-            ) : <div className="hint">loading…</div>}
-          </div>
         </div>
       </div>
 
       <details className="rp-drawer">
-        <summary>print_settings · speeds and positions</summary>
+        <summary>Speeds and positions</summary>
         <div className="body">
           {plan ? (
             <div className="fields adv" style={{ marginTop: 0 }}>
-              <span className="grp">pistons</span>
-              <span data-tip="Build & feed piston speed for layer moves (drop + advance), mm/s.">piston speed</span><span className="row"><input type="number" step="0.1" value={plan.printing.part_speed} disabled={running} onChange={(e) => { const s = num(e.target.value, plan.printing.part_speed); editAllPhases({ part_speed: s, feed_speed: s }); }} /> mm/s</span>
-              <span data-tip="Build & feed piston acceleration, mm/s².">piston accel</span><span className="row"><input type="number" value={plan.printing.part_accel} disabled={running} onChange={(e) => { const a = num(e.target.value, plan.printing.part_accel); editAllPhases({ part_accel: a, feed_accel: a }); }} /> mm/s²</span>
-              <span data-tip="Fast feed-piston speed for non-metering repositioning moves, mm/s.">feed fast speed</span><span className="row"><input type="number" value={plan.feed_fast_speed} disabled={running} onChange={(e) => edit({ feed_fast_speed: num(e.target.value, plan.feed_fast_speed) })} /> mm/s</span>
-              <span data-tip="Fast feed-piston repositioning acceleration, mm/s².">feed fast accel</span><span className="row"><input type="number" value={plan.feed_fast_accel} disabled={running} onChange={(e) => edit({ feed_fast_accel: num(e.target.value, plan.feed_fast_accel) })} /> mm/s²</span>
-              <span data-tip="Top of the primed feed powder column; feed advances start here and drop down, mm.">feed end</span><span className="row"><input type="number" value={plan.feed_end_mm} disabled={running} onChange={(e) => edit({ feed_end_mm: num(e.target.value, plan.feed_end_mm) })} /> mm</span>
-              <span data-tip="Deepest build-piston drop = spill-safe max depth; the part's final position, mm.">part max</span><span className="row"><input type="number" value={plan.part_max_mm} disabled={running} onChange={(e) => edit({ part_max_mm: num(e.target.value, plan.part_max_mm) })} /> mm</span>
-              <span data-tip="Build-piston anti-backlash: overshoot each layer drop DOWN by this much then return UP to the target, so the drop is approached one-sided and lost-motion is taken up. Backlash varies per cylinder — measure it in Settings → Pistons → Calibrate backlash. A clean sweep on the current cylinder found ~0. 0 = off (single V1.py move).">build backlash</span><span className="row"><input type="number" step="0.05" value={plan.build_backlash_mm} disabled={running} onChange={(e) => edit({ build_backlash_mm: num(e.target.value, plan.build_backlash_mm) })} /> mm</span>
-              <span data-tip="Absolute layer height (opt-in fix). Positions the build piston by ABSOLUTE move to the primed datum + cumulative commanded height each layer (instead of stacking relative drops), so per-layer error can't accumulate and the post-heat capture rides the corrected plane. Turn OFF to instantly revert to the classic relative motion if anything looks wrong at the machine.">absolute height</span><label className="row"><Toggle checked={plan.absolute_layer_seat} disabled={running} onChange={(v) => edit({ absolute_layer_seat: v })} /> <span className="hint">re-seat to the absolute target each layer (no drift)</span></label>
+              <span className="grp">Pistons</span>
+              <span data-tip="Build & feed piston speed for layer moves (drop + advance), mm/s.">Piston speed</span><span className="row"><input type="number" step="0.1" value={plan.printing.part_speed} disabled={running} onChange={(e) => { const s = num(e.target.value, plan.printing.part_speed); editAllPhases({ part_speed: s, feed_speed: s }); }} /> mm/s</span>
+              <span data-tip="Build & feed piston acceleration, mm/s².">Piston accel</span><span className="row"><input type="number" value={plan.printing.part_accel} disabled={running} onChange={(e) => { const a = num(e.target.value, plan.printing.part_accel); editAllPhases({ part_accel: a, feed_accel: a }); }} /> mm/s²</span>
+              <span data-tip="Fast feed-piston speed for non-metering repositioning moves, mm/s.">Feed fast speed</span><span className="row"><input type="number" value={plan.feed_fast_speed} disabled={running} onChange={(e) => edit({ feed_fast_speed: num(e.target.value, plan.feed_fast_speed) })} /> mm/s</span>
+              <span data-tip="Fast feed-piston repositioning acceleration, mm/s².">Feed fast accel</span><span className="row"><input type="number" value={plan.feed_fast_accel} disabled={running} onChange={(e) => edit({ feed_fast_accel: num(e.target.value, plan.feed_fast_accel) })} /> mm/s²</span>
+              <span data-tip="Top of the primed feed powder column; feed advances start here and drop down, mm.">Feed end</span><span className="row"><input type="number" value={plan.feed_end_mm} disabled={running} onChange={(e) => edit({ feed_end_mm: num(e.target.value, plan.feed_end_mm) })} /> mm</span>
+              <span data-tip="Deepest build-piston drop = spill-safe max depth; the part's final position, mm.">Part max</span><span className="row"><input type="number" value={plan.part_max_mm} disabled={running} onChange={(e) => edit({ part_max_mm: num(e.target.value, plan.part_max_mm) })} /> mm</span>
+              <span data-tip="Build-piston anti-backlash: overshoot each layer drop DOWN by this much then return UP to the target, so the drop is approached one-sided and lost-motion is taken up. Backlash varies per cylinder — measure it in Settings → Pistons → Calibrate backlash. A clean sweep on the current cylinder found ~0. 0 = off (single V1.py move).">Build backlash</span><span className="row"><input type="number" step="0.05" value={plan.build_backlash_mm} disabled={running} onChange={(e) => edit({ build_backlash_mm: num(e.target.value, plan.build_backlash_mm) })} /> mm</span>
+              <span data-tip="Absolute layer height (opt-in fix). Positions the build piston by ABSOLUTE move to the primed datum + cumulative commanded height each layer (instead of stacking relative drops), so per-layer error can't accumulate and the post-heat capture rides the corrected plane. Turn OFF to instantly revert to the classic relative motion if anything looks wrong at the machine.">Absolute height</span><label className="row"><Toggle checked={plan.absolute_layer_seat} disabled={running} onChange={(v) => edit({ absolute_layer_seat: v })} /> <span className="hint">re-seat to the absolute target each layer (no drift)</span></label>
 
-              <span className="grp">recoater</span>
-              <span data-tip="Recoater gantry speed while spreading a layer, mm/s.">recoater speed</span><span className="row"><input type="number" value={plan.printing.recoater_speed} disabled={running} onChange={(e) => editAllPhases({ recoater_speed: num(e.target.value, plan.printing.recoater_speed) })} /> mm/s</span>
-              <span data-tip="Recoater gantry acceleration, mm/s².">recoater accel</span><span className="row"><input type="number" value={plan.printing.recoater_accel} disabled={running} onChange={(e) => editAllPhases({ recoater_accel: num(e.target.value, plan.printing.recoater_accel) })} /> mm/s²</span>
-              <span data-tip="Recoater parked / home position, mm.">recoater home</span><span className="row"><input type="number" value={plan.recoater_home_mm} disabled={running} onChange={(e) => edit({ recoater_home_mm: num(e.target.value, plan.recoater_home_mm) })} /> mm</span>
-              <span data-tip="Where the recoater returns to after a precoat/postcoat spread, mm.">recoater return</span><span className="row"><input type="number" value={plan.recoater_return_mm} disabled={running} onChange={(e) => edit({ recoater_return_mm: num(e.target.value, plan.recoater_return_mm) })} /> mm</span>
-              <span data-tip="Far end the recoater travels to when spreading a layer, mm.">recoater end</span><span className="row"><input type="number" value={plan.recoater_end_mm} disabled={running} onChange={(e) => edit({ recoater_end_mm: num(e.target.value, plan.recoater_end_mm) })} /> mm</span>
+              <span className="grp">Recoater</span>
+              <span data-tip="Recoater gantry speed while spreading a layer, mm/s.">Recoater speed</span><span className="row"><input type="number" value={plan.printing.recoater_speed} disabled={running} onChange={(e) => editAllPhases({ recoater_speed: num(e.target.value, plan.printing.recoater_speed) })} /> mm/s</span>
+              <span data-tip="Recoater gantry acceleration, mm/s².">Recoater accel</span><span className="row"><input type="number" value={plan.printing.recoater_accel} disabled={running} onChange={(e) => editAllPhases({ recoater_accel: num(e.target.value, plan.printing.recoater_accel) })} /> mm/s²</span>
+              <span data-tip="Recoater parked / home position, mm.">Recoater home</span><span className="row"><input type="number" value={plan.recoater_home_mm} disabled={running} onChange={(e) => edit({ recoater_home_mm: num(e.target.value, plan.recoater_home_mm) })} /> mm</span>
+              <span data-tip="Where the recoater returns to after a precoat/postcoat spread, mm.">Recoater return</span><span className="row"><input type="number" value={plan.recoater_return_mm} disabled={running} onChange={(e) => edit({ recoater_return_mm: num(e.target.value, plan.recoater_return_mm) })} /> mm</span>
+              <span data-tip="Far end the recoater travels to when spreading a layer, mm.">Recoater end</span><span className="row"><input type="number" value={plan.recoater_end_mm} disabled={running} onChange={(e) => edit({ recoater_end_mm: num(e.target.value, plan.recoater_end_mm) })} /> mm</span>
 
-              <span className="grp">printhead</span>
-              <span data-tip="Printhead gantry speed during jet passes, mm/s.">printhead speed</span><span className="row"><input type="number" value={plan.printing.printhead_speed} disabled={running} onChange={(e) => editAllPhases({ printhead_speed: num(e.target.value, plan.printing.printhead_speed) })} /> mm/s</span>
-              <span data-tip="Printhead gantry acceleration, mm/s².">printhead accel</span><span className="row"><input type="number" value={plan.printing.printhead_accel} disabled={running} onChange={(e) => editAllPhases({ printhead_accel: num(e.target.value, plan.printing.printhead_accel) })} /> mm/s²</span>
-              <span data-tip="Printhead home position, mm.">printhead home</span><span className="row"><input type="number" value={plan.printhead_home_mm} disabled={running} onChange={(e) => edit({ printhead_home_mm: num(e.target.value, plan.printhead_home_mm) })} /> mm</span>
-              <span data-tip="Reference position where the printhead dwells for a nozzle purge (unless a purge position is set), mm.">printhead start</span><span className="row"><input type="number" value={plan.printhead_start_mm} disabled={running} onChange={(e) => edit({ printhead_start_mm: num(e.target.value, plan.printhead_start_mm) })} /> mm</span>
-              <span data-tip="Printhead return position between multipass passes; it only homes on the last pass, mm.">printhead multipass return</span><span className="row"><input type="number" value={plan.printhead_multipass_return_mm} disabled={running} onChange={(e) => edit({ printhead_multipass_return_mm: num(e.target.value, plan.printhead_multipass_return_mm) })} /> mm</span>
-              <span data-tip="Far end of the printhead jet pass, mm.">printhead end</span><span className="row"><input type="number" value={plan.printhead_end_mm} disabled={running} onChange={(e) => edit({ printhead_end_mm: num(e.target.value, plan.printhead_end_mm) })} /> mm</span>
-              <span data-tip="Absolute printhead position for the nozzle-purge dwell. Blank = use the printhead start, mm.">purge position</span><span className="row"><input type="number" value={plan.purge_position_mm ?? ""} placeholder="printhead start" disabled={running} onChange={(e) => edit({ purge_position_mm: e.target.value === "" ? null : num(e.target.value, plan.purge_position_mm ?? 0) })} /> mm</span>
+              <span className="grp">Printhead</span>
+              <span data-tip="Printhead gantry speed during jet passes, mm/s.">Printhead speed</span><span className="row"><input type="number" value={plan.printing.printhead_speed} disabled={running} onChange={(e) => editAllPhases({ printhead_speed: num(e.target.value, plan.printing.printhead_speed) })} /> mm/s</span>
+              <span data-tip="Printhead gantry acceleration, mm/s².">Printhead accel</span><span className="row"><input type="number" value={plan.printing.printhead_accel} disabled={running} onChange={(e) => editAllPhases({ printhead_accel: num(e.target.value, plan.printing.printhead_accel) })} /> mm/s²</span>
+              <span data-tip="Printhead home position, mm.">Printhead home</span><span className="row"><input type="number" value={plan.printhead_home_mm} disabled={running} onChange={(e) => edit({ printhead_home_mm: num(e.target.value, plan.printhead_home_mm) })} /> mm</span>
+              <span data-tip="Reference position where the printhead dwells for a nozzle purge (unless a purge position is set), mm.">Printhead start</span><span className="row"><input type="number" value={plan.printhead_start_mm} disabled={running} onChange={(e) => edit({ printhead_start_mm: num(e.target.value, plan.printhead_start_mm) })} /> mm</span>
+              <span data-tip="Printhead return position between multipass passes; it only homes on the last pass, mm.">Printhead multipass return</span><span className="row"><input type="number" value={plan.printhead_multipass_return_mm} disabled={running} onChange={(e) => edit({ printhead_multipass_return_mm: num(e.target.value, plan.printhead_multipass_return_mm) })} /> mm</span>
+              <span data-tip="Far end of the printhead jet pass, mm.">Printhead end</span><span className="row"><input type="number" value={plan.printhead_end_mm} disabled={running} onChange={(e) => edit({ printhead_end_mm: num(e.target.value, plan.printhead_end_mm) })} /> mm</span>
+              <span data-tip="Absolute printhead position for the nozzle-purge dwell. Blank = use the printhead start, mm.">Purge position</span><span className="row"><input type="number" value={plan.purge_position_mm ?? ""} placeholder="printhead start" disabled={running} onChange={(e) => edit({ purge_position_mm: e.target.value === "" ? null : num(e.target.value, plan.purge_position_mm ?? 0) })} /> mm</span>
 
-              <span className="grp">meteor (printhead control)</span>
-              <span data-tip="Drive Meteor over its Remote API: queue this job at start, spit at the purge position (= spittoon) on the purge schedule, trigger each layer's page, and CONFIRM it printed before the next recoat (a missed page faults the print instead of shifting every later layer). Needs vpi-serve --meteor-host and n_jet_passes = 1. Off = MetPrint fires from the hot folder on its own.">meteor control</span><label className="row"><Toggle checked={plan.meteor_control} disabled={running} onChange={(v) => edit({ meteor_control: v })} /> <span className="hint">{meteor?.remote_api ? "Remote API connected" : "operator has no Meteor connection"}</span></label>
+              <span className="grp">Meteor (printhead control)</span>
+              <span data-tip="Drive Meteor over its Remote API: queue this job at start, spit at the purge position (= spittoon) on the purge schedule, trigger each layer's page, and CONFIRM it printed before the next recoat (a missed page faults the print instead of shifting every later layer). Needs vpi-serve --meteor-host and n_jet_passes = 1. Off = MetPrint fires from the hot folder on its own.">Meteor control</span><label className="row"><Toggle checked={plan.meteor_control} disabled={running} onChange={(v) => edit({ meteor_control: v })} /> <span className="hint">{meteor?.remote_api ? "Remote API connected" : "operator has no Meteor connection"}</span></label>
               {plan.meteor_control && <>
-                <span data-tip="How each layer's page is triggered. external = Meteor's product-detect input (sensor / MachineMotion output). force_pd = a software product detect sent while the printhead is still parked; printing then starts the PD X-offset in ENCODER pixels later, so network latency can't move the image.">page trigger</span><span className="row"><select value={plan.meteor_trigger} disabled={running} onChange={(e) => edit({ meteor_trigger: e.target.value })}><option value="external">external PD input</option><option value="force_pd">software PD (force_pd)</option></select></span>
-                <span data-tip="Fires per nozzle at each purge window (purge schedule above; the purge position is the spittoon). The spit is refused unless the printhead is stopped over the spittoon. 0 = no automatic spit.">spit count</span><span className="row"><input type="number" min={0} max={65535} value={plan.spit_count} disabled={running} onChange={(e) => edit({ spit_count: Math.max(0, Math.min(65535, Math.round(num(e.target.value, plan.spit_count)))) })} /> fires</span>
-                <span data-tip="Hold over the spittoon after a spit (a spit takes count ÷ spit frequency; 200 at 9 kHz ≈ 22 ms), s.">spit settle</span><span className="row"><input type="number" step="0.05" value={plan.spit_settle_s} disabled={running} onChange={(e) => edit({ spit_settle_s: num(e.target.value, plan.spit_settle_s) })} /> s</span>
-                <span data-tip="After each jet pass the page must report Printed within this time, else the print FAULTs before the next recoat, s.">page confirm timeout</span><span className="row"><input type="number" value={plan.meteor_confirm_timeout_s} disabled={running} onChange={(e) => edit({ meteor_confirm_timeout_s: num(e.target.value, plan.meteor_confirm_timeout_s) })} /> s</span>
+                <span data-tip="How each layer's page is triggered. external = Meteor's product-detect input (sensor / MachineMotion output). force_pd = a software product detect sent while the printhead is still parked; printing then starts the PD X-offset in ENCODER pixels later, so network latency can't move the image.">Page trigger</span><span className="row"><select value={plan.meteor_trigger} disabled={running} onChange={(e) => edit({ meteor_trigger: e.target.value })}><option value="external">external PD input</option><option value="force_pd">software PD (force_pd)</option></select></span>
+                <span data-tip="Fires per nozzle at each purge window (purge schedule above; the purge position is the spittoon). The spit is refused unless the printhead is stopped over the spittoon. 0 = no automatic spit.">Spit count</span><span className="row"><input type="number" min={0} max={65535} value={plan.spit_count} disabled={running} onChange={(e) => edit({ spit_count: Math.max(0, Math.min(65535, Math.round(num(e.target.value, plan.spit_count)))) })} /> fires</span>
+                <span data-tip="Hold over the spittoon after a spit (a spit takes count ÷ spit frequency; 200 at 9 kHz ≈ 22 ms), s.">Spit settle</span><span className="row"><input type="number" step="0.05" value={plan.spit_settle_s} disabled={running} onChange={(e) => edit({ spit_settle_s: num(e.target.value, plan.spit_settle_s) })} /> s</span>
+                <span data-tip="After each jet pass the page must report Printed within this time, else the print FAULTs before the next recoat, s.">Page confirm timeout</span><span className="row"><input type="number" value={plan.meteor_confirm_timeout_s} disabled={running} onChange={(e) => edit({ meteor_confirm_timeout_s: num(e.target.value, plan.meteor_confirm_timeout_s) })} /> s</span>
               </>}
 
-              <span className="grp">heater &amp; timing</span>
-              <span data-tip="IR heater gantry sweep speed, mm/s.">heater speed</span><span className="row"><input type="number" value={plan.heater_speed} disabled={running} onChange={(e) => edit({ heater_speed: num(e.target.value, plan.heater_speed) })} /> mm/s</span>
-              <span data-tip="IR heater gantry acceleration, mm/s².">heater accel</span><span className="row"><input type="number" value={plan.heater_accel} disabled={running} onChange={(e) => edit({ heater_accel: num(e.target.value, plan.heater_accel) })} /> mm/s²</span>
-              <span data-tip="IR heater home position, mm.">heater home</span><span className="row"><input type="number" value={plan.heater_home_mm} disabled={running} onChange={(e) => edit({ heater_home_mm: num(e.target.value, plan.heater_home_mm) })} /> mm</span>
-              <span data-tip="Where the IR heater sweep begins, mm.">heater start</span><span className="row"><input type="number" value={plan.heater_start_mm} disabled={running} onChange={(e) => edit({ heater_start_mm: num(e.target.value, plan.heater_start_mm) })} /> mm</span>
-              <span data-tip="Where the IR heater sweep ends, mm.">heater end</span><span className="row"><input type="number" value={plan.heater_end_mm} disabled={running} onChange={(e) => edit({ heater_end_mm: num(e.target.value, plan.heater_end_mm) })} /> mm</span>
-              <span data-tip="Dwell after the feed-piston move before the recoater spreads, s.">settle</span><span className="row"><input type="number" step="0.1" value={plan.settle_s} disabled={running} onChange={(e) => edit({ settle_s: num(e.target.value, plan.settle_s) })} /> s</span>
+              <span className="grp">Heater &amp; timing</span>
+              <span data-tip="IR heater gantry sweep speed, mm/s.">Heater speed</span><span className="row"><input type="number" value={plan.heater_speed} disabled={running} onChange={(e) => edit({ heater_speed: num(e.target.value, plan.heater_speed) })} /> mm/s</span>
+              <span data-tip="IR heater gantry acceleration, mm/s².">Heater accel</span><span className="row"><input type="number" value={plan.heater_accel} disabled={running} onChange={(e) => edit({ heater_accel: num(e.target.value, plan.heater_accel) })} /> mm/s²</span>
+              <span data-tip="IR heater home position, mm.">Heater home</span><span className="row"><input type="number" value={plan.heater_home_mm} disabled={running} onChange={(e) => edit({ heater_home_mm: num(e.target.value, plan.heater_home_mm) })} /> mm</span>
+              <span data-tip="Where the IR heater sweep begins, mm.">Heater start</span><span className="row"><input type="number" value={plan.heater_start_mm} disabled={running} onChange={(e) => edit({ heater_start_mm: num(e.target.value, plan.heater_start_mm) })} /> mm</span>
+              <span data-tip="Where the IR heater sweep ends, mm.">Heater end</span><span className="row"><input type="number" value={plan.heater_end_mm} disabled={running} onChange={(e) => edit({ heater_end_mm: num(e.target.value, plan.heater_end_mm) })} /> mm</span>
+              <span data-tip="Dwell after the feed-piston move before the recoater spreads, s.">Settle</span><span className="row"><input type="number" step="0.1" value={plan.settle_s} disabled={running} onChange={(e) => edit({ settle_s: num(e.target.value, plan.settle_s) })} /> s</span>
             </div>
           ) : <div className="hint">loading…</div>}
         </div>
