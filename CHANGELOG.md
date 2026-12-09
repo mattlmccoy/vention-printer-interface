@@ -3,6 +3,11 @@
 Notable changes to the Vention Printer Interface. Versions follow semantic versioning; each entry
 corresponds to a tagged merge to `main`.
 
+## v0.27.0 — 2026-12-09
+
+### Added
+- **Use the lab PC from another computer without the Cloudflare page (`vpi-serve --relay`).** The operator on another computer (e.g. the Mac) can run as a relay to the lab PC's remote access. It reads the lab's current address from `VPI remote link.html` in the shared Dropbox folder, logs in with the passcode saved on that computer (`vpi-serve --save-passcode`, stored readable only by you), and forwards every request and websocket. The usual console (`localhost:8020` or the GitHub Pages one) then drives the lab PC directly, with no Cloudflare page or login. When the lab restarts with a new address, or its session ends, the relay picks up the new link and logs in again by itself. For the Mac background service, set `VPI_RELAY_LINK` when running `deploy/install-operator-service.sh`.
+
 ## v0.26.0 — 2026-12-09
 
 ### Added
