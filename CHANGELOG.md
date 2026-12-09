@@ -3,6 +3,11 @@
 Notable changes to the Vention Printer Interface. Versions follow semantic versioning; each entry
 corresponds to a tagged merge to `main`.
 
+## Unreleased
+
+### Added
+- **Remote access from anywhere (Settings › Remote access).** The lab PC's operator can open a Cloudflare quick tunnel (`cloudflared`, no admin rights, no VPN, no inbound firewall rule) and gets a public `https://….trycloudflare.com` address for the full console. Everything that arrives through the tunnel needs a passcode first (scrypt-hashed; sessions are signed cookies that last 30 days and end when the passcode changes; 5 wrong tries lock that address for a minute). Use on the lab PC itself is unchanged. Turning the tunnel on or off and changing the passcode only work on the lab PC. The address changes each time the tunnel starts, so the operator writes `VPI remote link.html` (which opens the current address) to the experiments folder for opening from Dropbox elsewhere. "Start with the operator" brings it up at every boot.
+
 ## v0.25.0 — 2026-12-08
 
 ### Added
