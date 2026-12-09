@@ -1,6 +1,7 @@
 /** REST client. Every state-changing call carries X-VPI-Client: 1 (the operator's cross-origin
  *  guard). Method + path per call are locked by api.test.ts so a Save can never silently 405. */
 
+import type { PrintCheckReport, PrintCheckSummary } from "./print_check.ts";
 import type { UsbHealth } from "./usb_health.ts";
 import { apiUrl, loadOperatorBase } from "./operator.ts";
 import type { CalibrationDetail, CalibrationSummary } from "./calibration_history.ts";
@@ -387,6 +388,10 @@ export const api = {
       return "";
     }
   },
+  printCheck: (run: string, layer: number, folder: string) =>
+    req<PrintCheckReport>("GET", `/api/analysis/${encodeURIComponent(run)}/print-check?layer=${layer}&folder=${encodeURIComponent(folder)}`),
+  printCheckSummary: (run: string, folder: string) =>
+    req<PrintCheckSummary>("GET", `/api/analysis/${encodeURIComponent(run)}/print-check-summary?folder=${encodeURIComponent(folder)}`),
   laneB: (run: string, layer: number, folder: string, stage = "post_jet") => req<LaneBReport>("GET", `/api/analysis/${encodeURIComponent(run)}/lane-b?layer=${layer}&folder=${encodeURIComponent(folder)}&stage=${stage}`),
   analysisGet: (run: string) => req<DimensionalReport>("GET", `/api/analysis/${encodeURIComponent(run)}/dimensional`),
   analysisRun: (run: string, body: AnalysisRequest = {}) => req<DimensionalReport>("POST", `/api/analysis/${encodeURIComponent(run)}/dimensional`, body),
