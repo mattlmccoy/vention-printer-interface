@@ -430,11 +430,20 @@ def summarize_run(d: Path, active: Path | None = None) -> dict[str, Any]:
     }
 
 
+# Folders the calibration code keeps in the experiments root (vision/calibration_history.py's
+# HISTORY_DIRNAME and the validation photos); they are not runs.
+NON_RUN_DIRS = frozenset({"vision_calibrations", "validations"})
+
+
 def list_runs_in(root: Path, active: Path | None = None) -> list[dict[str, Any]]:
     """Runs-browser summaries for every run directory directly under ``root`` (newest first)."""
     if not root.exists():
         return []
-    dirs = sorted(p for p in root.iterdir() if p.is_dir() and not p.name.startswith("."))
+    dirs = sorted(
+        p
+        for p in root.iterdir()
+        if p.is_dir() and not p.name.startswith(".") and p.name not in NON_RUN_DIRS
+    )
     return [summarize_run(d, active=active) for d in dirs]
 
 
