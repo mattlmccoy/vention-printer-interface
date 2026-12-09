@@ -1,6 +1,7 @@
 /** REST client. Every state-changing call carries X-VPI-Client: 1 (the operator's cross-origin
  *  guard). Method + path per call are locked by api.test.ts so a Save can never silently 405. */
 
+import type { NozzleCheckResult } from "./nozzle_check.ts";
 import type { MeteorOutputs, OutputRule } from "./outputs.ts";
 import type { NozzleUsage } from "./nozzle_coverage.ts";
 import type { DiffScores } from "./diff_map.ts";
@@ -397,6 +398,9 @@ export const api = {
     req<PrintCheckReport>("GET", `/api/analysis/${encodeURIComponent(run)}/print-check?layer=${layer}&folder=${encodeURIComponent(folder)}`),
   printCheckSummary: (run: string, folder: string) =>
     req<PrintCheckSummary>("GET", `/api/analysis/${encodeURIComponent(run)}/print-check-summary?folder=${encodeURIComponent(folder)}`),
+  nozzleCheckJob: (first: number, last: number, groups = 16) => req<{ folder: string; path: string }>("POST", "/api/nozzle-check/job", { first, last, groups }),
+  nozzleCheck: (run: string, folder: string, layer: number | null = null) =>
+    req<NozzleCheckResult>("GET", `/api/analysis/${encodeURIComponent(run)}/nozzle-check?folder=${encodeURIComponent(folder)}${layer != null ? `&layer=${layer}` : ""}`),
   laneB: (run: string, layer: number, folder: string, stage = "post_jet") => req<LaneBReport>("GET", `/api/analysis/${encodeURIComponent(run)}/lane-b?layer=${layer}&folder=${encodeURIComponent(folder)}&stage=${stage}`),
   analysisGet: (run: string) => req<DimensionalReport>("GET", `/api/analysis/${encodeURIComponent(run)}/dimensional`),
   analysisRun: (run: string, body: AnalysisRequest = {}) => req<DimensionalReport>("POST", `/api/analysis/${encodeURIComponent(run)}/dimensional`, body),

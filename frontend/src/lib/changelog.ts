@@ -11,6 +11,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.34.0",
+    date: "2026-12-09",
+    changes: [
+      "Analysis → Nozzle check: make a ladder test job (every nozzle prints its own dash), print it, find the nozzles that left no dash, and add them to Meteor's missing-nozzle list.",
+    ],
+  },
+  {
     version: "0.33.0",
     date: "2026-12-09",
     changes: [

@@ -55,7 +55,9 @@ from vention_printer_interface.analysis.dimensional import (
     analyze_run,
     load_report,
 )
+from vention_printer_interface.analysis.ladder_check import analyze_ladder
 from vention_printer_interface.analysis.lane_b import analyze_lane_b_from_pngs
+from vention_printer_interface.analysis.nozzle_ladder import write_ladder_job
 from vention_printer_interface.analysis.nozzle_usage import (
     image_offset_px,
     job_usage,
@@ -566,6 +568,13 @@ class SingleStepBody(BaseModel):
 
 class SeekBody(BaseModel):
     index: int
+
+
+class LadderBody(BaseModel):
+    first: int = Field(1, ge=1, le=2000)
+    last: int = Field(2000, ge=1, le=2000)
+    groups: int = Field(16, ge=2, le=64)
+    dash_mm: float = Field(2.0, ge=0.5, le=10.0)
 
 
 class JobSelectBody(BaseModel):
@@ -2296,6 +2305,28 @@ def create_app(
             headers={"Cache-Control": "no-cache", "ETag": f'"{folder}-{layer}"'},
         )
 
+    # ---- nozzle check: a printable ladder where every nozzle draws its own dash ---------------
+    @app.post("/api/nozzle-check/job")
+    def nozzle_check_job(body: LadderBody) -> dict[str, Any]:
+        """Write a one-layer nozzle-check ladder job into the hot folder (the first jobs root), to
+        print like any job; its bed photo is then analysed for missing dashes."""
+        roots = [r for r in jobs.roots if r.is_dir()]
+        if not roots:
+            raise HTTPException(409, "no sliced-jobs folder to write the test job into")
+        try:
+            d = write_ladder_job(roots[0], first=body.first, last=body.last, groups=body.groups,
+                                 dash_mm=body.dash_mm)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        ev("nozzle_check_job", {"folder": d.name, "first": body.first, "last": body.last})
+        return {"folder": d.name, "path": str(d)}
+
+    @app.get("/api/nozzle-check/layout/{folder}")
+    def nozzle_check_layout(folder: str) -> dict[str, Any]:
+        job = next((j for j in jobs.scan() if j.dir.name == folder), None)
+        if job is None or not (job.dir / "nozzle_ladder.json").is_file():
+            raise HTTPException(404, f"{folder!r} is not a nozzle-check job")
+        return json.loads((job.dir / "nozzle_ladder.json").read_text())  # type: ignore[no-any-return]
     # ---- nozzle coverage: which head nozzles a job uses ---------------------------------------
     _nozzle_cache: dict[tuple[Any, ...], dict[str, Any]] = {}
     _meteor_cal: dict[str, Any] = {"t": 0.0, "cal": None}
@@ -4004,6 +4035,32 @@ def create_app(
                           swaths=swaths, dpi=float(job.dpi or 720), keep_arrays=keep_arrays)
         return {"run": run, "layer": layer, "cad_layer": cad, "folder": folder,
                 "has_swaths": swaths is not None, **res}
+
+    @app.get("/api/analysis/{run}/nozzle-check")
+    def analysis_nozzle_check(run: str, folder: str, layer: int | None = None) -> dict[str, Any]:
+        """A printed nozzle-check ladder (job `folder`): which nozzles left no dash. Uses the run's
+        registered post_jet (and pre_jet) photo of `layer`, or the first one with a photo."""
+        run_dir = _run_dir_404(run)
+        job = next((j for j in jobs.scan() if j.dir.name == folder), None)
+        if job is None or not (job.dir / "nozzle_ladder.json").is_file():
+            raise HTTPException(404, f"{folder!r} is not a nozzle-check job")
+        layout = json.loads((job.dir / "nozzle_ladder.json").read_text())
+        records = read_manifest(run_dir)
+        if layer is None:
+            layer = min((int(r["layer"]) for r in records
+                         if r.get("stage") == "post_jet" and r.get("registered")), default=-1)
+        post = _capture_exact(records, layer, "post_jet")
+        if post is None:
+            return {"status": "no_capture", "message": "no post_jet photo in this run"}
+        mm_per_px = _read_mm_per_px(_sidecar_path_for(run_dir, str(post["registered"])))
+        if mm_per_px is None:
+            return {"status": "no_calibration",
+                    "message": "the photo isn't registered to the bed (no bed calibration)"}
+        pre_rec = _capture_exact(records, layer, "pre_jet")
+        pre = _read_registered(run_dir, str(pre_rec["registered"])) if pre_rec else None
+        res = analyze_ladder(_read_registered(run_dir, str(post["registered"])), layout,
+                             photo_mm_per_px=mm_per_px, pre=pre)
+        return {"run": run, "folder": folder, "layer": layer, **res}
 
     @app.get("/api/analysis/{run}/print-check")
     def analysis_print_check(run: str, layer: int, folder: str) -> dict[str, Any]:
