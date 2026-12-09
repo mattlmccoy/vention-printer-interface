@@ -442,7 +442,7 @@ export function RunsView({ status, gates, call, base }: { status: StatusPayload 
                   <a className="small" href={api.recordingTimelapseUrl(selRun.run, { source: "science", stage })} download style={{ textDecoration: "none" }} title="Download the science timelapse GIF">⬇ gif</a>
                 </div>
                 {showTl && (
-                  <div className="tl-wrap" style={{ marginBottom: 10, background: "#000", borderRadius: 8, overflow: "hidden", textAlign: "center" }}>
+                  <div className="tl-wrap" style={{ marginBottom: 12, background: "#000", borderRadius: 8, overflow: "hidden", textAlign: "center" }}>
                     <img src={api.recordingTimelapseUrl(selRun.run, { source: "science", stage })}
                       alt="science timelapse" style={{ maxWidth: "100%", height: "auto", display: "block", margin: "0 auto" }}
                       onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }} />
@@ -493,7 +493,7 @@ export function RunsView({ status, gates, call, base }: { status: StatusPayload 
                 })()}</h3>
                 <div className="hint" style={{ margin: "0 0 6px", textTransform: "none", letterSpacing: 0 }}>cumulative height — commanded vs actual (the real drift is the gap)</div>
                 <CumulativeHeightChart rows={accuracyRows} />
-                <div className="chart-controls" style={{ marginTop: 14, borderTop: "1px solid var(--line)", paddingTop: 12 }}>
+                <div className="chart-controls" style={{ marginTop: 16, borderTop: "1px solid var(--line)", paddingTop: 12 }}>
                   <span className="hint" style={{ marginTop: 0, textTransform: "none", letterSpacing: 0 }}>actual thickness vs target · tolerance ±</span>
                   <input type="number" inputMode="decimal" value={tolUm} onChange={(e) => setTolUm(e.target.value)} style={{ width: 64 }} aria-label="tolerance band (microns)" />
                   <span className="hint" style={{ marginTop: 0 }}>µm</span>

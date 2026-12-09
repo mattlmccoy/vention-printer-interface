@@ -56,7 +56,7 @@ export function JobView({ status, gates, call, onGoPrint }: {
               <div className="job-list" style={{ marginTop: 8 }}>{archived.map(row)}</div>
             </details>
           )}
-          {job && <div className="row" style={{ marginTop: 10 }}><button className="small" disabled={running} onClick={() => call("clear job", api.clearJob)}>manual print (no job)</button></div>}
+          {job && <div className="row" style={{ marginTop: 12 }}><button className="small" disabled={running} onClick={() => call("clear job", api.clearJob)}>manual print (no job)</button></div>}
         </div>
         <div className="card">
           <h3>{job ? `${job.name} · preview` : "preview"}</h3>

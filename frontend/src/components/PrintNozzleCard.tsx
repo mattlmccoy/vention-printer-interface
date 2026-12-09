@@ -20,7 +20,7 @@ export function PrintNozzleCard({ status, onOpenMeteor }: { status: StatusPayloa
   const temp = typeof tel.head_temp_c === "number" ? `${tel.head_temp_c.toFixed(1)} °C` : "—";
   return (
     <div className="mtr-card">
-      <div className="row" style={{ justifyContent: "space-between", marginBottom: 10 }}>
+      <div className="row" style={{ justifyContent: "space-between", marginBottom: 12 }}>
         <span style={{ font: "600 12px var(--font-mono)", letterSpacing: ".09em", textTransform: "uppercase", color: "var(--label)" }}>Printhead nozzles</span>
         <span className="mtr-note">head {temp}{onOpenMeteor && <> · <button className="mtr-btn ghost" style={{ height: 24, padding: "0 4px" }} onClick={onOpenMeteor}>Meteor control →</button></>}</span>
       </div>

@@ -285,7 +285,7 @@ function VoltageCard({ cal, cfg, busy, onSaved }: { cal: MeteorCalibration | nul
       <h3>Head voltages</h3>
       <p className="sub">Live — Meteor applies and saves these to its config.{cfg?.force_immediate_voltage_update === "1" ? " Takes effect mid-print." : " Mid-print changes need “live voltage updates” (Waveforms & setup)."}</p>
       {cal == null ? <div className="mtr-empty">Loading from Meteor…</div> : heads.length === 0 ? <div className="mtr-empty">Meteor reported no voltages.</div> : (
-        <div style={{ display: "grid", gap: 14 }}>
+        <div style={{ display: "grid", gap: 16 }}>
           {heads.map(({ plane, head }) => {
             const vals = parseVoltages(draft[plane][head]);
             const orig = parseVoltages(hv[plane]?.[head] ?? "");
@@ -312,7 +312,7 @@ function VoltageCard({ cal, cfg, busy, onSaved }: { cal: MeteorCalibration | nul
         <button className="mtr-btn ghost" disabled={!dirty} onClick={() => setDraft(JSON.parse(JSON.stringify(hv)) as Nested)}>Reset</button>
       </div>
       <Result state={res} />
-      <div className="mtr-note" style={{ marginTop: 10 }}>Meteor refuses changes while its own Setup window is open.</div>
+      <div className="mtr-note" style={{ marginTop: 12 }}>Meteor refuses changes while its own Setup window is open.</div>
     </div>
   );
 }
@@ -331,7 +331,7 @@ function MissingNozzlesCard({ cal, busy, onSaved }: { cal: MeteorCalibration | n
       {cal == null ? <div className="mtr-empty">Loading from Meteor…</div> : Object.entries(draft).map(([plane, str]) => {
         const list = parseMissing(str);
         return (
-          <div key={plane} style={{ marginBottom: 14 }}>
+          <div key={plane} style={{ marginBottom: 16 }}>
             <div className="mtr-note" style={{ marginBottom: 8 }}>Plane {plane}</div>
             <div className="mtr-chips">
               {list.length === 0 && <span className="mtr-empty">None</span>}
@@ -340,7 +340,7 @@ function MissingNozzlesCard({ cal, busy, onSaved }: { cal: MeteorCalibration | n
                   <button title="remove" onClick={() => setDraft({ ...draft, [plane]: formatMissing(list.filter((x) => x !== m)) })}>×</button></span>
               ))}
             </div>
-            <div className="mtr-fields" style={{ marginTop: 10 }}>
+            <div className="mtr-fields" style={{ marginTop: 12 }}>
               <Field label="Add (head:nozzle, …)"><input type="text" style={{ width: 200 }} placeholder="1:512, 1:1033" value={add[plane] ?? ""} onChange={(e) => setAdd({ ...add, [plane]: e.target.value })} /></Field>
               <button className="mtr-btn" disabled={!parseMissing(add[plane] ?? "").length}
                 onClick={() => { setDraft({ ...draft, [plane]: formatMissing([...list, ...parseMissing(add[plane] ?? "")]) }); setAdd({ ...add, [plane]: "" }); }}>Add</button>
@@ -390,7 +390,7 @@ function WaveformCard({ cfg, busy, onSaved, canRestart }: { cfg: MeteorCfg | nul
     <div className="mtr-card">
       <h3>Waveforms</h3>
       <p className="sub">Saved to the Meteor config (backed up first) and loaded when MetIndustrial restarts.{busy ? " Locked while a print is in progress." : ""}</p>
-      <div style={{ display: "grid", gap: 14 }}>
+      <div style={{ display: "grid", gap: 16 }}>
         {used.map((d) => {
           const k = `${d.pcc}:${d.hdc}`;
           const r = rows[k] ?? { waveform_idx: d.waveform_idx, head_voltage: d.head_voltage };
@@ -413,7 +413,7 @@ function WaveformCard({ cfg, busy, onSaved, canRestart }: { cfg: MeteorCfg | nul
           );
         })}
       </div>
-      {badV && <div className="mtr-why" style={{ marginTop: 10 }}>Drive voltage must be {lo}–{hi} V for {cfg.head_type}.</div>}
+      {badV && <div className="mtr-why" style={{ marginTop: 12 }}>Drive voltage must be {lo}–{hi} V for {cfg.head_type}.</div>}
       <div className="mtr-btns">
         <ConfirmButton tone="primary" label="Save" yes="Save" disabled={busy || badV || changes.length === 0}
           confirm={`Write ${changes.map((c) => `HDC ${c.pcc}:${c.hdc}${c.waveform_idx ? ` → ${wfName(c.waveform_idx)}` : ""}${c.head_voltage != null ? ` ${c.head_voltage} V` : ""}`).join(", ")}?`}

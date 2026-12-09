@@ -99,7 +99,7 @@ function BacklashCal({ axis, name, ok, unref, call, onPlan }: {
   };
 
   return (
-    <div className="backlash-cal" style={{ marginTop: 10 }}>
+    <div className="backlash-cal" style={{ marginTop: 12 }}>
       <div className="actions" style={{ marginTop: 0 }}>
         <button className="cta" disabled={!ok || unref || running} onClick={start}
           data-tip="Measure the piston's mechanical lost-motion (backlash) by reversing into each depth from both sides.">
@@ -157,12 +157,12 @@ function BacklashCal({ axis, name, ok, unref, call, onPlan }: {
         </div>
       )}
       {hist.length > 0 && (
-        <div style={{ marginTop: 10, borderTop: "1px solid var(--line)", paddingTop: 8 }}>
+        <div style={{ marginTop: 12, borderTop: "1px solid var(--line)", paddingTop: 8 }}>
           <button className="small" onClick={() => setHistOpen((v) => !v)}>{histOpen ? "hide" : "show"} saved calibrations ({hist.length})</button>
           {histOpen && (
             <>
               {hist.map((h) => (
-                <div key={h.id} className="row" style={{ justifyContent: "space-between", gap: 8, padding: "3px 0" }}>
+                <div key={h.id} className="row" style={{ justifyContent: "space-between", gap: 8, padding: "4px 0" }}>
                   <span className="hint" style={{ marginTop: 0 }}>{(h.saved_utc || "").replace("T", " ").replace("Z", " UTC")} · {h.recommended_mm != null ? `${h.recommended_mm.toFixed(2)} mm` : "—"} · {h.n_positions} depths</span>
                   <button className="small" onClick={() => api.backlashRecord(h.id).then(setViewing).catch(() => undefined)}>view</button>
                 </div>
@@ -213,18 +213,18 @@ function Piston({ axis, name, field, status, ok, call, plan, onPlan }: {
         <span>max travel</span>
         <span className="v">{max !== null ? `${max.toFixed(1)} mm` : "—"}</span>
       </div>
-      <div className="stepper" style={{ marginTop: 10 }}>step {PISTON_STEPS.map((s) => <button key={s} className={s === pstep ? "on" : ""} onClick={() => setPstep(s)}>{s} mm</button>)}</div>
+      <div className="stepper" style={{ marginTop: 12 }}>step {PISTON_STEPS.map((s) => <button key={s} className={s === pstep ? "on" : ""} onClick={() => setPstep(s)}>{s} mm</button>)}</div>
       <div className="jog" style={{ marginTop: 8 }}>
         <button disabled={!ok} onClick={() => jog(-1)}>▲ UP</button>
         <button disabled={!ok} onClick={() => jog(1)}>▼ DOWN</button>
         <button className="home" disabled={!ok} data-tip={`home the ${name} piston — EJECTS POWDER (drives it fully up / flush)`} onClick={home}>⌂</button>
       </div>
-      <div className="actions" style={{ marginTop: 10 }}>
+      <div className="actions" style={{ marginTop: 12 }}>
         <button className="cta primary" disabled={!ok || typeof pos !== "number" || unref} onClick={setMax}>
           Set current as max{typeof pos === "number" && !unref ? ` (${pos.toFixed(1)} mm)` : ""}
         </button>
       </div>
-      <div className="hint" style={{ marginTop: 10 }}>Jog <b>DOWN</b> to the physical stop, then set it — this is the piston's usable range for the current cylinder. A build deeper than the <b>build</b> max is blocked.</div>
+      <div className="hint" style={{ marginTop: 12 }}>Jog <b>DOWN</b> to the physical stop, then set it — this is the piston's usable range for the current cylinder. A build deeper than the <b>build</b> max is blocked.</div>
       <BacklashCal axis={axis} name={name} ok={ok} unref={unref} call={call} onPlan={onPlan} />
     </div>
   );
@@ -387,7 +387,7 @@ function CaptureCalibration({ status, gates, call }: { status: StatusPayload | n
           stream's OWN aspect ratio, so the absolute crosshair overlay lands exactly on it — no
           letterbox, center on the true frame center. The fixed 4:3 is only for the placeholder box
           before a stream exists (the camera's real aspect is unknown until then). */}
-      <div style={{ position: "relative", maxWidth: 480, margin: "10px 0", background: "var(--image-bg)", borderRadius: "var(--radius)", overflow: "hidden", ...(streaming && !err ? {} : { aspectRatio: "4 / 3" }) }}>
+      <div style={{ position: "relative", maxWidth: 480, margin: "12px 0", background: "var(--image-bg)", borderRadius: "var(--radius)", overflow: "hidden", ...(streaming && !err ? {} : { aspectRatio: "4 / 3" }) }}>
         <video ref={videoRef} autoPlay playsInline muted style={{ width: "100%", display: streaming && !err ? "block" : "none", verticalAlign: "bottom" }} />
         {(!streaming || err) && <div className="chart-empty" style={{ height: "100%" }}>{err ?? "start the stream to align"}</div>}
         {streaming && !err && (
@@ -420,12 +420,12 @@ function CaptureCalibration({ status, gates, call }: { status: StatusPayload | n
         <span>recoater now</span><span>{typeof rc === "number" ? `${rc.toFixed(1)} mm` : "—"}</span>
         <span>saved capture pose</span><span>{pose != null && pose > 0 ? `${cleanNum(pose)} mm` : "not set"}</span>
       </div>
-      <div className="actions one tight" style={{ marginTop: 10 }}>
+      <div className="actions one tight" style={{ marginTop: 12 }}>
         <button className="cta primary" disabled={!ok || typeof rc !== "number"} onClick={savePose}>Set capture pose = {typeof rc === "number" ? `${rc.toFixed(1)} mm` : "?"}</button>
       </div>
 
       {/* Automated alternative to the manual jog: sweep + circle-detect finds the overhead center. */}
-      <div style={{ marginTop: 14, borderTop: "1px solid var(--line)", paddingTop: 12 }}>
+      <div style={{ marginTop: 16, borderTop: "1px solid var(--line)", paddingTop: 12 }}>
         <div className="hint" style={{ marginTop: 0 }}>Or find it automatically: the recoater sweeps a tight range while the science camera watches, and the build-piston bore is detected in each frame to pick the centering pose. HOME + prime the bed first so the bore is visible.</div>
         <div className="actions one tight" style={{ marginTop: 8 }}>
           <button className="cta" disabled={!ok || sweeping} onClick={() => void findCenter()}>
@@ -529,7 +529,7 @@ function DataOffloadPanel() {
           <div className="kv" style={{ marginTop: 12 }}>
             <span>runs</span><span className="v">{plan.length} total · {missing} not on drive</span>
           </div>
-          <label className="row" style={{ gap: 6, marginTop: 10, cursor: "pointer" }}>
+          <label className="row" style={{ gap: 6, marginTop: 12, cursor: "pointer" }}>
             <input type="checkbox" checked={move} disabled={running} onChange={(e) => setMove(e.target.checked)} />
             <span>Move (delete local after verified copy — frees operator disk space)</span>
           </label>
@@ -553,9 +553,9 @@ function DataOffloadPanel() {
               {job.errors && job.errors.length > 0 && <div className="errline" style={{ marginTop: 6 }}>{job.errors.slice(0, 3).join("; ")}</div>}
             </div>
           )}
-          <div style={{ marginTop: 10, maxHeight: 240, overflowY: "auto" }}>
+          <div style={{ marginTop: 12, maxHeight: 240, overflowY: "auto" }}>
             {plan.map((p) => (
-              <label key={p.run} className="row" style={{ justifyContent: "space-between", gap: 8, padding: "3px 0", borderTop: "1px solid var(--line)", cursor: running ? "default" : "pointer" }}>
+              <label key={p.run} className="row" style={{ justifyContent: "space-between", gap: 8, padding: "4px 0", borderTop: "1px solid var(--line)", cursor: running ? "default" : "pointer" }}>
                 <span><input type="checkbox" checked={sel.has(p.run)} disabled={running} onChange={() => toggle(p.run)} /> {p.run}</span>
                 {p.at_dest ? <b className="okv">on drive ✓</b> : <span className="hint">not copied</span>}
               </label>
@@ -609,11 +609,11 @@ function PrintPacingPanel() {
         <span>poll interval during print (s)</span>
         <input type="number" step="0.01" min="0.02" max="1" value={poll} onChange={(e) => setPoll(e.target.value)} />
       </div>
-      <div className="kv" style={{ marginTop: 10 }}>
+      <div className="kv" style={{ marginTop: 12 }}>
         <span>live now</span><span className="v">{cfg ? `${cfg.print_min_wait_s}s floor · ${cfg.print_poll_interval_s}s poll` : "—"}</span>
         <span>defaults</span><span>{d ? `${d.print_min_wait_s}s · ${d.print_poll_interval_s}s` : "—"}</span>
       </div>
-      <div className="actions" style={{ marginTop: 10, gap: 8 }}>
+      <div className="actions" style={{ marginTop: 12, gap: 8 }}>
         <button className="cta primary" onClick={apply}>Apply</button>
         {d && <button className="cta" onClick={() => save({ print_min_wait_s: d.print_min_wait_s, print_poll_interval_s: d.print_poll_interval_s })}>Reset to defaults</button>}
         {msg && <span className="hint" style={{ marginTop: 0 }}>{msg}</span>}

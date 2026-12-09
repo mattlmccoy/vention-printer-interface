@@ -16,7 +16,7 @@ export function LightweightCameraToggle() {
   };
   return (
     <div className="grid-gap" style={{ gap: 6 }}>
-      <label className="row" style={{ gap: 10, alignItems: "center" }}>
+      <label className="row" style={{ gap: 12, alignItems: "center" }}>
         <Toggle label="lightweight camera mode" checked={on} onChange={change} />
         <span className="hint" style={{ marginTop: 0 }}>{isDefault ? "default for this computer" : "changed from this computer's default"}</span>
       </label>

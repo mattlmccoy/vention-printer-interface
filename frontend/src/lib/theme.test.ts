@@ -144,3 +144,46 @@ test("styles.css uses uppercase only on small group labels", () => {
   }
   assert.deepEqual(offenders, [], `uppercase outside the allowlist: ${offenders.join(" | ")}`);
 });
+
+// Console makeover spacing rhythm: gaps, paddings and margins sit on the 4 px grid (2 px half-steps
+// allowed up to 8 px for tight controls; 1 px hairlines allowed). Spec: "a 4 px spacing grid".
+const SPACING_OK = new Set([0, 1, 2, 4, 6, 8, 12, 16, 20, 24, 28, 32, 40, 48, 56, 64]);
+
+test("styles.css spacing is on the 4 px grid", () => {
+  const styles = readFileSync(stylesPath, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const off: string[] = [];
+  for (const m of styles.matchAll(/(?:^|[;{\s])((?:gap|row-gap|column-gap|padding|margin)(?:-[a-z]+)?)\s*:\s*([^;}]+)/g)) {
+    for (const px of m[2].matchAll(/(-?\d+(?:\.\d+)?)px/g)) {
+      if (!SPACING_OK.has(Math.abs(Number(px[1])))) off.push(`${m[1]}: ${m[2].trim()}`);
+    }
+  }
+  assert.deepEqual(off, [], `off-grid spacing (${off.length}): ${off.slice(0, 12).join(" | ")}`);
+});
+
+test("inline React styles keep spacing on the 4 px grid too", async () => {
+  const { readdirSync, statSync } = await import("node:fs");
+  const files: string[] = [];
+  const walk = (d: string) => { for (const f of readdirSync(d)) { const p = join(d, f); if (statSync(p).isDirectory()) walk(p); else if (p.endsWith(".tsx")) files.push(p); } };
+  walk(join(here, "..", "components")); files.push(join(here, "..", "App.tsx"));
+  const off: string[] = [];
+  for (const f of files) {
+    const src = readFileSync(f, "utf8");
+    for (const m of src.matchAll(/\b(gap|rowGap|columnGap|padding\w*|margin\w*)\s*:\s*(-?\d+(?:\.\d+)?)\b(?!\s*[%a-z"'`])/g)) {
+      if (!SPACING_OK.has(Math.abs(Number(m[2])))) off.push(`${f.split("/src/")[1]}: ${m[1]}: ${m[2]}`);
+    }
+    for (const m of src.matchAll(/\b(gap|rowGap|columnGap|padding\w*|margin\w*)\s*:\s*["'`]([^"'`]*\dpx[^"'`]*)["'`]/g)) {
+      for (const px of m[2].matchAll(/(-?\d+(?:\.\d+)?)px/g)) if (!SPACING_OK.has(Math.abs(Number(px[1])))) off.push(`${f.split("/src/")[1]}: ${m[1]}: "${m[2]}"`);
+    }
+  }
+  assert.deepEqual(off, [], `off-grid inline spacing (${off.length}): ${off.slice(0, 10).join(" | ")}`);
+});
+
+test("selected/active states use the accent tint, not the warning tint", () => {
+  // The old accent was amber, so selection states paired --accent with --warn-bg. With a blue accent
+  // that mix reads as a warning; selection must use --accent-weak.
+  const styles = readFileSync(stylesPath, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const mixed = [...styles.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+    .filter((m) => m[2].includes("var(--accent)") && m[2].includes("var(--warn-bg)"))
+    .map((m) => m[1].trim());
+  assert.deepEqual(mixed, []);
+});

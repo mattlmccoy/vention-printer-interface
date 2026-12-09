@@ -136,7 +136,7 @@ export function PrintView({ status, gates, call, base, onJob, onRuns, onMeteor }
       ) : (
         <>
           <CrossSection job={job} layer={shownLayer} />
-          <div className="hint" style={{ marginTop: 10 }}>The science-cam still appears here beside the CAD slice once the science camera captures this layer/stage (during a recorded print).</div>
+          <div className="hint" style={{ marginTop: 12 }}>The science-cam still appears here beside the CAD slice once the science camera captures this layer/stage (during a recorded print).</div>
         </>
       )}
       <div className="bar" style={{ marginTop: 12 }}><i className="layer" style={{ width: `${job && job.layer_count ? Math.round((100 * (active ? Math.max(printLayer - 1, 0) : 0)) / job.layer_count) : 0}%` }} /></div>
@@ -215,7 +215,7 @@ export function PrintView({ status, gates, call, base, onJob, onRuns, onMeteor }
               <div className="fstat"><b>{accCell}</b><span>build-piston mean |dev|{hasAcc ? ` · n=${acc!.n}` : ""}</span></div>
               <div className="fstat"><b>{hasAcc ? `${acc!.maxAbsDevMm!.toFixed(3)} mm` : "—"}</b><span>max |dev|{hasAcc && acc!.maxLayer != null ? ` · layer ${acc!.maxLayer}` : ""}</span></div>
             </div>
-            {!hasAcc && !accuracyLoading ? <div className="hint" style={{ marginTop: 10 }}>Per-layer build-piston accuracy appears here from the recorded run (needs telemetry during the print).</div> : null}
+            {!hasAcc && !accuracyLoading ? <div className="hint" style={{ marginTop: 12 }}>Per-layer build-piston accuracy appears here from the recorded run (needs telemetry during the print).</div> : null}
           </div>
         );
       })()}

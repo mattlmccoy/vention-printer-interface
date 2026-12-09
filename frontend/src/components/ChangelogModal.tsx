@@ -31,7 +31,7 @@ export function ChangelogModal({ siteVersion, buildId, operatorVersion, onClose 
                 <b style={{ fontSize: 15 }}>v{r.version}</b><span className="muted">{r.date}</span>
               </div>
               <ul style={{ margin: "6px 0 0", paddingLeft: 20 }}>
-                {r.changes.map((c, i) => <li key={i} style={{ marginBottom: 3 }}>{c}</li>)}
+                {r.changes.map((c, i) => <li key={i} style={{ marginBottom: 4 }}>{c}</li>)}
               </ul>
             </div>
           ))}

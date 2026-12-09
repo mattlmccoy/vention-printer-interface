@@ -51,7 +51,7 @@ export function SwathsPanel() {
           ) : (
             <>
               <div className="mtr-progress"><i style={{ width: `${prog.pct}%` }} /></div>
-              <div className="mtr-swaths" style={{ marginTop: 14 }}>
+              <div className="mtr-swaths" style={{ marginTop: 16 }}>
                 {d.swaths.map((s) => (
                   <div key={s.index} className={`sw ${s.state}`}>
                     <span className="lbl">S{s.index} {s.reverse ? "←" : "→"}</span>

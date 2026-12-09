@@ -156,7 +156,7 @@ function WatchdogCard({ h, onSaved }: { h: MeteorHealth; onSaved: (h: MeteorHeal
             yes="Arm" onConfirm={() => run("Arming", () => api.meteorWatchdog(true, t).then(onSaved), () => `Armed at ${t} s`)} />
         )}
       </div>
-      <div className="mtr-note" style={{ marginTop: 10 }}>
+      <div className="mtr-note" style={{ marginTop: 12 }}>
         {w.armed ? `Armed · last renewal ${ago(h.now, w.last_renewal)} · ${w.renewals} renewals` : "Off"}
         {w.last_error ? ` · last error: ${w.last_error}` : ""}
       </div>

@@ -134,7 +134,7 @@ export function CalibrationBoardPanel({ base }: { base: string }) {
       </div>
       {err && <div className="errline">{err}</div>}
       {!err && dict && (
-        <div className="hint" style={{ marginTop: 10 }}>
+        <div className="hint" style={{ marginTop: 12 }}>
           ArUco dictionary: <b>{dict}</b> ({markersNeeded(geom.squaresX, geom.squaresY)} markers on a {geom.squaresX}×{geom.squaresY} board)
           {" "}— the Calibrate page uses this same board.
         </div>

@@ -42,7 +42,7 @@ export function CalibrationRunReport({ last }: { last: LastSweep }) {
     <div className="grid-gap" style={{ marginTop: 12 }}>
       <div className={r.passed ? "okline" : "errline"} style={{ margin: 0 }}>
         Run report ({when}, {placementSummary(last.views)} at {w}×{h}): {r.passed ? "passed" : "did not pass"}.
-        {r.reasons && r.reasons.length > 0 && <ul style={{ margin: "4px 0 0 18px" }}>{r.reasons.map((x) => <li key={x}>{x}</li>)}</ul>}
+        {r.reasons && r.reasons.length > 0 && <ul style={{ margin: "4px 0 0 20px" }}>{r.reasons.map((x) => <li key={x}>{x}</li>)}</ul>}
       </div>
 
       <div style={{ overflowX: "auto" }}>

@@ -89,7 +89,7 @@ export function NozzleControls({ status, tel, targets, compact = false, onChange
       </div>
       {blockedWhy && <div className="mtr-why">{blockedWhy}</div>}
       {!compact && mode === "idle" && controller && posKnown && !atSpit && (
-        <div className="mtr-banner" style={{ marginTop: 0, marginBottom: 14 }}>
+        <div className="mtr-banner" style={{ marginTop: 0, marginBottom: 16 }}>
           Printhead is at {tel!.printhead_mm!.toFixed(1)} mm; the spittoon is set to {tel?.spittoon_mm?.toFixed(1) ?? "—"} mm.
           <ConfirmButton label="Set spittoon here" yes="Set"
             confirm={`Make ${tel!.printhead_mm!.toFixed(1)} mm the spittoon? Automatic spits will park here too.`}

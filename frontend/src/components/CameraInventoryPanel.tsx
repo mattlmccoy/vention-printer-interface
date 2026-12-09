@@ -9,7 +9,7 @@ const storage = typeof localStorage === "undefined" ? null : localStorage;
 
 type AvfCam = { index: number; name: string; unique_id: string };
 
-const rowStyle = { justifyContent: "space-between", gap: 8, padding: "5px 0", borderTop: "1px solid var(--line)" } as const;
+const rowStyle = { justifyContent: "space-between", gap: 8, padding: "6px 0", borderTop: "1px solid var(--line)" } as const;
 const tag = (text: string, tone: "ok" | "muted" | "warn" = "muted") => (
   <small className={tone === "ok" ? "okv" : "hint"} style={{ marginLeft: 6, color: tone === "warn" ? "var(--warn)" : undefined }}>{text}</small>
 );
@@ -94,7 +94,7 @@ export function CameraInventoryPanel() {
         restarts.
       </div>
 
-      <h4 style={{ margin: "14px 0 4px" }}>Operator cameras <span className="hint">· macOS, by stable id</span></h4>
+      <h4 style={{ margin: "16px 0 4px" }}>Operator cameras <span className="hint">· macOS, by stable id</span></h4>
       {cams.length === 0 && ignoredMissing.length === 0
         ? <div className="hint">no macOS cameras enumerated (non-macOS operator, or none detected)</div>
         : cams.map((c) => {
@@ -127,7 +127,7 @@ export function CameraInventoryPanel() {
         camera with no browser tab open. Confirm on the two-ELP rig before relying on it.
       </div>
 
-      <h4 style={{ margin: "14px 0 4px" }}>Cameras in this browser <span className="hint">· by device id</span></h4>
+      <h4 style={{ margin: "16px 0 4px" }}>Cameras in this browser <span className="hint">· by device id</span></h4>
       {labelled.length === 0
         ? <CameraAccessPrompt devices={devices} onGranted={() => setScan((n) => n + 1)} />
         : labelled.map((r) => (

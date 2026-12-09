@@ -92,7 +92,7 @@ export function ControlView({ status, gates, call, gantryStep, pistonStep, setGa
             <button className="cta danger" disabled={!gates.connected} onClick={() => call("stop", api.stop)}>STOP</button>
             <button className={`cta${anyUnref ? " primary" : ""}`} disabled={!ok} data-tip="Reference every axis at its CURRENT reported position WITHOUT homing — only when the machine kept power and the positions match its own display." onClick={() => { if (window.confirm("Reference ALL axes at their CURRENT positions WITHOUT homing?\n\nOnly do this if the machine KEPT POWER and the positions shown match the machine's own HMI. If power was lost (positions read ~0), home instead.")) call("reference at current", api.referenceCurrent); }}>REFERENCE AT CURRENT{anyUnref ? " ⚠" : ""}</button>
           </div>
-          <div className="hint" style={{ marginTop: 10 }}>Home one gantry at a time (pistons ejecting powder). Or, if the machine kept power and the positions are correct, <b>reference at current</b> to trust them without homing.</div>
+          <div className="hint" style={{ marginTop: 12 }}>Home one gantry at a time (pistons ejecting powder). Or, if the machine kept power and the positions are correct, <b>reference at current</b> to trust them without homing.</div>
         </div>
         <div className="card">
           <h3>Heater</h3>

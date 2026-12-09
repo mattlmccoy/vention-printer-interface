@@ -217,7 +217,7 @@ export function AutoCalibrationPanel({ status, printing }: { status: StatusPaylo
       </div>
       {problems.length > 0 && phase === "idle" && (
         <div className="warnline">
-          Before starting:<ul style={{ margin: "4px 0 0 18px" }}>{problems.map((p) => <li key={p}>{p}</li>)}</ul>
+          Before starting:<ul style={{ margin: "4px 0 0 20px" }}>{problems.map((p) => <li key={p}>{p}</li>)}</ul>
         </div>
       )}
       {err && <div className="errline">{err}</div>}
@@ -312,7 +312,7 @@ export function AutoCalibrationPanel({ status, printing }: { status: StatusPaylo
         <div>
           <div className={report.passed ? "okline" : "errline"}>
             {report.passed ? "Calibration passed." : "Calibration did not pass — nothing was saved."}
-            {report.reasons.length > 0 && <ul style={{ margin: "4px 0 0 18px" }}>{report.reasons.map((r) => <li key={r}>{r}</li>)}</ul>}
+            {report.reasons.length > 0 && <ul style={{ margin: "4px 0 0 20px" }}>{report.reasons.map((r) => <li key={r}>{r}</li>)}</ul>}
           </div>
           <div className="kv">
             <span>lens fit</span><span>{lensFitText(report)}</span>
@@ -397,7 +397,7 @@ export function AutoCalibrationPanel({ status, printing }: { status: StatusPaylo
                     <div className={v.tone === "ok" ? "okline" : v.tone === "warn" ? "warnline" : "errline"}>
                       {v.headline}
                       <div style={{ marginTop: 4 }}>{v.detail}</div>
-                      {selfCheck.reasons.length > 0 && <ul style={{ margin: "4px 0 0 18px" }}>{selfCheck.reasons.map((r) => <li key={r}>{r}</li>)}</ul>}
+                      {selfCheck.reasons.length > 0 && <ul style={{ margin: "4px 0 0 20px" }}>{selfCheck.reasons.map((r) => <li key={r}>{r}</li>)}</ul>}
                     </div>
                   </div>
                 );

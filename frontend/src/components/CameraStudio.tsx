@@ -231,7 +231,7 @@ export function CameraStudio({ status, onClose }: { status: StatusPayload | null
           Live overview + science cameras. Snapshots and recordings are labeled with date/time and metadata.
           {run ? ` Recording run: ${run}.` : ""}
         </div>
-        <div className="cs-grid" style={{ marginTop: 14, display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
+        <div className="cs-grid" style={{ marginTop: 16, display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
           <CameraPane role="overview" deviceId={map.overview} run={run} />
           <CameraPane role="science" deviceId={map.science} run={run} />
         </div>

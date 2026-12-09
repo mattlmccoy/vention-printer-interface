@@ -136,7 +136,7 @@ export function PrintConfigurator({ status, gates, call, onStarted }: {
                 <span data-tip="Emit layerwise vision capture marks (pre-jet / post-jet / post-heat) for the camera on the recoater gantry.">layer captures</span><label className="row"><Toggle checked={plan.capture_stages} disabled={running} onChange={(v) => edit({ capture_stages: v })} /> <span className="hint">record the science camera at each layer stage</span></label>
                 {plan.capture_stages && (<>
                   <span data-tip="Choose which of the three per-layer stages to photograph. Fewer stages = less disk. At least one must stay on.">capture stages</span>
-                  <span className="row" style={{ gap: 10, flexWrap: "wrap" }}>
+                  <span className="row" style={{ gap: 12, flexWrap: "wrap" }}>
                     {CAPTURE_STAGES.map((s) => {
                       const on = plan.capture_stages_enabled.includes(s);
                       const soleOn = on && plan.capture_stages_enabled.length === 1; // keep ≥1 selected
@@ -179,7 +179,7 @@ export function PrintConfigurator({ status, gates, call, onStarted }: {
                 </>}
               </div>
               {job.slicer_multipass != null && multipassMismatch(job.slicer_multipass, plan.n_jet_passes) && !mpDismissed && (
-                <div className="errline" style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", marginTop: 8 }}>
+                <div className="errline" style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", marginTop: 8 }}>
                   <span>⚠ This file was created with multipass enabled at {job.slicer_multipass}×, but the print is set to {plan.n_jet_passes}×.</span>
                   <button className="cta sm" disabled={running} onClick={() => call("apply multipass", () => api.setPrintSettings({ n_jet_passes: job.slicer_multipass }).then(() => refresh()))}>Apply {job.slicer_multipass}×</button>
                   <button className="small" onClick={() => setMpDismissed(true)}>dismiss</button>
@@ -210,7 +210,7 @@ export function PrintConfigurator({ status, gates, call, onStarted }: {
                 <input type="text" placeholder={job?.name ?? "run name"} value={name} onChange={(e) => setName(e.target.value)} style={{ width: "100%" }} />
                 {!running && (() => { const l = feedBudgetLine(budget); return <div className={BUDGET_LINE_CLASS[l.tone]} data-tip="Feed powder this print consumes (feed per layer × layers) vs. the powder column in the feed piston now.">powder · {l.text}</div>; })()}
                 {!running && flow.startMode !== "go" && flow.steps[1].state === "current" && (
-                  <div className={flow.startMode === "blocked" ? "errline" : "warnline"} style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+                  <div className={flow.startMode === "blocked" ? "errline" : "warnline"} style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
                     <span>{flow.startMode === "blocked" ? "⚠ " : ""}{flow.steps[1].note}</span>
                     <button className="cta sm" onClick={async () => { if (dirty) await save(); window.location.hash = "priming"; }}>{prime?.state === "none" ? "Prime the bed →" : "Re-prime →"}</button>
                   </div>
