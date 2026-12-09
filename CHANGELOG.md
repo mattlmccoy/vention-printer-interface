@@ -3,6 +3,11 @@
 Notable changes to the Vention Printer Interface. Versions follow semantic versioning; each entry
 corresponds to a tagged merge to `main`.
 
+## v0.35.0 — 2026-12-09
+
+### Changed
+- **Print is rebuilt to put live readiness first.** One header shows the job (or manual print), layers, build height, estimated time, heater and **powder in the feed vs. needed** (plus printhead layers ready with a job), with Choose a job, Save changes and Start beside them. It replaces the status strip and the separate "Configure & start" heading. Readiness is one strip of chips: a tick when fine, and the reason plus the fix button inline when not (printer, settings, bed primed, powder, printhead firing). The three step boxes and the scattered warning lines are gone. The side column has the **Build stack** visualizer (precoat / print / postcoat), where the bed was primed and the pistons right now, the run options, the nozzle card and Job vs. print. The everyday settings and both advanced folds are unchanged; nothing was removed (the same 120 controls as before). While a print runs or after it ends, the page is unchanged apart from sentence-case labels.
+
 ## v0.34.0 — 2026-12-09
 
 ### Added

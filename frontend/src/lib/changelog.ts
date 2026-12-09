@@ -11,6 +11,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.35.0",
+    date: "2026-12-09",
+    changes: [
+      "Print puts live readiness first: one header with the job, layers, height, time, heater and powder in the feed vs. needed, plus Choose a job / Save changes / Start; readiness as one strip of chips (a tick when fine, the reason and fix button when not). The Build stack visualizer, where the bed was primed, the pistons now, the run options and the nozzle card sit beside the everyday settings. Every control is still there.",
+    ],
+  },
+  {
     version: "0.34.0",
     date: "2026-12-09",
     changes: [
