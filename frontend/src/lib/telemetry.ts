@@ -1,3 +1,4 @@
+import type { JobLabel } from "./job_list.ts";
 /** TS mirrors of the operator's status payload (backend api/app.py status_payload) and a ring
  *  buffer for position traces. Keep field names identical to the Python side. */
 
@@ -76,6 +77,7 @@ export interface JobSnap {
   missing_pages: number[]; current_layer: number; kind?: "2D" | "3D"; workflow?: string; has_preview?: boolean;
   slicer_multipass?: number | null; // multipass factor the slicer declared, if any (#7); null when absent
   archived?: boolean; // lives under the hot folder's _archive/ (RIP- or operator-archived)
+  label?: JobLabel | null; // project / run-order label from job_info (lab labeling tool); null if none
 }
 
 export interface StatusPayload {

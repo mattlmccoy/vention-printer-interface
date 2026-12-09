@@ -303,3 +303,58 @@ def test_archive_job_rejects_bad_missing_and_already_archived(tmp_path: Path) ->
         raise AssertionError("expected ValueError for already-archived")
     except ValueError:
         pass
+
+
+# Captured 2026-12-09 from the lab hot folder: PASSTEST_FILL/job_info.json and
+# 20260923_102617_FGM_circle_20mm_10L/job_info.json; "label" is written by the
+# campaign's label_hotfolder.py.
+LABEL_RUN_NEXT = {
+    "project": "Final campaign DoE (2026-12)",
+    "name": "Paper test 2: two strokes per layer",
+    "what": "Dry paper test of the campaign's x2 layout, 2 layers x 2 pages "
+    "(experiments/rf_sintering/2026-11-12_FINAL_CAMPAIGN_DOE/PASS_TESTS_BENCH_SHEET.md sec 1b). "
+    "PASS means x2 jobs are safe.",
+    "status": "run_next",
+    "run_order": 2,
+    "run_when": "After paper test 1, before the cube (the cube is an x2 job).",
+    "labeled": "2026-12-09",
+}
+LABEL_OBSOLETE = {
+    "project": "Early FGM prints (2026-09-23)",
+    "name": "Early FGM print: circle_20mm_10L",
+    "what": "September graded or test map, before the rig standard and the natural-PA12 checks.",
+    "status": "obsolete",
+    "run_order": None,
+    "run_when": "Do not run. Superseded by the 6-print DoE (2026-12-08).",
+    "labeled": "2026-12-09",
+}
+
+
+def _with_info(d: Path, **extra: object) -> Path:
+    info = json.loads((d / "job_info.json").read_text())
+    (d / "job_info.json").write_text(json.dumps({**info, **extra}))
+    return d
+
+
+def test_a_hot_folder_label_is_read_and_served(tmp_path: Path) -> None:
+    d = _with_info(make_job(tmp_path), label=LABEL_RUN_NEXT)
+    j = load_job(d)
+    assert j.label == LABEL_RUN_NEXT
+    assert j.to_dict()["label"] == LABEL_RUN_NEXT
+    o = load_job(_with_info(make_job(tmp_path, name="old"), label=LABEL_OBSOLETE))
+    assert o.to_dict()["label"]["run_order"] is None
+
+
+def test_no_label_or_a_malformed_one_never_stops_a_job_loading(tmp_path: Path) -> None:
+    assert load_job(make_job(tmp_path)).to_dict()["label"] is None
+    for i, bad in enumerate(("Final campaign", ["x"], 7)):
+        j = load_job(_with_info(make_job(tmp_path, name=f"bad{i}"), label=bad))
+        assert j.label is None and j.complete
+    odd = load_job(
+        _with_info(
+            make_job(tmp_path, name="odd"),
+            label={"project": 5, "name": "N", "run_order": "2", "status": "run_next", "x": 1},
+        )
+    )
+    # wrong types and unknown keys are dropped
+    assert odd.label == {"name": "N", "status": "run_next"}

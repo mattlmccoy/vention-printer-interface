@@ -61,6 +61,8 @@ class JobInfo:
     # chooses to apply this.
     slicer_multipass: int | None = None
     preview: Path | None = None
+    # Project / run-order label from job_info (the lab's labeling tool); None if absent.
+    label: dict[str, Any] | None = None
     missing_pages: list[int] = field(default_factory=list)
     _cache: dict[tuple[int, int], bytes] = field(default_factory=dict, repr=False, compare=False)
 
@@ -116,6 +118,7 @@ class JobInfo:
             "archived": self.archived,
             "slicer_multipass": self.slicer_multipass,
             "has_preview": self.preview is not None,
+            "label": self.label,
         }
 
 
@@ -130,6 +133,25 @@ def _read_multipass(info: dict[str, Any]) -> int | None:
         if isinstance(v, int) and v >= 1:
             return v
     return None
+
+
+_LABEL_STR_KEYS = ("project", "name", "what", "status", "run_when", "labeled")
+
+
+def _read_label(info: dict[str, Any]) -> dict[str, Any] | None:
+    """The job_info ``label`` (project, name, what, status, run_order, run_when, labeled),
+    keeping only keys of the expected type. Anything malformed reads as no label: a label
+    never stops a job loading."""
+    raw = info.get("label")
+    if not isinstance(raw, dict):
+        return None
+    out: dict[str, Any] = {k: raw[k] for k in _LABEL_STR_KEYS if isinstance(raw.get(k), str)}
+    ro = raw.get("run_order")
+    if ro is None and "run_order" in raw:
+        out["run_order"] = None
+    elif isinstance(ro, int) and not isinstance(ro, bool):
+        out["run_order"] = ro
+    return out or None
 
 
 def load_job(job_dir: Path) -> JobInfo:
@@ -172,6 +194,7 @@ def load_job(job_dir: Path) -> JobInfo:
         workflow=str(info.get("workflow") or ""),
         slicer_multipass=_read_multipass(info),
         preview=preview,
+        label=_read_label(info),
         missing_pages=missing,
     )
 

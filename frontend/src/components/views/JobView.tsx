@@ -3,7 +3,7 @@ import { api } from "../../lib/api.ts";
 import { cleanNum, type Gates } from "../../lib/format.ts";
 import type { JobSnap, StatusPayload } from "../../lib/telemetry.ts";
 import { CrossSection } from "../CrossSection.tsx";
-import { splitArchived } from "../../lib/job_list.ts";
+import { groupByProject, splitArchived } from "../../lib/job_list.ts";
 import type { Call } from "./types.ts";
 
 type JobRow = Omit<JobSnap, "current_layer">;
@@ -22,11 +22,13 @@ export function JobView({ status, gates, call, onGoPrint }: {
   const refresh = () => { api.jobs().then((r) => { setJobs(r.jobs as JobRow[]); setRoots(r.roots); }).catch(() => undefined); };
   useEffect(() => { refresh(); }, [gates.reachable, job?.path]);
   const { active, archived, selectedIsArchived } = splitArchived(jobs, job?.path ?? null);
+  const groups = groupByProject(active);
 
   const row = (j: JobRow) => (
     <button key={j.path} className={job?.path === j.path ? "on" : ""} disabled={running} onClick={() => call("select job", () => api.selectJob(j.path))}>
-      <span className="n"><span className={`kind ${(j.kind ?? (j.layer_count <= 1 ? "2D" : "3D")) === "2D" ? "k2d" : "k3d"}`} title={(j.kind ?? (j.layer_count <= 1 ? "2D" : "3D")) === "2D" ? "2D RIP print (single layer, multi-pass)" : "3D sliced part"}>{j.kind ?? (j.layer_count <= 1 ? "2D" : "3D")}</span>{j.name}</span><span className="m">{j.layer_count} × {cleanNum(j.layer_height_mm)} mm</span>
-      <span className="m">{j.folder.slice(0, 8)} {j.folder.slice(9, 11)}:{j.folder.slice(11, 13)} · {cleanNum(j.bbox_mm.x)} × {cleanNum(j.bbox_mm.y)} × {cleanNum(j.height_mm)} mm</span><span className={`m ${j.complete ? "" : "bad"}`}>{j.complete ? `${j.dpi} dpi` : "missing pages"}</span>
+      <span className="n"><span className={`kind ${(j.kind ?? (j.layer_count <= 1 ? "2D" : "3D")) === "2D" ? "k2d" : "k3d"}`} title={(j.kind ?? (j.layer_count <= 1 ? "2D" : "3D")) === "2D" ? "2D RIP print (single layer, multi-pass)" : "3D sliced part"}>{j.kind ?? (j.layer_count <= 1 ? "2D" : "3D")}</span>{j.label?.name ?? j.name}{j.label?.status && <span className={`status st-${j.label.status}`}>{j.label.status.replace(/_/g, " ")}</span>}</span><span className="m">{j.layer_count} × {cleanNum(j.layer_height_mm)} mm</span>
+      <span className="m">{/^\d{8}_\d{6}/.test(j.folder) ? `${j.folder.slice(0, 8)} ${j.folder.slice(9, 11)}:${j.folder.slice(11, 13)} · ` : ""}{cleanNum(j.bbox_mm.x)} × {cleanNum(j.bbox_mm.y)} × {cleanNum(j.height_mm)} mm</span><span className={`m ${j.complete ? "" : "bad"}`}>{j.complete ? `${j.dpi} dpi` : "missing pages"}</span>
+      {j.label && <span className="m lab" title={j.label.what}>{j.label.run_when ? `${j.label.run_when} · ` : ""}{j.name}{j.folder !== j.name ? ` · ${j.folder}` : ""}</span>}
     </button>
   );
 
@@ -37,8 +39,13 @@ export function JobView({ status, gates, call, onGoPrint }: {
         <div className="card">
           <h3>sliced jobs<button className="small" onClick={refresh}>rescan</button></h3>
           <div className="hint" style={{ marginTop: 0, marginBottom: 8 }}>{roots.join(" · ") || "no jobs folder configured (vpi-serve --jobs-root)"}</div>
-          <div className="job-list">
-            {active.map(row)}
+          <div className="job-groups">
+            {groups.map((g) => (
+              <details key={g.project} className="job-group" open={!g.collapsed || g.jobs.some((x) => x.path === job?.path)}>
+                <summary>{g.project} ({g.jobs.length})</summary>
+                <div className="job-list">{g.jobs.map(row)}</div>
+              </details>
+            ))}
             {jobs.length === 0 && <div className="hint">no job_info.json folders found. Slice a part with the Meteor RIP tool; its hot-folder archive is scanned.</div>}
             {jobs.length > 0 && active.length === 0 && <div className="hint">no active jobs — everything is archived.</div>}
           </div>
