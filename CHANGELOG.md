@@ -3,6 +3,11 @@
 Notable changes to the Vention Printer Interface. Versions follow semantic versioning; each entry
 corresponds to a tagged merge to `main`.
 
+## v0.35.1 — 2026-12-09
+
+### Changed
+- **Print is back to its previous layout.** The 0.35.0 Print redesign (header facts, readiness chips, side column) is reverted while a better version is worked out. Every control is where it was before 0.35.0.
+
 ## v0.35.0 — 2026-12-09
 
 ### Changed

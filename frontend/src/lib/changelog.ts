@@ -11,6 +11,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.35.1",
+    date: "2026-12-09",
+    changes: [
+      "Print is back to its previous layout while a better redesign is worked out; every control is where it was before 0.35.0.",
+    ],
+  },
+  {
     version: "0.35.0",
     date: "2026-12-09",
     changes: [

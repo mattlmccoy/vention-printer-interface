@@ -77,8 +77,7 @@ export function PrintView({ status, gates, call, base, onJob, onRuns, onMeteor }
     return () => { live = false; };
   }, [finished, r?.state]);
   const pct = r && r.n_steps ? Math.round((100 * r.step_index) / r.n_steps) : 0;
-  const sentence = (t: string) => (t ? t[0].toUpperCase() + t.slice(1) : t);
-  const label = !status ? "Offline" : isMacro && active ? sentence(r!.macro!.replace("_", " ")) : r?.state === "running" ? "Printing" : r?.state === "paused" ? "Paused" : sentence(r?.state ?? "idle");
+  const label = !status ? "OFFLINE" : isMacro && active ? r!.macro!.replace("_", " ").toUpperCase() : r?.state === "running" ? "PRINTING" : r?.state === "paused" ? "PAUSED" : (r?.state ?? "idle").toUpperCase();
   const stagePh = plan && r ? plan[r.phase as "thin_precoat" | "printing" | "postcoat"] : undefined;
   const stageOffset = plan && r ? (r.phase === "printing" ? plan.thin_precoat.n_layers : r.phase === "postcoat" ? plan.thin_precoat.n_layers + plan.printing.n_layers : 0) : 0;
   const stageStep = r ? Math.max(1, r.layer - stageOffset) : 0;
@@ -132,7 +131,7 @@ export function PrintView({ status, gates, call, base, onJob, onRuns, onMeteor }
       {shownCap ? (
         <div className="compare-2">
           <div className="cmp"><div className="cmp-h">CAD slice</div><CrossSection job={job} layer={shownLayer} /></div>
-          <div className="cmp"><div className="cmp-h">Science cam · {CMP_STAGE_LABEL[cmpStage]}</div><img className="cam-panel-img cmp-img" src={`${base}${shownCap.url}`} alt={`science cam layer ${shownLayer} ${cmpStage}`} onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }} /></div>
+          <div className="cmp"><div className="cmp-h">science cam · {CMP_STAGE_LABEL[cmpStage]}</div><img className="cam-panel-img cmp-img" src={`${base}${shownCap.url}`} alt={`science cam layer ${shownLayer} ${cmpStage}`} onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }} /></div>
         </div>
       ) : (
         <>
@@ -141,12 +140,12 @@ export function PrintView({ status, gates, call, base, onJob, onRuns, onMeteor }
         </>
       )}
       <div className="bar" style={{ marginTop: 12 }}><i className="layer" style={{ width: `${job && job.layer_count ? Math.round((100 * (active ? Math.max(printLayer - 1, 0) : 0)) / job.layer_count) : 0}%` }} /></div>
-      <div className="bar-lbl">{job ? `${active ? Math.max(printLayer - 1, 0) : 0} of ${job.layer_count} layers printed` : "No job selected"}</div>
+      <div className="bar-lbl">{job ? `${active ? Math.max(printLayer - 1, 0) : 0} of ${job.layer_count} layers printed` : "no job selected"}</div>
     </div>
   );
   const timeline = timelineRows.length > 0 ? (
     <div className="card timeline-card">
-      <h3>Timeline<span className="hint" style={{ textTransform: "none", letterSpacing: 0, fontWeight: 400 }}>{paused ? "click a step to jump" : "pause to jump"}</span></h3>
+      <h3>timeline<span className="hint" style={{ textTransform: "none", letterSpacing: 0, fontWeight: 400 }}>{paused ? "click a step to jump" : "pause to jump"}</span></h3>
       <div className="timeline">{timelineNodes}</div>
       {curStage && (
         <div className={`tl-now${paused ? " paused" : ""}`}>
@@ -161,7 +160,6 @@ export function PrintView({ status, gates, call, base, onJob, onRuns, onMeteor }
   return (
     <div className="view print-view">
       {/* command strip — state, progress, primary actions (always) */}
-      {(active || finished || isMacro) && (
       <div className="cmdbar">
         <span className={`state-pill ${stateCls}`}>{label}</span>
         <span className="cmd-name">{job ? job.name : "manual print"}</span>
@@ -174,21 +172,20 @@ export function PrintView({ status, gates, call, base, onJob, onRuns, onMeteor }
         )}
         <span className="spacer" />
         <div className="cmd-actions">
-          {r?.state === "running" && <button className="cta sm danger" disabled={!gates.connected} onClick={() => call("pause", api.printPause)}>Pause</button>}
-          {r?.state === "paused" && <button className="cta sm primary" disabled={!gates.controllable} onClick={() => call(r.single_step ? "step" : "resume", r.single_step ? api.printStep : api.printResume)}>{r.single_step ? "Next step" : "Resume"}</button>}
+          {r?.state === "running" && <button className="cta sm danger" disabled={!gates.connected} onClick={() => call("pause", api.printPause)}>PAUSE</button>}
+          {r?.state === "paused" && <button className="cta sm primary" disabled={!gates.controllable} onClick={() => call(r.single_step ? "step" : "resume", r.single_step ? api.printStep : api.printResume)}>{r.single_step ? "NEXT STEP" : "RESUME"}</button>}
           {active
-            ? <button className="cta sm danger" disabled={!gates.connected} onClick={() => call("abort", api.printAbort)}>Abort</button>
-            : (!job && <button className="cta sm primary" onClick={onJob}>Choose a job</button>)}
+            ? <button className="cta sm danger" disabled={!gates.connected} onClick={() => call("abort", api.printAbort)}>ABORT</button>
+            : (!job && <button className="cta sm primary" onClick={onJob}>CHOOSE A JOB</button>)}
         </div>
       </div>
-      )}
 
       {(problems.length > 0 || mismatch) && (
         <div className="chips">{problems.map(([txt, cls]) => <span key={txt} className={`chip ${cls}`}>{txt}</span>)}{mismatch && <span className="chip warn">part height differs from print_settings ({fmtMm(r?.part_height_mm, 1)})</span>}</div>
       )}
 
       {finished && r && (() => {
-        const label2 = r.state === "done" ? "Print complete" : r.state === "aborted" ? "Print aborted" : "Print faulted";
+        const label2 = r.state === "done" ? "PRINT COMPLETE" : r.state === "aborted" ? "PRINT ABORTED" : "PRINT FAULTED";
         const cls = r.state === "done" ? "done" : "bad";
         const layersDone = r.state === "done" ? r.n_layers : r.layer;
         const acc = finishRows ? layerAccuracySummary(finishRows) : null;
@@ -208,15 +205,15 @@ export function PrintView({ status, gates, call, base, onJob, onRuns, onMeteor }
               <button className="cta sm" onClick={onRuns}>View in Runs →</button>
               <button className="cta sm primary" onClick={onJob}>{job ? "Print again" : "New print"}</button>
             </div>
-            {r.state === "aborted" && r.reason ? <div className="finish-reason">Stopped: {r.reason}</div> : null}
+            {r.state === "aborted" && r.reason ? <div className="finish-reason">stopped: {r.reason}</div> : null}
             <div className="finish-stats">
-              <div className="fstat"><b>{layersDone}<small> / {r.n_layers}</small></b><span>Layers</span></div>
-              <div className="fstat"><b>{fmtSecs(r.elapsed_s)}</b><span>Duration</span></div>
-              <div className="fstat"><b>{fmtMm(r.part_height_mm, 2)}</b><span>Commanded height</span></div>
-              <div className="fstat"><b>{measuredFinal != null ? fmtMm(measuredFinal, 2) : "—"}</b><span>Measured height</span></div>
-              <div className="fstat"><b>{dHeight != null ? `${dHeight >= 0 ? "+" : ""}${dHeight.toFixed(2)} mm` : "—"}</b><span>Height Δ (measured − commanded)</span></div>
-              <div className="fstat"><b>{accCell}</b><span>Build-piston mean |dev|{hasAcc ? ` · n=${acc!.n}` : ""}</span></div>
-              <div className="fstat"><b>{hasAcc ? `${acc!.maxAbsDevMm!.toFixed(3)} mm` : "—"}</b><span>Max |dev|{hasAcc && acc!.maxLayer != null ? ` · layer ${acc!.maxLayer}` : ""}</span></div>
+              <div className="fstat"><b>{layersDone}<small> / {r.n_layers}</small></b><span>layers</span></div>
+              <div className="fstat"><b>{fmtSecs(r.elapsed_s)}</b><span>duration</span></div>
+              <div className="fstat"><b>{fmtMm(r.part_height_mm, 2)}</b><span>commanded height</span></div>
+              <div className="fstat"><b>{measuredFinal != null ? fmtMm(measuredFinal, 2) : "—"}</b><span>measured height</span></div>
+              <div className="fstat"><b>{dHeight != null ? `${dHeight >= 0 ? "+" : ""}${dHeight.toFixed(2)} mm` : "—"}</b><span>height Δ (meas − cmd)</span></div>
+              <div className="fstat"><b>{accCell}</b><span>build-piston mean |dev|{hasAcc ? ` · n=${acc!.n}` : ""}</span></div>
+              <div className="fstat"><b>{hasAcc ? `${acc!.maxAbsDevMm!.toFixed(3)} mm` : "—"}</b><span>max |dev|{hasAcc && acc!.maxLayer != null ? ` · layer ${acc!.maxLayer}` : ""}</span></div>
             </div>
             {!hasAcc && !accuracyLoading ? <div className="hint" style={{ marginTop: 10 }}>Per-layer build-piston accuracy appears here from the recorded run (needs telemetry during the print).</div> : null}
           </div>
@@ -225,27 +222,28 @@ export function PrintView({ status, gates, call, base, onJob, onRuns, onMeteor }
 
       {active && (
         <label className="row single-step-row" title="Pause after each step. Off resumes continuous running.">
-          <input type="checkbox" checked={!!r?.single_step} disabled={!gates.controllable} onChange={(e) => call("single-step", () => api.setSingleStep(e.target.checked))} /> Single-step (pause after each step)
+          <input type="checkbox" checked={!!r?.single_step} disabled={!gates.controllable} onChange={(e) => call("single-step", () => api.setSingleStep(e.target.checked))} /> single-step (pause after each step)
         </label>
       )}
 
-      {active && <PrintNozzleCard status={status} onOpenMeteor={onMeteor} />}
+      <PrintNozzleCard status={status} onOpenMeteor={onMeteor} />
 
       {/* body — active shows the live print; otherwise configure + start (job or manual) right here */}
       {active ? (
         <div className="print-grid">
           {imaging}
-          {timeline ?? <div className="card"><h3>Ready</h3><div className="hint">The timeline appears when a print is compiled.</div></div>}
+          {timeline ?? <div className="card"><h3>ready</h3><div className="hint">the timeline appears when a print is compiled.</div></div>}
         </div>
       ) : (
         <>
-          <PrintConfigurator status={status} gates={gates} call={call} onJob={onJob} side={<PrintNozzleCard status={status} onOpenMeteor={onMeteor} />} onStarted={() => { /* status poll flips to the live layout */ }} />
+          <div className="sec-h">{job ? `configure & start · ${job.name}` : "configure & start · manual print"}</div>
+          <PrintConfigurator status={status} gates={gates} call={call} onStarted={() => { /* status poll flips to the live layout */ }} />
         </>
       )}
 
       {/* Print Parameters — collapsible drawer, open by default (operators tune these each run) */}
       <details className="rp-drawer" open>
-        <summary>Print parameters</summary>
+        <summary>Print Parameters</summary>
         <div className="body"><RoutinePanel gates={gates} call={call} /></div>
       </details>
     </div>
