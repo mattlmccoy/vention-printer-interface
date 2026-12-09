@@ -3,6 +3,11 @@
 Notable changes to the Vention Printer Interface. Versions follow semantic versioning; each entry
 corresponds to a tagged merge to `main`.
 
+## v0.29.0 — 2026-12-09
+
+### Changed
+- **Settings is now grouped lists (like macOS System Settings).** The same 14 sections, grouped as Calibration (in first-time order: board → capture pose → calibrate → validate → history → manual), Cameras, Machine, and Data and access. Every row shows its live status, e.g. the active calibration's date, the last validation's worst error against the 0.05 mm target, the piston maxes, remote access on/off, whether a run drive is connected, and whether the operator matches the console. A line at the top says what needs attention. Opening a row shows that section's panel unchanged, with a grouped list beside it and "‹ All settings" to go back. Statuses only come from data the console already reads; if a read fails the row shows its plain description, never a guess.
+
 ## v0.28.0 — 2026-12-09
 
 ### Added
