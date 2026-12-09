@@ -223,3 +223,33 @@ def test_asks_the_lab_for_the_clients_own_encoding(tmp_path: Path) -> None:
         c.get("/api/health", headers={"accept-encoding": "identity"})
         c.get("/api/health", headers={"accept-encoding": "gzip"})
     assert asked == ["identity", "gzip"]
+
+
+def test_status_reports_this_computers_own_version_and_os(tmp_path: Path) -> None:
+    """The console's update banner must tell the relay apart from the lab PC: /api/health is the
+    lab's (forwarded), /relay/status is this computer's."""
+    import platform
+
+    from vention_printer_interface import __version__
+
+    lab, _ = fake_lab(tmp_path / "lab")
+    link = LabLink(link_file(tmp_path, "https://lab-one.trycloudflare.com"), PASS,
+                   transport=httpx.ASGITransport(app=lab))
+    with TestClient(create_relay_app(link)) as c:
+        st = c.get("/relay/status").json()
+    assert st["relay"] is True
+    assert st["version"] == __version__ and st["platform"] == platform.platform()
+
+
+def test_status_is_readable_by_the_hosted_console_only(tmp_path: Path) -> None:
+    lab, _ = fake_lab(tmp_path / "lab")
+    link = LabLink(link_file(tmp_path, "https://lab-one.trycloudflare.com"), PASS,
+                   transport=httpx.ASGITransport(app=lab))
+    site = "https://mattlmccoy.github.io"
+    with TestClient(create_relay_app(link, site_origin=site)) as c:
+        ok = c.get("/relay/status", headers={"origin": site})
+        local = c.get("/relay/status", headers={"origin": "http://localhost:5173"})
+        other = c.get("/relay/status", headers={"origin": "https://evil.example"})
+    assert ok.headers.get("access-control-allow-origin") == site
+    assert local.headers.get("access-control-allow-origin") == "http://localhost:5173"
+    assert "access-control-allow-origin" not in other.headers

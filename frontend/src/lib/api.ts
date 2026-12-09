@@ -8,6 +8,7 @@ import type { NozzleUsage } from "./nozzle_coverage.ts";
 import type { DiffScores } from "./diff_map.ts";
 import type { PrintCheckReport, PrintCheckSummary } from "./print_check.ts";
 import type { UsbHealth } from "./usb_health.ts";
+import type { RelayInfo } from "./update.ts";
 import { apiUrl, loadOperatorBase } from "./operator.ts";
 import type { CalibrationDetail, CalibrationSummary } from "./calibration_history.ts";
 import type { ResidualGroup, SelfCheckResult } from "./autocal.ts";
@@ -322,6 +323,8 @@ export type MeteorSafety = {
 
 export const api = {
   health: () => req<Health>("GET", "/api/health"),
+  /** Only a `vpi-serve --relay` operator answers this (itself, not the lab); others 404. */
+  relayStatus: () => req<RelayInfo>("GET", "/relay/status"),
   remoteStatus: () => req<RemoteStatus>("GET", "/api/remote/status"),
   remoteConfig: (body: { passcode?: string; autostart?: boolean; link_dir?: string }) =>
     req<RemoteStatus>("PUT", "/api/remote/config", body),

@@ -18,6 +18,13 @@ export const CHANGELOG: Release[] = [
     ],
   },
   {
+    version: "0.35.2",
+    date: "2026-12-09",
+    changes: [
+      "Through a relay computer, the update banner now says which machine is out of date (the lab PC or the relay itself) and gives each its own command, instead of showing the lab PC's Windows command as if it were for this computer.",
+    ],
+  },
+  {
     version: "0.35.1",
     date: "2026-12-09",
     changes: [

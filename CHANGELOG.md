@@ -18,6 +18,11 @@ corresponds to a tagged merge to `main`.
     - **Resets and stale reads.** A re-zero of the encoder between jobs is detected and fitted with its own offset. Reads of a cached count that hasn't refreshed yet are not interpolated as a staircase.
   - **Calibration (`/api/encoder/calibration`).** "Use this run as the calibration" saves the measured scale and lag as VPI's own record, with a history file, after an in-page confirmation. It is refused when there was too little travel (under 50 mm), no motion, or a scale more than 2 % off. The live view then shows the encoder in gantry millimetres. When the scale is off, the report also says what it would mean either way: the Meteor `[Encoder] Multiplier/Divider` that would correct it if the gantry is right, or how far MachineMotion's distances read if the encoder is right.
 
+## v0.35.2 — 2026-12-09
+
+### Fixed
+- **The update banner names the right machine through a relay.** A `vpi-serve --relay` operator forwards `/api/health` to the lab PC, so the banner showed the lab PC's Windows command as if it were for the relay computer (a Mac). The relay now reports its own version and OS at `/relay/status` (readable by the hosted console), and the banner says "The lab PC is running vX — run this on the lab PC", adding the relay computer's own command only when the relay itself is out of date. The dev server proxies `/relay` too (`VPI_DEV_OPERATOR=host:port` points it at another operator).
+
 ## v0.35.1 — 2026-12-09
 
 ### Changed
