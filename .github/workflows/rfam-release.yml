@@ -1,0 +1,63 @@
+# Publishes a GitHub Release that RFAM Suite can install and update from.
+# Push a tag (e.g. `git tag v0.25.0 && git push origin v0.25.0`) and this workflow:
+#   1. checks the tag matches the version in the code,
+#   2. builds the UI the operator serves,
+#   3. zips every tracked file plus the built UI into rfam-tool-vpi-<version>.zip,
+#   4. publishes the Release with that zip and its notes.
+# RFAM Suite then offers it under "Check for updates". Nothing else changes for existing installs.
+name: rfam-release
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: Tag matches the code version
+        run: |
+          TAG="${GITHUB_REF_NAME#v}"
+          CODE="$(sed -n 's/^__version__ = "\(.*\)"/\1/p' backend/vention_printer_interface/__init__.py)"
+          echo "tag $TAG, code $CODE"
+          if [ "$TAG" != "$CODE" ]; then
+            echo "::error::Tag v$TAG does not match the version in the code ($CODE). Bump the version or fix the tag."
+            exit 1
+          fi
+      - uses: actions/setup-node@v4
+        with: { node-version: "23" }
+      - name: Build the UI the operator serves
+        working-directory: frontend
+        run: |
+          npm ci
+          npm test
+          npm run build
+      - name: Package for RFAM Suite
+        run: |
+          V="${GITHUB_REF_NAME#v}"
+          NAME="rfam-tool-vpi-$V.zip"
+          git ls-files > files.txt
+          find frontend/dist -type f >> files.txt
+          zip -q -X "$NAME" -@ < files.txt
+          sha256sum "$NAME"
+          echo "ASSET=$NAME" >> "$GITHUB_ENV"
+      - name: Release notes
+        run: |
+          V="${GITHUB_REF_NAME#v}"
+          # The CHANGELOG section for this version, if there is one.
+          awk -v v="$V" '$0 ~ "^## v?"v"( |$)" {on=1; next} on && /^## / {exit} on {print}' CHANGELOG.md > notes.md || true
+          [ -s notes.md ] || echo "Release $GITHUB_REF_NAME" > notes.md
+          cat notes.md
+      - name: Publish the Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "$ASSET" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" "$ASSET" --title "$GITHUB_REF_NAME" --notes-file notes.md
+          fi
