@@ -893,14 +893,6 @@ button.small { height: 34px; padding: 0 12px; border: 1px solid var(--line-contr
 .pr-side { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .pr-facts div.warn b { color: var(--warn); }
 .pr-facts div.bad b { color: var(--err); }
-/* build stack as one slim bar: precoat / printed layers / postcoat against the feed's max height */
-.pr-bar { position: relative; display: flex; height: 10px; border-radius: 5px; background: var(--bg-deep); border: 1px solid var(--line); overflow: visible; margin-bottom: 16px; }
-.pr-bar > div { height: 100%; }
-.pr-bar > div:first-child { border-radius: 5px 0 0 5px; }
-.pr-bar .thin, .pr-bar .post { background: var(--trace-feed); }
-.pr-bar .lay { background: var(--trace-part); }
-.pr-bar .over { background: var(--err); }
-.pr-bar-l { position: absolute; left: 0; top: 14px; font-size: 12px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
 /* readiness strip: ticks for what's fine, the reason + fix inline for what isn't */
 .pr-status { display: flex; flex-wrap: wrap; gap: 8px; }
 .pr-chip { display: inline-flex; align-items: center; gap: 8px; padding: 4px 4px 4px 12px; min-height: 32px; border-radius: 16px; border: 1px solid var(--line); font-size: 13px; color: var(--fg); max-width: 100%; }
@@ -914,3 +906,4 @@ button.small { height: 34px; padding: 0 12px; border: 1px solid var(--line-contr
 /* everyday settings: tighter rows so the page shows more at once */
 .pr-fields { gap: 8px 16px; }
 .pr-kv { margin: 0 0 16px; font-size: 13px; gap: 4px 16px; }
+.pr-stack .stack.compact { margin-top: 0; }

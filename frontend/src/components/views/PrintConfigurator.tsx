@@ -151,14 +151,6 @@ export function PrintConfigurator({ status, gates, call, onStarted, onJob, side 
             {job && <div className={meteor?.ready ? "" : "warn"}><span>Printhead layers ready</span><b>{meteor ? meteor.layers_ready : "?"}<i> / {meteor ? meteor.layers_expected : "?"}</i></b></div>}
           </div>
         )}
-        {plan && (
-          <div className="pr-bar" role="img" aria-label={`build stack ${total.toFixed(1)} of ${plan.feed_end_mm} mm`}>
-            <div className={total > plan.feed_end_mm ? "over" : "thin"} style={{ width: pct(thin) }} title={`precoat ${thin.toFixed(1)} mm`} />
-            <div className={total > plan.feed_end_mm ? "over" : "lay"} style={{ width: pct(pr) }} title={`${plan.printing.n_layers} × ${cleanNum(plan.printing.layer_thickness_mm)} mm`} />
-            {plan.postcoat_enabled && <div className={total > plan.feed_end_mm ? "over" : "post"} style={{ width: pct(post) }} title={`postcoat ${post.toFixed(1)} mm`} />}
-            <span className="pr-bar-l">Precoat {thin.toFixed(1)} · print {pr.toFixed(1)}{plan.postcoat_enabled ? ` · postcoat ${post.toFixed(1)}` : ""} mm · max {plan.feed_end_mm}</span>
-          </div>
-        )}
         {/* Readiness as one strip: passing checks are a tick, problems show why and the fix. */}
         <div className="pr-status" aria-label="before you start">
           {checklist.map((row) => (
@@ -209,6 +201,20 @@ export function PrintConfigurator({ status, gates, call, onStarted, onJob, side 
         </div>
 
         <div className="pr-side">
+          {plan && (
+            <div className="card pr-stack">
+              <h3>Build stack</h3>
+              <div className="stack compact">
+                <div className="scale">{[0, 50, 100, 145].map((mm) => <span key={mm} style={{ bottom: pct(mm) }}>{mm}</span>)}</div>
+                <div className="col">
+                  <div className={total > plan.feed_end_mm ? "over" : "thin"} style={{ bottom: 0, height: pct(thin) }}>{thin > 0 ? `precoat ${thin.toFixed(1)}` : ""}</div>
+                  <div className={total > plan.feed_end_mm ? "over" : "lay"} style={{ bottom: pct(thin), height: pct(pr) }}>{plan.printing.n_layers} × {cleanNum(plan.printing.layer_thickness_mm)}</div>
+                  {plan.postcoat_enabled && <div className={total > plan.feed_end_mm ? "over" : "post"} style={{ bottom: pct(thin + pr), height: pct(post) }}>{post > 0 ? `postcoat ${post.toFixed(1)}` : ""}</div>}
+                </div>
+                <div className="legend" style={{ lineHeight: 1.7, fontSize: 14 }}><b>{total.toFixed(1)} mm</b> of {plan.feed_end_mm}<br /><b>{layers}</b> layers<br />heater <b>{plan.heater_enabled ? `${plan.n_heater_passes}×` : "off"}</b></div>
+              </div>
+            </div>
+          )}
           <div className="card">
             <h3>This run</h3>
             {(() => {
