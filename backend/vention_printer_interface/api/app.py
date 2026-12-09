@@ -55,6 +55,7 @@ from vention_printer_interface.analysis.dimensional import (
     load_report,
 )
 from vention_printer_interface.analysis.lane_b import analyze_lane_b_from_pngs
+from vention_printer_interface.analysis.nozzle_ladder import write_ladder_job
 from vention_printer_interface.analysis.print_check import check_layer, overlay_png
 from vention_printer_interface.api.autocal_routes import register_autocal_routes
 from vention_printer_interface.api.calibration_history_routes import (
@@ -558,6 +559,13 @@ class SingleStepBody(BaseModel):
 
 class SeekBody(BaseModel):
     index: int
+
+
+class LadderBody(BaseModel):
+    first: int = Field(1, ge=1, le=2000)
+    last: int = Field(2000, ge=1, le=2000)
+    groups: int = Field(16, ge=2, le=64)
+    dash_mm: float = Field(2.0, ge=0.5, le=10.0)
 
 
 class JobSelectBody(BaseModel):
@@ -2274,6 +2282,29 @@ def create_app(
             media_type="image/png",
             headers={"Cache-Control": "no-cache", "ETag": f'"{folder}-{layer}"'},
         )
+
+    # ---- nozzle check: a printable ladder where every nozzle draws its own dash ---------------
+    @app.post("/api/nozzle-check/job")
+    def nozzle_check_job(body: LadderBody) -> dict[str, Any]:
+        """Write a one-layer nozzle-check ladder job into the hot folder (the first jobs root), to
+        print like any job; its bed photo is then analysed for missing dashes."""
+        roots = [r for r in jobs.roots if r.is_dir()]
+        if not roots:
+            raise HTTPException(409, "no sliced-jobs folder to write the test job into")
+        try:
+            d = write_ladder_job(roots[0], first=body.first, last=body.last, groups=body.groups,
+                                 dash_mm=body.dash_mm)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        ev("nozzle_check_job", {"folder": d.name, "first": body.first, "last": body.last})
+        return {"folder": d.name, "path": str(d)}
+
+    @app.get("/api/nozzle-check/layout/{folder}")
+    def nozzle_check_layout(folder: str) -> dict[str, Any]:
+        job = next((j for j in jobs.scan() if j.dir.name == folder), None)
+        if job is None or not (job.dir / "nozzle_ladder.json").is_file():
+            raise HTTPException(404, f"{folder!r} is not a nozzle-check job")
+        return json.loads((job.dir / "nozzle_ladder.json").read_text())  # type: ignore[no-any-return]
 
     @app.get("/api/jobs/by-folder/{folder}/preview.png")
     def job_preview_by_folder(folder: str) -> Response:
