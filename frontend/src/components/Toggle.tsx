@@ -15,7 +15,7 @@ export function Toggle({ checked, onChange, label, disabled = false, danger = fa
         type="button"
         role="switch"
         aria-checked={checked}
-        aria-label={label}
+        aria-label={label ?? title}
         disabled={disabled}
         className="tg-switch"
         onClick={() => { if (!disabled) onChange(!checked); }}

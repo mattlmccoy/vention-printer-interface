@@ -3,16 +3,18 @@ import { api, type MeteorCalibration, type MeteorCfg, type MeteorOverview, type 
 import { cleanMeteorMessage, formatMissing, formatVoltages, headTargets, parseMissing, parseVoltages, voltageLabels } from "../../lib/meteor.ts";
 import type { Gates } from "../../lib/format.ts";
 import type { StatusPayload } from "../../lib/telemetry.ts";
+import { HealthPanel } from "../meteor/HealthPanel.tsx";
 import { NozzleControls } from "../meteor/NozzleControls.tsx";
+import { SwathsPanel } from "../meteor/SwathsPanel.tsx";
 import { ConfirmButton, Field, NumIn, Result, useAction } from "../meteor/ui.tsx";
 import { Toggle } from "../Toggle.tsx";
 import { CopyCmd } from "../UpdatePanel.tsx";
 import { osFromPlatform, type Os } from "../../lib/update.ts";
 import type { Call } from "./types.ts";
 
-type Tab = "operate" | "tune" | "setup";
+type Tab = "operate" | "health" | "swaths" | "tune" | "setup";
 type Nested = Record<string, Record<string, string>>;
-const TABS: Array<[Tab, string]> = [["operate", "Operate"], ["tune", "Voltages & nozzles"], ["setup", "Waveforms & setup"]];
+const TABS: Array<[Tab, string]> = [["operate", "Operate"], ["health", "Head health"], ["swaths", "Live swaths"], ["tune", "Voltages & nozzles"], ["setup", "Waveforms & setup"]];
 /** The lab PC: runs MetIndustrial (Remote API on 5555/5556) and the MachineMotion link. */
 const LAB_PC = "143.215.240.116";
 const clock = (t: number) => new Date(t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
@@ -36,7 +38,7 @@ export function MeteorView({ status, gates }: { status: StatusPayload | null; ga
   const loadCal = () => api.meteorCalibration().then(setCal).catch(() => setCal(null));
   useEffect(() => { loadTel(); loadOv(); loadCfg(); }, [gates.reachable]);
   useEffect(() => { api.health().then((h) => setOpOs(osFromPlatform(h.platform ?? null))).catch(() => {}); }, []);
-  useEffect(() => { if (tab !== "operate" && cal == null) loadCal(); }, [tab]);
+  useEffect(() => { if ((tab === "tune" || tab === "setup") && cal == null) loadCal(); }, [tab]);
   useEffect(() => {
     const a = setInterval(loadTel, 1500);
     const b = setInterval(loadOv, 5000);
@@ -108,6 +110,10 @@ export function MeteorView({ status, gates }: { status: StatusPayload | null; ga
           </div>
         </div>
       )}
+
+      {tab === "health" && <HealthPanel />}
+
+      {tab === "swaths" && <SwathsPanel />}
 
       {tab === "tune" && (
         <div className="mtr-grid">
