@@ -877,3 +877,33 @@ button.small { height: 34px; padding: 0 12px; border: 1px solid var(--line-contr
 .sgl-side-row { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 0; border-radius: 8px; background: none; color: var(--fg); font: 13px var(--font-ui); text-align: left; cursor: pointer; }
 .sgl-side-row:hover { background: var(--bg-deep); }
 .sgl-side-row.on { background: var(--bg-deep); color: var(--fg-strong); font-weight: 600; }
+
+/* Print (idle): one header with the key numbers and main actions, then settings beside a
+   "Before you start" checklist. */
+.pr-head { display: flex; flex-direction: column; gap: 12px; }
+.pr-title { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.pr-title h2 { margin: 0; font: 600 18px var(--font-ui); color: var(--fg-strong); }
+.pr-facts { display: flex; flex-wrap: wrap; gap: 8px 32px; }
+.pr-facts div { display: flex; flex-direction: column; gap: 4px; }
+.pr-facts span { font-size: 12px; color: var(--muted); }
+.pr-facts b { font: 600 20px var(--font-ui); color: var(--fg-strong); font-variant-numeric: tabular-nums; }
+.pr-facts b i { font-style: normal; font-size: 13px; font-weight: 400; color: var(--muted); }
+.pr-grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 16px; align-items: start; margin-top: 16px; }
+@media (max-width: 1200px) { .pr-grid { grid-template-columns: minmax(0, 1fr); } }
+.pr-side { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.pr-facts div.warn b { color: var(--warn); }
+.pr-facts div.bad b { color: var(--err); }
+/* readiness strip: ticks for what's fine, the reason + fix inline for what isn't */
+.pr-status { display: flex; flex-wrap: wrap; gap: 8px; }
+.pr-chip { display: inline-flex; align-items: center; gap: 8px; padding: 4px 4px 4px 12px; min-height: 32px; border-radius: 16px; border: 1px solid var(--line); font-size: 13px; color: var(--fg); max-width: 100%; }
+.pr-chip b { font-weight: 600; white-space: nowrap; }
+.pr-chip > span { color: inherit; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.pr-chip.ok { color: var(--live); border-color: transparent; background: var(--live-bg); padding-right: 12px; }
+.pr-chip.warn { color: var(--warn); border-color: var(--warn); background: var(--warn-bg); }
+.pr-chip.bad { color: var(--err); border-color: var(--err); background: var(--err-bg); }
+.pr-chip:not(:has(button)) { padding-right: 12px; }
+.pr-chip button.small { height: 24px; padding: 0 8px; border-radius: 12px; }
+/* everyday settings: tighter rows so the page shows more at once */
+.pr-fields { gap: 8px 16px; }
+.pr-kv { margin: 0 0 16px; font-size: 13px; gap: 4px 16px; }
+.pr-stack .stack.compact { margin-top: 0; }
