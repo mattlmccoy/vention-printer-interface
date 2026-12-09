@@ -11,106 +11,42 @@
 @font-face { font-family: "Space Mono"; font-weight: 700; font-display: swap; src: url("/fonts/SpaceMono-700.woff2") format("woff2"); }
 
 :root {
-  color-scheme: dark;
-  /* Re-skinned to the approved Binder Jet Console mockup (calm, high-contrast dark). */
-  --bg: #0a0e14;
-  --bg-deep: #0d131c;
-  --panel: #111823;
-  --line: #212b38;
-  --line-strong: #2c3948;
-  --line-control: #4a5561;
-  --fg: #dce3ec;
-  --fg-strong: #f5f7fa;
-  --muted: #98a5b3;
-  /* Uppercase mono labels (lighter than --muted) and the faintest text. */
-  --label: #adb9c6;
-  --faint: #66727f;
-  --accent: #ffb454;
-  --accent-ink: var(--bg);
-  --focus: var(--accent);
-  --live: #5cff8a;
-  --live-glow: 0 0 8px rgba(92, 255, 138, 0.7);
-  --live-glow-dim: 0 0 3px rgba(92, 255, 138, 0.4);
-  --live-bg: rgba(92, 255, 138, 0.12);
-  --warn: var(--accent);
-  --warn-bg: rgba(255, 180, 84, 0.10);
-  --err: #ff5f56;
-  --err-bg: rgba(255, 95, 86, 0.12);
-  /* A deeper red so WHITE text clears WCAG AA on danger buttons (from the T&C tool). */
-  --err-btn: #cf3b2e;
-  --rec: var(--err-btn);
-  /* Axis traces: the axisColor names in the Vention config (green/yellow/red/blue). */
-  --trace-part: #5cff8a;
-  --trace-feed: #ffb454;
-  --trace-ph: #ff5f56;
-  --trace-rc: #5cc8ff;
-  /* Model / preview (dry-run) movement — distinct from every live axis colour. */
-  --violet: #b98cff;
-  /* Runs analysis plots — a calm, desaturated (seaborn-"muted") palette, deliberately separate from
-     the vivid live --trace-* dock colours: the dock is glanceable, the plots are data-forward. */
-  --plot-1: #6f9bd8;  /* build   — muted steel blue */
-  --plot-2: #6cc08a;  /* feed    — muted green */
-  --plot-3: #a992d6;  /* printhead — muted purple */
-  --plot-4: #6fbcd6;  /* recoater — muted cyan */
-  --plot-warn: #d9756e;                    /* out-of-tolerance marks — muted brick red */
-  --plot-band: rgba(152, 165, 179, 0.10);  /* tolerance band fill — neutral, not semantic */
-  --image-bg: #000;
-  /* Slice-preview letterbox: white in both themes so the padding matches the CAD slice's own
-     white field and reads as one clean build-envelope square. */
-  --slice-bg: #ffffff;
-  --scrim: rgba(11, 14, 18, 0.85);
-  --danger-ink: #ffffff;
-  --font-ui: "IBM Plex Sans", system-ui, sans-serif;
-  --font-mono: "Space Mono", "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
-  /* A clean neutral sans for readability-critical identifiers (long run names) where the mono
-     face reads poorly bold-white-on-dark. Helvetica Neue on macOS, IBM Plex Sans / Arial elsewhere. */
-  --font-read: "Helvetica Neue", Helvetica, "IBM Plex Sans", Arial, system-ui, sans-serif;
-  --fs: 13px;
-  --space: 4px;
-  --radius: 8px;
-  --strip-w: 40px;
-  --rail-w: 400px;
-  --shadow: 0 12px 40px rgba(0, 0, 0, 0.55);
-  --dock-h: 260px;
-  --topbar-h: 40px;
-  --statusbar-h: 28px;
-}
-
-/* Light theme — activated by data-theme="light" on <html> (header toggle). Overrides ONLY colour
-   tokens; layout tokens/fonts inherit from :root. Media wells (camera/pip) stay dark on purpose.
-   NOTE: this is not a bare `:root{` block, so theme.test.ts's single-source :root check is intact. */
-:root[data-theme="light"] {
   color-scheme: light;
-  --bg: #eef1f5;
-  --bg-deep: #f7f9fb;
+  /* Console makeover (spec 2026-12-09): the RFAM slicer palette, light by default, one accent
+     (Formlabs blue). Semantic ok/warn/err are separate from the accent. */
+  --bg: #eef0f3;
+  --bg-deep: #f7f8fa;
   --panel: #ffffff;
-  --line: #e3e8ed;
-  --line-strong: #d3dae1;
+  --line: #e1e5ea;
+  --line-strong: #d5dae1;
   --line-control: #b7c0ca;
-  --fg: #2a3540;
+  --fg: #1d2430;
   --fg-strong: #0f151b;
-  --muted: #5c6874;
-  --label: #6c7883;
-  --faint: #98a2ac;
-  --accent: #b06f14;
-  --accent-ink: #1c1204;
-  --focus: #b06f14;
-  --live: #1a7f37;
-  --live-glow: 0 0 8px rgba(26, 127, 55, 0.45);
-  --live-glow-dim: 0 0 3px rgba(26, 127, 55, 0.3);
-  --live-bg: rgba(26, 127, 55, 0.12);
-  --warn: #9a6700;
-  --warn-bg: rgba(154, 103, 0, 0.12);
-  --err: #cf222e;
-  --err-bg: rgba(207, 34, 46, 0.10);
-  --err-btn: #cf3b2e;
-  --rec: #cf3b2e;
-  --trace-part: #1a7f37;
-  --trace-feed: #b06f14;
-  --trace-ph: #cf222e;
-  --trace-rc: #1f6feb;
+  --muted: #5b6472;
+  --label: #5b6472;
+  --faint: #8a93a0;
+  --accent: #085cff;
+  --accent-ink: #ffffff;
+  --accent-weak: #e6efff;
+  --focus: #085cff;
+  --hover: #f3f5f8;
+  --ok: #2f7d4f;
+  --ok-bg: #e7f4ec;
+  --live: #2f7d4f;
+  --live-glow: none;
+  --live-glow-dim: none;
+  --live-bg: #e7f4ec;
+  --warn: #8a4b00;
+  --warn-bg: #fff3de;
+  --err: #c62828;
+  --err-bg: #fdecec;
+  --err-btn: #c62828;
+  --rec: #c62828;
+  --trace-part: #2f9a5b;
+  --trace-feed: #e08a1e;
+  --trace-ph: #d9534f;
+  --trace-rc: #2b7de9;
   --violet: #7c3aed;
-  /* Runs analysis plots — seaborn "muted" on white (matplotlib's own values read as intended here). */
   --plot-1: #4c72b0;
   --plot-2: #55a868;
   --plot-3: #8172b3;
@@ -118,9 +54,76 @@
   --plot-warn: #c44e52;
   --plot-band: rgba(92, 104, 116, 0.09);
   --image-bg: #0b0e13;
+  --slice-bg: #ffffff;
   --scrim: rgba(11, 14, 18, 0.85);
   --danger-ink: #ffffff;
   --shadow: 0 8px 24px rgba(16, 22, 28, 0.12);
+  --shadow-panel: 0 1px 2px rgba(20, 30, 45, 0.06), 0 4px 16px rgba(20, 30, 45, 0.07);
+  --font-ui: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "Space Mono", "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  /* Readability-critical identifiers (long run names). */
+  --font-read: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --fs: 12.5px;
+  --space: 4px;
+  --radius: 8px;
+  --radius-panel: 12px;
+  --strip-w: 40px;
+  --rail-w: 400px;
+  --dock-h: 260px;
+  --topbar-h: 40px;
+  --statusbar-h: 28px;
+}
+
+/* Dark theme: activated by data-theme="dark" on <html> (header toggle). Overrides ONLY colour
+   tokens; layout tokens/fonts inherit from :root. Built for reading (AA contrast), not an inversion.
+   NOTE: this is not a bare `:root{` block, so theme.test.ts's single-source :root check is intact. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #13171d;
+  --bg-deep: #222934;
+  --panel: #1c222b;
+  --line: #2d3540;
+  --line-strong: #3a4450;
+  --line-control: #55606d;
+  --fg: #e8ecf1;
+  --fg-strong: #f5f7fa;
+  --muted: #a6b0bd;
+  --label: #a6b0bd;
+  --faint: #7b8594;
+  --accent: #5b8cff;
+  --accent-ink: #0b1020;
+  --accent-weak: rgba(91, 140, 255, 0.16);
+  --focus: #5b8cff;
+  --hover: #262e39;
+  --ok: #62c98f;
+  --ok-bg: rgba(98, 201, 143, 0.13);
+  --live: #62c98f;
+  --live-glow: none;
+  --live-glow-dim: none;
+  --live-bg: rgba(98, 201, 143, 0.13);
+  --warn: #f2c46d;
+  --warn-bg: rgba(242, 196, 109, 0.14);
+  --err: #ff8a8a;
+  --err-bg: rgba(255, 138, 138, 0.14);
+  --err-btn: #d93b3b;
+  --rec: #d93b3b;
+  --trace-part: #5fcf8a;
+  --trace-feed: #f0a548;
+  --trace-ph: #ff7b72;
+  --trace-rc: #6aa7ff;
+  --violet: #b98cff;
+  --plot-1: #6f9bd8;
+  --plot-2: #6cc08a;
+  --plot-3: #a992d6;
+  --plot-4: #6fbcd6;
+  --plot-warn: #d9756e;
+  --plot-band: rgba(152, 165, 179, 0.10);
+  --image-bg: #000000;
+  --slice-bg: #ffffff;
+  --scrim: rgba(11, 14, 18, 0.85);
+  --danger-ink: #ffffff;
+  --shadow: 0 12px 40px rgba(0, 0, 0, 0.55);
+  --shadow-panel: 0 1px 2px rgba(0, 0, 0, 0.3), 0 4px 16px rgba(0, 0, 0, 0.25);
 }
 
 @keyframes vpi-glow { 0%, 100% { box-shadow: var(--live-glow); } 50% { box-shadow: var(--live-glow-dim); } }

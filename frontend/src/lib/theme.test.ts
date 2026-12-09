@@ -41,6 +41,8 @@ const REQUIRED_TOKENS = [
   "--font-ui", "--font-mono", "--font-read",
   "--fs", "--space", "--radius",
   "--strip-w", "--rail-w", "--dock-h", "--topbar-h", "--statusbar-h",
+  // Console makeover (2026-12-09 spec): slicer panel shape + the semantic ok/hover/accent-weak set.
+  "--accent-weak", "--hover", "--ok", "--ok-bg", "--radius-panel", "--shadow-panel",
 ];
 
 test("theme.css :root defines exactly the spec's token set — nothing missing, nothing untracked", () => {
@@ -58,9 +60,44 @@ test("theme.css self-hosts IBM Plex via @font-face (no Google Fonts URLs)", () =
   assert.doesNotMatch(css, /fonts\.googleapis\.com|fonts\.gstatic\.com/);
 });
 
-test("live green and accent amber are the spec values", () => {
-  assert.match(rootBlock, /--live:\s*#5cff8a/i);
-  assert.match(rootBlock, /--accent:\s*#ffb454/i);
+function themeBlock(selector: RegExp): string {
+  const m = css.match(selector);
+  assert.ok(m, `theme block ${selector} not found`);
+  return m![1];
+}
+
+function tokenValue(block: string, name: string): string {
+  const m = block.match(new RegExp(`${name}:\\s*(#[0-9a-f]{6})\\b`, "i"));
+  assert.ok(m, `${name} is not a 6-digit hex in this block`);
+  return m![1];
+}
+
+// WCAG 2 relative luminance / contrast ratio.
+function luminance(hex: string): number {
+  const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+    .map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+}
+function contrast(a: string, b: string): number {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+test("light (default) accent is Formlabs blue #085cff and dark accent is #5b8cff", () => {
+  const darkBlock = themeBlock(/:root\[data-theme="dark"\]\s*{([^}]*)}/s);
+  assert.match(rootBlock, /--accent:\s*#085cff/i);
+  assert.match(darkBlock, /--accent:\s*#5b8cff/i);
+});
+
+test("body text meets WCAG AA 4.5:1 in both themes", () => {
+  const darkBlock = themeBlock(/:root\[data-theme="dark"\]\s*{([^}]*)}/s);
+  for (const [name, block] of [["light", rootBlock], ["dark", darkBlock]] as const) {
+    const fg = tokenValue(block, "--fg"), muted = tokenValue(block, "--muted");
+    for (const [label, surface] of [["--panel", tokenValue(block, "--panel")], ["--bg", tokenValue(block, "--bg")]]) {
+      assert.ok(contrast(fg, surface) >= 4.5, `${name}: --fg on ${label} is ${contrast(fg, surface).toFixed(2)}:1`);
+      assert.ok(contrast(muted, surface) >= 4.5, `${name}: --muted on ${label} is ${contrast(muted, surface).toFixed(2)}:1`);
+    }
+  }
 });
 
 test("every font url() referenced in theme.css exists under public/fonts as a real woff2 file", () => {
