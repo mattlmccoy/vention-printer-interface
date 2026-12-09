@@ -29,7 +29,7 @@ details > .body { margin-top: 12px; }
 .wordmark { font: 650 14px var(--font-ui); color: var(--fg-strong); white-space: nowrap; }
 .tabs { display: flex; align-items: center; gap: 12px; height: 100%; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 /* E-STOP must never be pushed off-screen: it and the icon buttons never shrink; the tabs scroll first. */
-.top > .estop, .top > .iconbtn, .top > .pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 999px; font: 600 11.5px var(--font-ui); border: 1px solid var(--line); color: var(--fg); white-space: nowrap; background: var(--panel); cursor: pointer; }
+.top > .estop, .top > .iconbtn, .top > .pill { flex: none; }
 @media (max-width: 1400px) { .wordmark .sub { color: var(--faint); font-weight: 400; font-size: 11px; margin-left: 8px; } .top { gap: 12px; } }
 /* grouped tabs: the BUILD sequence (Job·Priming·Print) sits in an accent-capable pill group; the
    rest (Control·Runs·Cameras) sit in a neutral group. Keeps the app's mono/uppercase family. */
@@ -58,7 +58,7 @@ details > .body { margin-top: 12px; }
 .iconbtn:hover { border-color: var(--line-strong); color: var(--fg); background: var(--hover); }
 .iconbtn.on { border-color: var(--accent); color: var(--accent); background: var(--accent-weak); }
 .iconbtn svg { width: 17px; height: 17px; }
-.pill { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 14px; font: 12px var(--font-ui); border: 1px solid var(--line-strong); color: var(--fg); white-space: nowrap; background: transparent; cursor: pointer; font-variant-numeric: tabular-nums; }
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 999px; font: 600 11.5px var(--font-ui); border: 1px solid var(--line); color: var(--fg); white-space: nowrap; background: var(--panel); cursor: pointer; }
 .pill.warn { border-color: transparent; background: var(--warn-bg); color: var(--warn); }
 .pill.err { border-color: transparent; background: var(--err-bg); color: var(--err); }
 .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--line-control); display: inline-block; }

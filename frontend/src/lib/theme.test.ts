@@ -187,3 +187,14 @@ test("selected/active states use the accent tint, not the warning tint", () => {
     .map((m) => m[1].trim());
   assert.deepEqual(mixed, []);
 });
+
+test("E-STOP and the top-bar buttons never shrink (and keep their own styles)", () => {
+  // Spec anti-goal: safety affordances must not become less prominent. The no-shrink rule keeps
+  // E-STOP on screen at 1280 px; it must only set flex, never restyle E-STOP or the icon buttons.
+  const styles = readFileSync(stylesPath, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const m = styles.match(/\.top > \.estop, \.top > \.iconbtn, \.top > \.pill\s*\{([^}]*)\}/);
+  assert.ok(m, "no-shrink rule for E-STOP / icon buttons / pills is missing");
+  assert.equal(m![1].trim().replace(/;$/, ""), "flex: none");
+  const iconSvg = styles.match(/\.iconbtn svg\s*\{([^}]*)\}/);
+  assert.ok(iconSvg && /width:\s*17px/.test(iconSvg[1]));
+});
