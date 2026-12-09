@@ -4,6 +4,7 @@ import { cleanMeteorMessage, formatMissing, formatVoltages, headTargets, parseMi
 import type { Gates } from "../../lib/format.ts";
 import type { StatusPayload } from "../../lib/telemetry.ts";
 import { MuteCard } from "../meteor/MuteCard.tsx";
+import { OutputsCard } from "../meteor/OutputsCard.tsx";
 import { mutedSummary } from "../../lib/mute.ts";
 import { HealthPanel } from "../meteor/HealthPanel.tsx";
 import { NozzleControls } from "../meteor/NozzleControls.tsx";
@@ -115,6 +116,7 @@ export function MeteorView({ status, gates }: { status: StatusPayload | null; ga
             <PrintheadCard busy={busy} baseHz={tel?.base_freq_hz ?? cfg?.tickle_freq_hz ?? null} onChanged={loadTel} />
             <QueueCard ov={ov} busy={busy} onChanged={loadOv} confirms={tel?.confirms ?? []} />
             <MuteCard busy={busy} onChanged={loadOv} />
+            <OutputsCard busy={busy} />
           </div>
         </div>
       )}

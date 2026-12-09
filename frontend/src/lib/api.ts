@@ -1,6 +1,7 @@
 /** REST client. Every state-changing call carries X-VPI-Client: 1 (the operator's cross-origin
  *  guard). Method + path per call are locked by api.test.ts so a Save can never silently 405. */
 
+import type { MeteorOutputs, OutputRule } from "./outputs.ts";
 import type { PrintCheckReport, PrintCheckSummary } from "./print_check.ts";
 import type { UsbHealth } from "./usb_health.ts";
 import { apiUrl, loadOperatorBase } from "./operator.ts";
@@ -419,6 +420,9 @@ export const api = {
   meteorPrintMode: (name: string) => req<unknown>("POST", "/api/meteor/print-mode", { name }),
   meteorCalibration: () => req<MeteorCalibration>("GET", "/api/meteor/calibration"),
   meteorHealth: () => req<MeteorHealth>("GET", "/api/meteor/health"),
+  meteorOutputs: () => req<MeteorOutputs>("GET", "/api/meteor/outputs"),
+  meteorOutputConfig: (n: number, name: string, rule: OutputRule) => req<MeteorOutputs>("PUT", `/api/meteor/outputs/${n}`, { name, rule }),
+  meteorOutputSet: (n: number, on: boolean, confirm_during_print = false) => req<MeteorOutputs>("POST", `/api/meteor/outputs/${n}/set`, { on, confirm_during_print }),
   meteorSafety: () => req<MeteorSafety>("GET", "/api/meteor/safety"),
   meteorSafetySet: (estop_stops_head: boolean) => req<MeteorSafety>("PUT", "/api/meteor/safety", { estop_stops_head }),
   meteorMute: (b: { pcc: number; hdc: number; head: number; part: "rows12" | "rows34" | "all"; on: boolean; confirm_during_print?: boolean }) =>

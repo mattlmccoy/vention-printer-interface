@@ -90,6 +90,7 @@ from vention_printer_interface.control.limits_store import load_limits, save_lim
 from vention_printer_interface.control.macros import MACROS, macro_steps
 from vention_printer_interface.control.meteor import HotFolderMeteorAdapter
 from vention_printer_interface.control.meteor_health import MeteorHealth
+from vention_printer_interface.control.meteor_outputs import MeteorOutputs
 from vention_printer_interface.control.meteor_remote_adapter import LOCAL_HOSTS, parse_path_map
 from vention_printer_interface.control.meteor_safety import MeteorSafety
 from vention_printer_interface.control.meteor_service import (
@@ -1275,6 +1276,16 @@ def create_app(
                 event_fn=events.append,
                 settings_path=root / ".meteor_safety.json",
             )
+            app.state.meteor_outputs = MeteorOutputs(
+                mclient,
+                connect_fn=meteor_svc.ensure_connected,
+                print_running_fn=lambda: printer.state
+                in (PrintState.RUNNING, PrintState.PAUSED),
+                cleaning_fn=lambda: meteor_svc.clean_running,
+                event_fn=events.append,
+                settings_path=root / ".meteor_outputs.json",
+            )
+            app.state.meteor_outputs.start()
         app.state.print_settings = load_print_settings(root, controller.limits)
         app.state.priming = load_priming(root, controller.limits)
         app.state.primed = load_primed(root)
@@ -1322,6 +1333,8 @@ def create_app(
                 app.state.overview_source.close()
             recorder.stop()
             controller.stop()
+            if getattr(app.state, "meteor_outputs", None) is not None:
+                app.state.meteor_outputs.stop()  # rule outputs off; manual ones are left alone
             if app.state.meteor_health is not None:
                 app.state.meteor_health.stop()  # disarms the watchdog: a restart keeps heads on
             if app.state.meteor is not None:
@@ -2185,6 +2198,7 @@ def create_app(
             event_fn=ev,
             cfg_path=meteor_cfg,
             health_fn=lambda: getattr(app.state, "meteor_health", None),
+            outputs_fn=lambda: getattr(app.state, "meteor_outputs", None),
             safety_fn=lambda: getattr(app.state, "meteor_safety", None),
         )
     )
