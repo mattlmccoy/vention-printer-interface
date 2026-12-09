@@ -22,9 +22,8 @@ from typing import Any
 
 import numpy as np
 
+from vention_printer_interface.analysis.nozzle_usage import XAAR_2002_NOZZLES
 from vention_printer_interface.jobs.tiff_writer import write_levels_tiff
-
-XAAR_2002_NOZZLES = 2000  # Xaar 2001+/2002: 2000 nozzles at 720 dpi (70.5 mm)
 
 
 def _px(mm: float, dpi: int) -> int:

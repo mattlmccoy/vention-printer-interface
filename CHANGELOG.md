@@ -3,6 +3,15 @@
 Notable changes to the Vention Printer Interface. Versions follow semantic versioning; each entry
 corresponds to a tagged merge to `main`.
 
+## v0.34.0 — 2026-12-09
+
+### Added
+- **Analysis → Nozzle check: which nozzles didn't fire.**
+  1. **Make a ladder test job** (`POST /api/nozzle-check/job`, written into the hot folder). Every nozzle in a span prints its own 2 mm dash. Nozzles are split into 16 interleaved steps along the scan, so neighbours in a step are 0.56 mm apart. There is a full bar at the start, and a partial end bar so the pattern has no mirror twin. The page is a 4-bpp WhiteIsZero TIFF with the eLab Pro / `meteor_rip` tag layout, so VPI and MetPrint treat it like a slice job.
+  2. **Print it as one layer**, with the pre-jet photo on.
+  3. **Check that run** (`GET /api/analysis/{run}/nozzle-check`). The ladder is placed on its bars (8 orientations plus a ±3 px fit), and each nozzle's dash is looked for in its step. The check reports the missing nozzles, unreadable steps and the dash spacing, or `too_coarse` (with the step count to use) when the camera can't separate neighbouring dashes.
+  4. **Add them to Meteor's missing-nozzle list**, merged with what's there and never replacing it, after an in-page confirmation.
+
 ## v0.33.0 — 2026-12-09
 
 ### Added
