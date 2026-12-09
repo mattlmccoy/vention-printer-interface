@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
-import { api, type MeteorCalibration, type MeteorCfg, type MeteorOverview, type MeteorTelemetry } from "../../lib/api.ts";
+import { api, type MeteorCalibration, type MeteorCfg, type MeteorOverview, type MeteorSafety, type MeteorTelemetry } from "../../lib/api.ts";
 import { cleanMeteorMessage, formatMissing, formatVoltages, headTargets, parseMissing, parseVoltages, voltageLabels } from "../../lib/meteor.ts";
 import type { Gates } from "../../lib/format.ts";
 import type { StatusPayload } from "../../lib/telemetry.ts";
+import { MuteCard } from "../meteor/MuteCard.tsx";
+import { mutedSummary } from "../../lib/mute.ts";
 import { HealthPanel } from "../meteor/HealthPanel.tsx";
 import { NozzleControls } from "../meteor/NozzleControls.tsx";
 import { SwathsPanel } from "../meteor/SwathsPanel.tsx";
@@ -26,13 +28,17 @@ export function MeteorView({ status, gates }: { status: StatusPayload | null; ga
   const [tab, setTab] = useState<Tab>("operate");
   const [tel, setTel] = useState<MeteorTelemetry | null>(null);
   const [ov, setOv] = useState<MeteorOverview | null>(null);
+  const [safety, setSafety] = useState<MeteorSafety | null>(null);
   const [cfg, setCfg] = useState<MeteorCfg | null>(null);
   const [cal, setCal] = useState<MeteorCalibration | null>(null);
   const [opOs, setOpOs] = useState<Os | null>(null);
   const busy = gates.printActive;
 
   const loadTel = () => api.meteorTelemetry().then(setTel).catch(() => setTel(null));
-  const loadOv = () => api.meteorOverview().then(setOv).catch(() => setOv(null));
+  const loadOv = () => {
+    api.meteorOverview().then(setOv).catch(() => setOv(null));
+    api.meteorSafety().then(setSafety).catch(() => setSafety(null));
+  };
   const loadCfg = () => api.meteorConfig().then(setCfg).catch(() => setCfg(null));
   // Each calibration read makes MetIndustrial log 3 harmless errors, so read it only on demand.
   const loadCal = () => api.meteorCalibration().then(setCal).catch(() => setCal(null));
@@ -85,6 +91,7 @@ export function MeteorView({ status, gates }: { status: StatusPayload | null; ga
         <nav className="mtr-tabs">{TABS.map(([k, label]) => <button key={k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{label}</button>)}</nav>
       </div>
       <StatusStrip tel={tel} ov={ov} busy={busy} onRefresh={() => { loadTel(); loadOv(); loadCfg(); }} />
+      {mutedSummary(safety) && <div className="lock" role="status" style={{ color: "var(--warn)", marginTop: 0 }}>{mutedSummary(safety)} Unmute in Operate › Mute.</div>}
 
       {tab === "operate" && (
         <div className="mtr-grid">
@@ -107,6 +114,7 @@ export function MeteorView({ status, gates }: { status: StatusPayload | null; ga
           <div className="mtr-col">
             <PrintheadCard busy={busy} baseHz={tel?.base_freq_hz ?? cfg?.tickle_freq_hz ?? null} onChanged={loadTel} />
             <QueueCard ov={ov} busy={busy} onChanged={loadOv} confirms={tel?.confirms ?? []} />
+            <MuteCard busy={busy} onChanged={loadOv} />
           </div>
         </div>
       )}

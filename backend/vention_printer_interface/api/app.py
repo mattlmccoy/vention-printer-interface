@@ -89,6 +89,7 @@ from vention_printer_interface.control.macros import MACROS, macro_steps
 from vention_printer_interface.control.meteor import HotFolderMeteorAdapter
 from vention_printer_interface.control.meteor_health import MeteorHealth
 from vention_printer_interface.control.meteor_remote_adapter import LOCAL_HOSTS, parse_path_map
+from vention_printer_interface.control.meteor_safety import MeteorSafety
 from vention_printer_interface.control.meteor_service import (
     DEFAULT_MANUAL_SPIT_COUNT,
     MeteorService,
@@ -1252,6 +1253,15 @@ def create_app(
                 settings_path=root / ".meteor_health.json",
             )
             app.state.meteor_health.start()
+            _health = app.state.meteor_health
+            app.state.meteor_safety = MeteorSafety(
+                mclient,
+                connect_fn=meteor_svc.ensure_connected,
+                heads_fn=lambda: _health.heads,
+                abort_fn=meteor_svc.abort,
+                event_fn=events.append,
+                settings_path=root / ".meteor_safety.json",
+            )
         app.state.print_settings = load_print_settings(root, controller.limits)
         app.state.priming = load_priming(root, controller.limits)
         app.state.primed = load_primed(root)
@@ -1580,6 +1590,11 @@ def create_app(
 
     @app.post("/api/estop")
     def estop() -> Any:
+        # Opt-in: also blank, abort and power off the printheads. Started first and on its own
+        # thread so the gantry stop below is never delayed by Meteor.
+        safety = getattr(app.state, "meteor_safety", None)
+        if safety is not None and safety.settings.estop_stops_head:
+            threading.Thread(target=safety.on_estop, name="estop-meteor", daemon=True).start()
         result = ctrl().estop()
         ev("estop", result)
         if not result["ok"]:
@@ -2157,6 +2172,7 @@ def create_app(
             event_fn=ev,
             cfg_path=meteor_cfg,
             health_fn=lambda: getattr(app.state, "meteor_health", None),
+            safety_fn=lambda: getattr(app.state, "meteor_safety", None),
         )
     )
 
