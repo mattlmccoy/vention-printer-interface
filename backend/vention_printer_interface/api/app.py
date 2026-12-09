@@ -30,6 +30,7 @@ from pathlib import Path
 from typing import Any, Literal
 from urllib.parse import quote
 
+import cv2
 import numpy as np
 from fastapi import FastAPI, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
@@ -45,6 +46,7 @@ from pydantic import BaseModel, Field
 
 from vention_printer_interface import __version__
 from vention_printer_interface.analysis import plotting
+from vention_printer_interface.analysis.diff_map import diff_image, encode_png, score_rows
 from vention_printer_interface.analysis.dimensional import (
     DEFAULTS,
     _read_mm_per_px,
@@ -3807,6 +3809,60 @@ def create_app(
             "capture_url": _vision_file_url(run, registered_rel),  # to overlay the heatmap on
             **report,
         }
+
+    # ---- diff map: what changed between two bed photos ---------------------------------------
+    _diff_cache: dict[tuple[str, str, str | None, float], dict[str, Any]] = {}
+
+    def _run_photo(run_dir: Path, rec: dict[str, Any] | None) -> np.ndarray | None:
+        if rec is None or not rec.get("registered"):
+            return None
+        p = (run_dir / str(rec["registered"])).resolve()
+        if run_dir.resolve() not in p.parents or not p.is_file():
+            return None
+        return cv2.imdecode(np.frombuffer(p.read_bytes(), np.uint8), cv2.IMREAD_GRAYSCALE)
+
+    def _photo_record(records: list[dict[str, Any]], layer: int, stage: str
+                      ) -> dict[str, Any] | None:
+        return next((r for r in records if int(r.get("layer", -1)) == layer
+                     and r.get("stage") == stage and r.get("registered")), None)
+
+    @app.get("/api/analysis/{run}/diff.png")
+    def analysis_diff_png(run: str, layer: int, stage: str = "post_jet",
+                          ref_stage: str | None = None, ref_layer: int | None = None,
+                          gain: float = Query(4.0, ge=0.5, le=32.0),
+                          max_w: int = Query(1280, ge=160, le=1920)) -> Response:
+        """The amplified difference (layer, stage) minus (ref_layer, ref_stage): mid-grey where
+        nothing changed. Default reference: the same layer's ref_stage if given, else the same
+        stage on the previous layer. Works on raw (uncalibrated) photos."""
+        run_dir = _run_dir_404(run)
+        records = read_manifest(run_dir)
+        rl = ref_layer if ref_layer is not None else (layer if ref_stage else layer - 1)
+        after = _run_photo(run_dir, _photo_record(records, layer, stage))
+        before = _run_photo(run_dir, _photo_record(records, rl, ref_stage or stage))
+        if after is None or before is None:
+            raise HTTPException(404, f"no {stage} photo for layer {layer} or no reference photo "
+                                     f"({ref_stage or stage}, layer {rl})")
+        img = diff_image(before, after, gain=gain, max_w=max_w)
+        return Response(encode_png(img), media_type="image/png",
+                        headers={"cache-control": "max-age=3600"})
+
+    @app.get("/api/analysis/{run}/diff-scores")
+    def analysis_diff_scores(run: str, stage: str = "post_jet",
+                             ref_stage: str | None = None) -> dict[str, Any]:
+        """Per layer, how much changed: stage vs ref_stage of the same layer, or (no ref_stage)
+        vs the same stage on the previous layer. Lists the run's stages for the pickers."""
+        run_dir = _run_dir_404(run)
+        records = read_manifest(run_dir)
+        stages = sorted({str(r.get("stage")) for r in records if r.get("registered")})
+        mpath = run_dir / "vision" / "manifest.json"
+        key = (str(run_dir), stage, ref_stage, mpath.stat().st_mtime if mpath.exists() else 0.0)
+        if key not in _diff_cache:
+            rows = score_rows(records, stage, ref_stage, lambda r: _run_photo(run_dir, r))
+            _diff_cache[key] = {"run": run, "stage": stage, "ref_stage": ref_stage,
+                                "stages": stages, "layers": rows}
+            while len(_diff_cache) > 32:
+                _diff_cache.pop(next(iter(_diff_cache)))
+        return _diff_cache[key]
 
     @app.get("/api/vision/runs/{run}/file")
     def vision_run_file(run: str, path: str) -> FileResponse:
