@@ -11,6 +11,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.25.1",
+    date: "2026-12-09",
+    changes: [
+      "When the browser sees no camera, the camera prompt now asks the operator's PC whether Windows can see the cameras. If their USB connection has failed (error code 43, \"device descriptor request failed\"), it says so, says when the cameras were last seen and what to replug, instead of pointing at browser permissions that can't help.",
+    ],
+  },
+  {
     version: "0.25.0",
     date: "2026-12-08",
     changes: [

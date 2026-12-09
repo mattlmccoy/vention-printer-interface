@@ -1,4 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { api } from "../lib/api.ts";
+import { usbHealthNote, type UsbHealth } from "../lib/usb_health.ts";
 import { cameraErrorMessage, needsCameraPermission, requestCameraPermission } from "../lib/webcam.ts";
 
 /** Shown in place of an empty camera picker. Explains WHY no cameras are listed and, when the
@@ -21,6 +23,12 @@ export function CameraAccessPrompt({
   // Offer the grant when labels are hidden, and also when the browser lists no cameras at all (some
   // browsers hide the whole list until permission) — a failure then reports its exact reason.
   const showGrant = hidden || !anyCam;
+  // When the browser sees no camera, ask the operator whether Windows does: a USB failure (code 43)
+  // is something no permission can fix, so say that instead of the generic hint.
+  const [usb, setUsb] = useState<UsbHealth | null>(null);
+  const checkUsb = () => { api.visionUsbHealth().then(setUsb).catch(() => setUsb(null)); };
+  useEffect(() => { if (!anyCam) checkUsb(); }, [anyCam]);
+  const usbNote = usbHealthNote(usb);
 
   const grant = async () => {
     if (!md?.getUserMedia) return;
@@ -31,6 +39,7 @@ export function CameraAccessPrompt({
       onGranted();
     } catch (e) {
       setError(cameraErrorMessage(e));
+      checkUsb();
     } finally {
       setBusy(false);
     }
@@ -46,7 +55,7 @@ export function CameraAccessPrompt({
 
   return (
     <div className="cam-access-prompt" style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-      <span className="hint" style={{ marginTop: 0 }}>{why}</span>
+      <span className="hint" style={{ marginTop: 0 }}>{usbNote ?? why}</span>
       {showGrant && (
         <button
           className="small"

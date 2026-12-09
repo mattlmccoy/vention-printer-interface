@@ -228,6 +228,7 @@ from vention_printer_interface.vision.registration import (
     view_tilt_deg,
 )
 from vention_printer_interface.vision.store import read_manifest, write_overview_frame
+from vention_printer_interface.vision.usb_health import usb_camera_health
 from vention_printer_interface.vision.uvc_backend import MacUvcBackend, UvcBackend
 from vention_printer_interface.vision.validation_view import (
     annotate_validation,
@@ -2810,6 +2811,13 @@ def create_app(
             "overview": _spec_to_settings(camera_config.overview),
             "science": _spec_to_settings(camera_config.science),
         }
+
+    @app.get("/api/vision/usb-health")
+    def vision_usb_health() -> dict[str, Any]:
+        """Windows: are the cameras visible to Windows at all? Names a USB failure (code 43,
+        cameras last seen at ...) that no browser permission can fix. {"supported": false}
+        elsewhere."""
+        return usb_camera_health()
 
     @app.get("/api/vision/devices")
     def vision_devices() -> dict[str, Any]:
