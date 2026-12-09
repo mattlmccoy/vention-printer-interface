@@ -56,6 +56,12 @@ from vention_printer_interface.analysis.dimensional import (
     load_report,
 )
 from vention_printer_interface.analysis.lane_b import analyze_lane_b_from_pngs
+from vention_printer_interface.analysis.nozzle_usage import (
+    image_offset_px,
+    job_usage,
+    parse_missing,
+    usage_map_png,
+)
 from vention_printer_interface.analysis.print_check import check_layer, overlay_png
 from vention_printer_interface.api.autocal_routes import register_autocal_routes
 from vention_printer_interface.api.calibration_history_routes import (
@@ -2275,6 +2281,62 @@ def create_app(
             media_type="image/png",
             headers={"Cache-Control": "no-cache", "ETag": f'"{folder}-{layer}"'},
         )
+
+    # ---- nozzle coverage: which head nozzles a job uses ---------------------------------------
+    _nozzle_cache: dict[tuple[Any, ...], dict[str, Any]] = {}
+    _meteor_cal: dict[str, Any] = {"t": 0.0, "cal": None}
+
+    def _meteor_calibration() -> dict[str, Any] | None:
+        """Meteor's calibration (missing nozzles, image position), cached 60 s. Each read makes
+        MetIndustrial log routine errors, so don't poll it."""
+        svc = app.state.meteor
+        if svc is None:
+            return None
+        if time.monotonic() - _meteor_cal["t"] > 60.0:
+            try:
+                svc.ensure_connected()
+                _meteor_cal["cal"] = svc.client.get_calibration()
+            except Exception as exc:  # noqa: BLE001 - coverage still works without Meteor
+                log.info("nozzle coverage: no Meteor calibration (%s)", exc)
+                _meteor_cal["cal"] = None
+            _meteor_cal["t"] = time.monotonic()
+        cal = _meteor_cal["cal"]
+        return cal if isinstance(cal, dict) else None
+
+    def _nozzle_usage(folder: str, missing: str | None, keep_arrays: bool = False
+                      ) -> dict[str, Any]:
+        job = next((j for j in jobs.scan() if j.dir.name == folder), None)
+        if job is None:
+            raise HTTPException(404, f"no job folder {folder!r}")
+        cal = _meteor_calibration()
+        if missing is not None:
+            miss, source = parse_missing(missing), "query"
+        elif cal is not None:
+            miss, source = parse_missing(cal.get("MissingNozzles")), "meteor"
+        else:
+            miss, source = [], "none"
+        offset = image_offset_px(cal.get("ImagePositions"), job.dpi) if cal else 0
+        mtime = max((pg.stat().st_mtime for pg in job.pages), default=0.0)
+        key = (folder, mtime, tuple(miss), offset, keep_arrays)
+        if key not in _nozzle_cache:
+            res = job_usage(job, y_offset_px=offset, missing=miss, keep_arrays=keep_arrays)
+            res["missing_source"] = source
+            res["offset_source"] = "meteor" if cal else "assumed 0"
+            _nozzle_cache[key] = res
+            while len(_nozzle_cache) > 16:
+                _nozzle_cache.pop(next(iter(_nozzle_cache)))
+        return _nozzle_cache[key]
+
+    @app.get("/api/jobs/by-folder/{folder}/nozzle-usage")
+    def job_nozzle_usage(folder: str, missing: str | None = None) -> dict[str, Any]:
+        """Which head nozzles each layer uses, and where missing nozzles (Meteor's list, or a
+        what-if list "head:nozzle,...") hit the part."""
+        return {k: v for k, v in _nozzle_usage(folder, missing).items() if not k.startswith("_")}
+
+    @app.get("/api/jobs/by-folder/{folder}/nozzle-usage.png")
+    def job_nozzle_usage_png(folder: str, missing: str | None = None) -> Response:
+        return Response(usage_map_png(_nozzle_usage(folder, missing, keep_arrays=True)),
+                        media_type="image/png")
 
     @app.get("/api/jobs/by-folder/{folder}/preview.png")
     def job_preview_by_folder(folder: str) -> Response:

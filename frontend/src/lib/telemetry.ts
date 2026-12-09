@@ -60,6 +60,8 @@ export interface PrintSnap {
   n_steps: number;
   phase: string;
   layer: number;
+  /** The slice page (1-based CAD layer) being printed; null before the first printing layer. */
+  print_layer?: number | null;
   n_layers: number;
   part_height_mm: number;
   elapsed_s: number;

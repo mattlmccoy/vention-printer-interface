@@ -17,6 +17,8 @@ async function last(fn: () => Promise<unknown>): Promise<Call> { await fn(); ret
 test("every route: method + path + body locked", async () => {
   const cases: Array<[() => Promise<unknown>, string, string, unknown]> = [
     [() => api.health(), "GET", "/api/health", undefined],
+    [() => api.nozzleUsage("a b"), "GET", "/api/jobs/by-folder/a%20b/nozzle-usage", undefined],
+    [() => api.nozzleUsage("j", "1:300"), "GET", "/api/jobs/by-folder/j/nozzle-usage?missing=1%3A300", undefined],
     [() => api.diffScores("r", "post_heat", "post_jet"), "GET", "/api/analysis/r/diff-scores?stage=post_heat&ref_stage=post_jet", undefined],
     [() => api.diffScores("r", "post_jet", null), "GET", "/api/analysis/r/diff-scores?stage=post_jet", undefined],
     [() => api.printCheck("r 1", 5, "a/b"), "GET", "/api/analysis/r%201/print-check?layer=5&folder=a%2Fb", undefined],

@@ -11,6 +11,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.32.0",
+    date: "2026-12-09",
+    changes: [
+      "Meteor → Nozzle coverage: which head nozzles each layer of a job uses, and where missing nozzles (Meteor's list or a what-if list) would hit the part.",
+      "Meteor → Printhead live: what the head is printing now (layer, slice, nozzle band, swaths) beside its health (temperature, errors, mute, watchdog, fire frequency).",
+    ],
+  },
+  {
     version: "0.31.0",
     date: "2026-12-09",
     changes: [

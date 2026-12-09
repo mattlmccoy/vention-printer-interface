@@ -105,6 +105,9 @@ class PrintController:
         self._started_at = 0.0
         self._finished_at: float | None = None
         self._layer = 0
+        # The slice page (1-based CAD layer) being printed, for the live printhead panel; None
+        # before the first printing layer (precoat).
+        self._print_layer: int | None = None
         self._phase = ""
         self._height = 0.0
 
@@ -391,6 +394,11 @@ class PrintController:
 
     def _issue(self, step: Step, now: float) -> tuple[str, dict[str, Any]] | None:
         self._phase, self._layer, self._height = step.phase, step.layer, step.part_height_mm
+        if step.print_layer is not None:
+            self._print_layer = step.print_layer
+        elif step.phase == "printing" and self.plan is not None:
+            # Only capture/Meteor steps carry print_layer; the rest of a printing layer derives it.
+            self._print_layer = step.layer - self.plan.thin_precoat.n_layers
         try:
             if step.kind == "home_all":
                 self._c.home_all()
@@ -478,6 +486,7 @@ class PrintController:
                 "n_steps": len(self.steps),
                 "phase": self._phase,
                 "layer": self._layer,
+                "print_layer": self._print_layer,
                 "n_layers": self.plan.total_layers if self.plan else 0,
                 "part_height_mm": self._height,
                 "elapsed_s": round(elapsed, 1),
