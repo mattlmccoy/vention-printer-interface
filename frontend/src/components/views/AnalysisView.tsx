@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { api, type DimensionalReport, type LaneBReport, type RunMeta } from "../../lib/api.ts";
 import { PrintCheckCard } from "../PrintCheckCard.tsx";
+import { NozzleCheckCard } from "../NozzleCheckCard.tsx";
 import type { Gates } from "../../lib/format.ts";
 import { analysisStatusKind, analysisStatusMessage, calibrationChip, compensationRows, featureTiles, roiEditPrompt } from "../../lib/analysis.ts";
 import { roiBoxesFromCircle, type Circle } from "../../lib/roi.ts";
@@ -330,6 +331,7 @@ export function AnalysisView({ gates, call, base }: { gates: Gates; call: Call; 
 
               <LaneBCard run={sel} base={base} gates={gates} />
               <PrintCheckCard run={sel} base={base} gates={gates} />
+              <NozzleCheckCard run={sel} gates={gates} />
 
               <div className="card">
                 <h3>provenance</h3>
