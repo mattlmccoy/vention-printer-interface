@@ -3,6 +3,12 @@
 Notable changes to the Vention Printer Interface. Versions follow semantic versioning; each entry
 corresponds to a tagged merge to `main`.
 
+## v0.28.0 — 2026-12-09
+
+### Added
+- **Meteor → Operate → Mute.** Blank head 1's rows 1–2, rows 3–4 or the whole head, even mid-print (Meteor's force-white signal; on the HDC-2H2001 the signal's row bits select row pairs). A muted part prints blank until unmuted. Meteor doesn't report this state, so the console shows what VPI set, with a banner across the Meteor page while anything prints blank. Mid-print changes ask for confirmation.
+- **E-STOP also stops the heads (opt-in, off by default).** When on, E-STOP also blanks every driver board, aborts the Meteor job and powers the heads off. Each step runs even if another fails, and all of it runs on its own thread, started before the gantry stop, so the gantry is never delayed. The last E-STOP's steps and any errors are shown under Operate → Mute.
+
 ## v0.27.0 — 2026-12-09
 
 ### Added

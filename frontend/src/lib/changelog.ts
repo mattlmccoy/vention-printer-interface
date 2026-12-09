@@ -11,6 +11,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.28.0",
+    date: "2026-12-09",
+    changes: [
+      "Meteor → Operate → Mute: blank head rows 1–2, rows 3–4 or the whole head, even mid-print, until unmuted; a banner shows while anything prints blank.",
+      "Optional: E-STOP also blanks the heads, aborts the Meteor job and powers the heads off, alongside stopping the gantry (Operate → Mute → E-STOP).",
+    ],
+  },
+  {
     version: "0.27.0",
     date: "2026-12-09",
     changes: [

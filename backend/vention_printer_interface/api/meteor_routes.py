@@ -21,6 +21,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from vention_printer_interface.control.meteor_health import WATCHDOG_MAX_S, MeteorHealth
+from vention_printer_interface.control.meteor_safety import PARTS, MeteorSafety
 from vention_printer_interface.control.meteor_service import METEOR_APPS, MeteorService
 from vention_printer_interface.meteor_remote import MeteorError, Operate, Sig
 from vention_printer_interface.meteor_remote.cfg import (
@@ -60,6 +61,18 @@ class QueueBody(ConfirmBody):
     jobid: str = ""
 
 
+class SafetyBody(BaseModel):
+    estop_stops_head: bool
+
+
+class MuteBody(ConfirmBody):
+    pcc: int = Field(1, ge=1, le=16)
+    hdc: int = Field(1, ge=1, le=8)
+    head: int = Field(1, ge=1, le=4)
+    part: str = Field("all", pattern="^(" + "|".join(PARTS) + ")$")
+    on: bool
+
+
 class ModeBody(BaseModel):
     name: str
 
@@ -96,6 +109,7 @@ def build_meteor_router(
     event_fn: Callable[[str, dict[str, Any] | None], None],
     cfg_path: Path | None = None,
     health_fn: Callable[[], MeteorHealth | None] = lambda: None,
+    safety_fn: Callable[[], MeteorSafety | None] = lambda: None,
 ) -> APIRouter:
     r = APIRouter(prefix="/api/meteor")
 
@@ -188,6 +202,42 @@ def build_meteor_router(
         if h is None:
             raise HTTPException(409, "head health monitor not running")
         return h
+
+    # ---------------------------------------------------------------- mute + e-stop
+    def safety() -> MeteorSafety:
+        s = safety_fn()
+        if s is None:
+            raise HTTPException(409, "head safety not available (no Meteor connection)")
+        return s
+
+    @r.get("/safety")
+    def get_safety() -> dict[str, Any]:
+        """Muted head parts (as set by VPI) and whether E-STOP also stops the heads."""
+        return safety().snapshot()
+
+    @r.put("/safety")
+    def put_safety(body: SafetyBody) -> dict[str, Any]:
+        safety().set_settings(body.estop_stops_head)
+        event_fn("meteor_safety", {"estop_stops_head": body.estop_stops_head})
+        return safety().snapshot()
+
+    @r.post("/mute")
+    def mute(body: MuteBody) -> dict[str, Any]:
+        """Force white (blank) one head part, or clear it. Works mid-print, with confirmation."""
+        guard(body, ("mute" if body.on else "unmute") + " the head")
+        s = safety()
+        try:
+            call(lambda: s.set_mute(body.pcc, body.hdc, body.head, body.part, body.on))
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        return s.snapshot()
+
+    @r.post("/unmute-all")
+    def unmute_all(body: ConfirmBody | None = None) -> dict[str, Any]:
+        guard(body, "unmute the heads")
+        s = safety()
+        call(s.unmute_all)
+        return s.snapshot()
 
     @r.get("/health")
     def get_health() -> dict[str, Any]:

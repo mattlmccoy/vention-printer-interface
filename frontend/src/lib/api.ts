@@ -307,6 +307,13 @@ export interface VisionCaptureSidecar {
   calibration?: { version?: string | null } | null;
 }
 
+/** Meteor › Operate › Mute: head parts printing blank (as VPI set them) and the E-STOP option. */
+export type MeteorSafety = {
+  estop_stops_head: boolean;
+  muted: { pcc: number; hdc: number; whole_board: boolean; parts: { head: number; part: "rows12" | "rows34" | "all" }[] }[];
+  last_estop: { t: number; steps: { step: string; ok: boolean; error: string | null; ms: number }[] } | null;
+};
+
 export const api = {
   health: () => req<Health>("GET", "/api/health"),
   remoteStatus: () => req<RemoteStatus>("GET", "/api/remote/status"),
@@ -407,6 +414,11 @@ export const api = {
   meteorPrintMode: (name: string) => req<unknown>("POST", "/api/meteor/print-mode", { name }),
   meteorCalibration: () => req<MeteorCalibration>("GET", "/api/meteor/calibration"),
   meteorHealth: () => req<MeteorHealth>("GET", "/api/meteor/health"),
+  meteorSafety: () => req<MeteorSafety>("GET", "/api/meteor/safety"),
+  meteorSafetySet: (estop_stops_head: boolean) => req<MeteorSafety>("PUT", "/api/meteor/safety", { estop_stops_head }),
+  meteorMute: (b: { pcc: number; hdc: number; head: number; part: "rows12" | "rows34" | "all"; on: boolean; confirm_during_print?: boolean }) =>
+    req<MeteorSafety>("POST", "/api/meteor/mute", b),
+  meteorUnmuteAll: (confirm_during_print = false) => req<MeteorSafety>("POST", "/api/meteor/unmute-all", { confirm_during_print }),
   meteorSetRules: (pause_on_error: boolean, temp_limit_c: number | null) => req<MeteorHealth>("PUT", "/api/meteor/health/rules", { pause_on_error, temp_limit_c }),
   meteorWatchdog: (enabled: boolean, timeout_s: number) => req<MeteorHealth>("PUT", "/api/meteor/watchdog", { enabled, timeout_s }),
   meteorRediscover: () => req<MeteorHealth>("POST", "/api/meteor/health/rediscover"),
