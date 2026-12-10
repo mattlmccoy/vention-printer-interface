@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "../../lib/api.ts";
 import { RULE_LABEL, stateText, type MeteorOutputs, type OutputRule } from "../../lib/outputs.ts";
 import { ConfirmButton, Result, useAction } from "./ui.tsx";
+import { useTabActive } from "./tabActive.ts";
 
 /** Operate › Outputs: the PCC's four spare GPIO outputs. Name what each drives; switch it by hand,
  *  or let a rule drive it (on while printing / during a timed clean). Meteor doesn't report output
@@ -12,7 +13,9 @@ export function OutputsCard({ busy }: { busy: boolean }) {
   const [state, run] = useAction();
 
   const load = () => api.meteorOutputs().then((r) => { setO(r); }).catch(() => setO(null));
-  useEffect(() => { load(); const t = setInterval(load, 3000); return () => clearInterval(t); }, []);
+  const active = useTabActive();
+  // hidden Meteor tab: keep the last data, don't poll
+  useEffect(() => { if (!active) return; load(); const t = setInterval(load, 3000); return () => clearInterval(t); }, [active]);
 
   const done = (r: unknown) => { setO(r as MeteorOutputs); return ""; };
   const save = (n: number, name: string, rule: OutputRule) =>

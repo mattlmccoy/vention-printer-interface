@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "../../lib/api.ts";
 import { agreementLevel, fmtAccel, fmtMm, fmtMs, fmtPpm, fmtSpeed, type EncoderLive } from "../../lib/encoder.ts";
 import { EncoderChart } from "./EncoderChart.tsx";
+import { useTabActive } from "../meteor/tabActive.ts";
 
 const LVL = { ok: "var(--live)", warn: "var(--warn)", err: "var(--err)" } as const;
 
@@ -10,7 +11,9 @@ const LVL = { ok: "var(--live)", warn: "var(--warn)", err: "var(--err)" } as con
 export function EncoderLiveCard() {
   const [d, setD] = useState<EncoderLive | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const active = useTabActive();
   useEffect(() => {
+    if (!active) return;  // hidden Meteor tab: keep the last data, don't poll
     let live = true;
     const load = () => api.meteorEncoder()
       .then((r) => { if (live) { setD(r); setErr(null); } })
@@ -18,7 +21,7 @@ export function EncoderLiveCard() {
     load();
     const t = setInterval(load, 1000);
     return () => { live = false; clearInterval(t); };
-  }, []);
+  }, [active]);
 
   if (!d) return <div className="mtr-card"><h3>Encoder vs gantry</h3><div className="mtr-empty">{err ?? "Reading…"}</div></div>;
   if (d.state === "off") return <div className="mtr-card"><h3>Encoder vs gantry</h3><div className="mtr-empty">{d.error}</div></div>;

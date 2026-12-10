@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api, type MeteorCalibration, type MeteorCfg, type MeteorOverview, type MeteorSafety, type MeteorTelemetry } from "../../lib/api.ts";
 import { cleanMeteorMessage, formatMissing, formatVoltages, headTargets, parseMissing, parseVoltages, voltageLabels } from "../../lib/meteor.ts";
 import type { Gates } from "../../lib/format.ts";
@@ -16,6 +16,7 @@ import { Toggle } from "../Toggle.tsx";
 import { CopyCmd } from "../UpdatePanel.tsx";
 import { osFromPlatform, type Os } from "../../lib/update.ts";
 import type { Call } from "./types.ts";
+import { TabActive } from "../meteor/tabActive.ts";
 
 type Tab = "live" | "operate" | "health" | "swaths" | "nozzles" | "tune" | "setup";
 type Nested = Record<string, Record<string, string>>;
@@ -29,6 +30,20 @@ const clock = (t: number) => new Date(t * 1000).toLocaleTimeString([], { hour: "
  *  (vpi-serve --meteor-host), which interlocks every spit and blocks risky actions mid-print. */
 export function MeteorView({ status, gates, base = "" }: { status: StatusPayload | null; gates: Gates; call: Call; base?: string }) {
   const [tab, setTab] = useState<Tab>("operate");
+  // Tabs already opened stay mounted (hidden) so switching back doesn't reload them or lose their
+  // state; their polling pauses while hidden (TabActive).
+  const [seen, setSeen] = useState<ReadonlySet<Tab>>(() => new Set<Tab>(["operate"]));
+  const pageRef = useRef<HTMLDivElement>(null);
+  const show = (k: Tab) => {
+    setTab(k);
+    setSeen((s) => (s.has(k) ? s : new Set(s).add(k)));
+    pageRef.current?.scrollTo(0, 0);  // the tabs share one scroller: start each tab at the top
+  };
+  const pane = (k: Tab, node: ReactNode) => seen.has(k) && (
+    <TabActive.Provider key={k} value={tab === k}>
+      <div className="mtr-pane" hidden={tab !== k}>{node}</div>
+    </TabActive.Provider>
+  );
   const [tel, setTel] = useState<MeteorTelemetry | null>(null);
   const [ov, setOv] = useState<MeteorOverview | null>(null);
   const [safety, setSafety] = useState<MeteorSafety | null>(null);
@@ -87,16 +102,16 @@ export function MeteorView({ status, gates, base = "" }: { status: StatusPayload
 
   const targets = headTargets(cfg?.head_drivers ?? []);
   return (
-    <div className="mtr">
+    <div className="mtr" ref={pageRef}>
       <div className="mtr-head">
         <h2>Meteor control</h2>
         {busy && <span className="chip warn">print in progress</span>}
-        <nav className="mtr-tabs">{TABS.map(([k, label]) => <button key={k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{label}</button>)}</nav>
+        <nav className="mtr-tabs">{TABS.map(([k, label]) => <button key={k} className={tab === k ? "on" : ""} onClick={() => show(k)}>{label}</button>)}</nav>
       </div>
       <StatusStrip tel={tel} ov={ov} busy={busy} onRefresh={() => { loadTel(); loadOv(); loadCfg(); }} />
       {mutedSummary(safety) && <div className="lock" role="status" style={{ color: "var(--warn)", marginTop: 0 }}>{mutedSummary(safety)} Unmute in Operate › Mute.</div>}
 
-      {tab === "operate" && (
+      {pane("operate", (
         <div className="mtr-grid">
           <div className="mtr-card">
             <h3>Clear nozzles</h3>
@@ -121,29 +136,29 @@ export function MeteorView({ status, gates, base = "" }: { status: StatusPayload
             <OutputsCard busy={busy} />
           </div>
         </div>
-      )}
+      ))}
 
-      {tab === "live" && <PrintheadLivePanel status={status} />}
+      {pane("live", <PrintheadLivePanel status={status} />)}
 
-      {tab === "health" && <HealthPanel />}
+      {pane("health", <HealthPanel />)}
 
-      {tab === "swaths" && <SwathsPanel />}
+      {pane("swaths", <SwathsPanel />)}
 
-      {tab === "nozzles" && <NozzleCoveragePanel base={base} />}
+      {pane("nozzles", <NozzleCoveragePanel base={base} />)}
 
-      {tab === "tune" && (
+      {pane("tune", (
         <div className="mtr-grid">
           <VoltageCard cal={cal} cfg={cfg} busy={busy} onSaved={setCal} />
           <MissingNozzlesCard cal={cal} busy={busy} onSaved={setCal} />
         </div>
-      )}
+      ))}
 
-      {tab === "setup" && (
+      {pane("setup", (
         <div className="mtr-grid">
           <WaveformCard cfg={cfg} busy={busy} onSaved={setCfg} canRestart={Boolean(tel?.local && tel?.app)} />
           <SystemCard cfg={cfg} cal={cal} />
         </div>
-      )}
+      ))}
     </div>
   );
 }
