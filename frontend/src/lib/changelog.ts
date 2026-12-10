@@ -11,6 +11,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.41.0",
+    date: "2026-12-09",
+    changes: [
+      "Printing without the PD sensor: with page trigger \"software PD at the park\", every pass parks at one known position, VPI checks it's stopped there (± 0.25 mm), then fires the product detect, so each pass is counted on the encoder from the same place. Jobs with several pages per layer now print under Meteor control, one page per jet pass. Placement counts Image X from the park.",
+    ],
+  },
+  {
     version: "0.40.0",
     date: "2026-12-10",
     changes: [

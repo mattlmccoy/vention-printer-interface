@@ -64,6 +64,7 @@ export interface PrintSettings {
   // Meteor Remote API control (OFF by default; mirrors the backend). The purge position is the spittoon.
   meteor_control: boolean;
   meteor_trigger: string; // "external" | "force_pd"
+  pd_park_mm: number | null; // force_pd: where the printhead parks for every software PD (null = printhead start)
   spit_count: number; // fires per nozzle at each purge window; 0 = no spit
   spit_settle_s: number;
   meteor_confirm_timeout_s: number;
@@ -124,7 +125,7 @@ export const DEFAULT_PLAN: PrintSettings = {
   heater_home_mm: 5, heater_start_mm: 425, heater_end_mm: 600,
   printhead_home_mm: 5, printhead_end_mm: 900, printhead_multipass_return_mm: 250, printhead_start_mm: 250, part_max_mm: 72, build_piston_max_mm: 72, feed_piston_max_mm: 72,
   purge_dwell_s: 0, purge_mode: "per_layer", purge_every_n_layers: 5, purge_position_mm: null,
-  meteor_control: false, meteor_trigger: "external", spit_count: 0, spit_settle_s: 0.2, meteor_confirm_timeout_s: 30,
+  meteor_control: false, meteor_trigger: "external", pd_park_mm: null, spit_count: 0, spit_settle_s: 0.2, meteor_confirm_timeout_s: 30,
   heater_speed: 50, heater_accel: 250, n_heater_passes: 1,
   heater_enabled: false, settle_s: 1, feed_backlash_mm: 0, build_backlash_mm: 0, absolute_layer_seat: false, feed_fast_speed: 5, feed_fast_accel: 30,
   capture_stages: false, capture_stages_enabled: ["pre_jet", "post_jet", "post_heat"],
@@ -134,6 +135,11 @@ export const DEFAULT_PLAN: PrintSettings = {
 export type StepKind = "home" | "set_speed" | "set_accel" | "move_abs" | "move_rel" | "seat_part" | "wait" | "dwell" | "await_capture" | "heater" | "mark"
   | "meteor_arm" | "meteor_spit" | "meteor_trigger" | "meteor_confirm" | "meteor_end";
 export const METEOR_TRIGGERS = ["external", "force_pd"] as const;
+
+/** Where the printhead parks for a software product detect (backend pd_park_position). */
+export function pdParkPosition(p: PrintSettings): number {
+  return p.pd_park_mm ?? p.printhead_start_mm;
+}
 
 /** Where the purge/spit window holds the printhead (backend purge_position): the spittoon. */
 export function purgePosition(p: PrintSettings): number {
@@ -182,10 +188,10 @@ export function validate(p: PrintSettings, travelMax: Record<number, number> = {
     if (v < 0 || v > hi) reasons.push(`${label}=${v} outside axis ${axis} travel [0, ${hi}]`);
   }
   if (totalLayers(p) === 0) reasons.push("no layers to print");
-  if (p.meteor_control && p.n_jet_passes !== 1)
-    reasons.push(`Meteor control queues one page per printing layer, so n_jet_passes must be 1 (got ${p.n_jet_passes}); multipass pages are the per-layer-jet-pages spec`);
   if (p.meteor_control && !(METEOR_TRIGGERS as readonly string[]).includes(p.meteor_trigger))
     reasons.push(`meteor_trigger must be one of ${METEOR_TRIGGERS.join(", ")}`);
+  if (p.meteor_control && p.meteor_trigger === "force_pd" && pdParkPosition(p) >= p.printhead_end_mm)
+    reasons.push(`the software-PD park (${pdParkPosition(p)} mm) must be before the end of the jet pass (${p.printhead_end_mm} mm): the image is counted from there`);
   return reasons;
 }
 
@@ -342,7 +348,14 @@ export function compilePrint(plan: PrintSettings): Step[] {
           }
           if (plan.purge_dwell_s > 0) add(name, layerNo, "dwell", null, plan.purge_dwell_s, "nozzle purge");
         }
-        if (plan.meteor_control) add(name, layerNo, "meteor_trigger", null, null, "trigger page");
+        if (plan.meteor_control) {
+          if (plan.meteor_trigger === "force_pd") {
+            // software PD: park at ONE known position every pass (the executor checks it's there)
+            add(name, layerNo, "move_abs", PRINTHEAD, pdParkPosition(plan), "PD park");
+            add(name, layerNo, "wait");
+            add(name, layerNo, "meteor_trigger", PRINTHEAD, pdParkPosition(plan), "trigger page");
+          } else add(name, layerNo, "meteor_trigger", null, null, "trigger page");
+        }
         add(name, layerNo, "move_abs", PRINTHEAD, plan.printhead_end_mm);
         add(name, layerNo, "wait");
         if (plan.meteor_control) add(name, layerNo, "meteor_confirm", null, plan.meteor_confirm_timeout_s, "confirm page printed");

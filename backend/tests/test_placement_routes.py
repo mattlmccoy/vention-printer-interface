@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -12,6 +13,7 @@ from fastapi.testclient import TestClient
 
 from vention_printer_interface.analysis.nozzle_ladder import write_ladder_job
 from vention_printer_interface.api.placement_routes import build_placement_router, page_footprint_mm
+from vention_printer_interface.control.print_settings import PrintSettings
 from vention_printer_interface.jobs.store import JobStore
 from vention_printer_interface.meteor_remote import MeteorError
 
@@ -45,6 +47,7 @@ class Rig:
         self.selected: Any = self.job
         self.meteor: Any = self.svc
         self.printing = False
+        self.plan = PrintSettings()  # sensor mode (no Meteor control) by default
         self.scale = 0.0
         self.snapshot: dict[str, Any] = {"telemetry": {
             "positions": {"3": 495.0}, "referenced": {"3": True}, "motion_complete": {"3": True}}}
@@ -55,6 +58,7 @@ class Rig:
             folder_fn=lambda: self.folder, job_fn=lambda: self.selected,
             meteor_fn=lambda: self.meteor, scale_ppm_fn=lambda: self.scale,
             snapshot_fn=lambda: self.snapshot, printing_fn=lambda: self.printing,
+            plan_fn=lambda: self.plan,
             run_report_fn=lambda run: self.report,
             event_fn=lambda k, d: self.events.append((k, d)))
         app = FastAPI()
@@ -104,10 +108,13 @@ def test_test_print_and_jog_methods(rig: Rig) -> None:
     d = rig.c.post("/api/placement/geometry", json={
         "method": "test", "commanded_part_x_mm": 10.0, "measured_part_x_mm": 11.5}).json()
     assert d["geometry"]["pd_to_edge_mm"] == pytest.approx(313.5)
-    assert rig.c.post("/api/placement/geometry", json={"method": "jog"}).status_code == 409
-    rig.c.post("/api/placement/pd", json={"run": "r1"})
+    # jog records the edge's gantry position; the sensor distance needs the PD position too
     d = rig.c.post("/api/placement/geometry", json={"method": "jog"}).json()
+    assert d["geometry"]["edge_gantry_mm"] == 495.0 and d["geometry"]["pd_to_edge_mm"] is None
+    assert "isn't measured" in d["plan"]["problems"][0]
+    d = rig.c.post("/api/placement/pd", json={"run": "r1"}).json()
     assert d["geometry"]["pd_to_edge_mm"] == pytest.approx(495.0 - 180.04)
+    assert d["plan"]["origin_to_edge_mm"] == pytest.approx(495.0 - 180.04)
     rig.snapshot["telemetry"]["referenced"]["3"] = False
     assert rig.c.post("/api/placement/geometry", json={"method": "jog"}).status_code == 409
     rig.report = {"pd": None}
@@ -166,3 +173,66 @@ def test_guards(rig: Rig) -> None:
     assert bad.status_code == 409 and "required" in bad.json()["detail"]
     d = rig.c.put("/api/placement/settings", json={"cylinder_diameter_mm": 101.6}).json()
     assert d["geometry"]["cylinder_diameter_mm"] == 101.6
+
+
+# ------------------------------------------------------------------------------ software PD
+def software(rig: Rig, park: float = 120.0) -> None:
+    rig.plan = dataclasses.replace(PrintSettings(), meteor_control=True, meteor_trigger="force_pd",
+                                   pd_park_mm=park)
+
+
+def test_software_pd_jog_to_the_edge(rig: Rig) -> None:
+    software(rig)
+    d = rig.c.get("/api/placement").json()
+    assert d["trigger"] == {"mode": "software", "park_mm": 120.0}
+    assert "gantry position isn't measured" in d["plan"]["problems"][0]
+    # no PD sensor needed: the nozzle line is over the edge at 495 mm right now
+    d = rig.c.post("/api/placement/geometry", json={"method": "jog"}).json()
+    assert d["geometry"]["edge_gantry_mm"] == 495.0
+    d = rig.c.put("/api/placement/job", json={"part_x_mm": 10.0}).json()
+    assert d["plan"]["image_x"]["true_mm"] == pytest.approx(495.0 - 120.0 + 10.0)
+    a = rig.c.post("/api/placement/apply").json()["applied"]
+    assert a["after_mm"] == pytest.approx(385.0)
+
+
+def test_software_pd_reference_and_conversion(rig: Rig) -> None:
+    software(rig, park=100.0)
+    # a software-PD print fired at 100 mm with Image X 355 landed 40 mm in: edge at 415 mm
+    d = rig.c.post("/api/placement/geometry", json={"method": "reference",
+                                                    "measured_part_x_mm": 40.0}).json()
+    assert d["geometry"]["edge_gantry_mm"] == pytest.approx(415.0)
+    # once the PD sensor's position is known, the sensor distance follows (and vice versa)
+    rig.c.post("/api/placement/pd", json={"run": "r1"})
+    g = rig.c.get("/api/placement").json()["geometry"]
+    assert g["pd_to_edge_mm"] == pytest.approx(415.0 - 180.04) and g["pd_to_edge_derived"]
+    rig.plan = PrintSettings()  # back to the sensor
+    p = rig.c.get("/api/placement").json()["plan"]
+    assert p["trigger"]["mode"] == "sensor"
+    assert p["origin_to_edge_mm"] == pytest.approx(415.0 - 180.04)
+
+
+def test_software_pd_manual_and_test_correction(rig: Rig) -> None:
+    software(rig)
+    rig.c.post("/api/placement/geometry", json={"method": "manual", "edge_gantry_mm": 400.0})
+    d = rig.c.post("/api/placement/geometry", json={
+        "method": "test", "commanded_part_x_mm": 10.0, "measured_part_x_mm": 9.0}).json()
+    assert d["geometry"]["edge_gantry_mm"] == pytest.approx(401.0)
+    assert rig.c.post("/api/placement/geometry",
+                      json={"method": "manual", "pd_to_edge_mm": 300.0}).status_code == 409
+
+
+def test_software_pd_park_checks(rig: Rig) -> None:
+    software(rig, park=480.0)
+    rig.c.post("/api/placement/geometry", json={"method": "manual", "edge_gantry_mm": 495.0})
+    rig.c.put("/api/placement/job", json={"part_x_mm": 1.0})
+    p = rig.c.get("/api/placement").json()["plan"]
+    # 16 mm of run-up, but 100 mm/s at 500 mm/s^2 needs 10 mm: fine; at 300 mm/s it needs 90
+    assert not p["warnings"]
+    rig.plan = dataclasses.replace(rig.plan, printing=dataclasses.replace(
+        rig.plan.printing, printhead_speed=300.0))
+    p = rig.c.get("/api/placement").json()["plan"]
+    assert p["warnings"] and "before the gantry reaches" in p["warnings"][0]
+    software(rig, park=600.0)  # parked past the cylinder: impossible
+    p = rig.c.get("/api/placement").json()["plan"]
+    assert "past where the image starts" in p["problems"][0]
+

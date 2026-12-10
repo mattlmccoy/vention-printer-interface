@@ -2020,6 +2020,12 @@ def create_app(
         reasons = plan.validate(ctrl().limits)
         if reasons:
             raise HTTPException(409, "print settings invalid: " + "; ".join(reasons))
+        sel: JobInfo | None = app.state.job
+        if plan.meteor_control and sel is not None and sel.pages_per_layer != plan.n_jet_passes:
+            m = sel.pages_per_layer
+            raise HTTPException(
+                409, f"{sel.name} has {m} page{'s' if m > 1 else ''} per layer, one per jet pass, "
+                     f"but the print makes {plan.n_jet_passes} — set jet passes to {m}")
         prime = primed_status(app.state.primed, plan)
         if prime["state"] != "ready" and not body.accept_prime_risk:
             raise HTTPException(
@@ -2284,6 +2290,7 @@ def create_app(
         scale_ppm_fn=_encoder_scale_ppm,
         snapshot_fn=lambda: ctrl().snapshot(),
         printing_fn=lambda: printer().state in (PrintState.RUNNING, PrintState.PAUSED),
+        plan_fn=lambda: app.state.print_settings,
         run_report_fn=lambda run: _encoder_report(run),
         event_fn=ev,
     )

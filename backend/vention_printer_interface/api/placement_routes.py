@@ -19,6 +19,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from vention_printer_interface.control import placement as pl
+from vention_printer_interface.control.print_settings import pd_park_position
 from vention_printer_interface.meteor_remote import MeteorError
 
 PRINTHEAD = 3
@@ -35,7 +36,8 @@ class PlacementSettingsBody(BaseModel):
 
 class GeometryBody(BaseModel):
     method: Literal["manual", "reference", "test", "jog"]
-    pd_to_edge_mm: float | None = Field(default=None, gt=0, le=2000)  # manual
+    pd_to_edge_mm: float | None = Field(default=None, gt=0, le=2000)  # manual, PD sensor
+    edge_gantry_mm: float | None = Field(default=None, ge=-50, le=2000)  # manual, software PD
     image_x_mm: float | None = Field(default=None, gt=0, le=2000)  # reference (None: Meteor's now)
     measured_part_x_mm: float | None = Field(default=None, ge=-100, le=500)  # reference, test
     commanded_part_x_mm: float | None = Field(default=None, ge=-100, le=500)  # test
@@ -71,6 +73,7 @@ def build_placement_router(
     scale_ppm_fn: Callable[[], float],
     snapshot_fn: Callable[[], dict[str, Any]],
     printing_fn: Callable[[], bool],
+    plan_fn: Callable[[], Any],
     run_report_fn: Callable[[str], dict[str, Any]],
     event_fn: Callable[[str, dict[str, Any]], None],
 ) -> tuple[APIRouter, Callable[[], dict[str, Any] | None]]:
@@ -79,13 +82,21 @@ def build_placement_router(
     what it did (None when off or no job)."""
     r = APIRouter(prefix="/api/placement")
 
+    def trigger() -> dict[str, Any]:
+        plan = plan_fn()
+        return pl.trigger_mode(bool(plan.meteor_control), str(plan.meteor_trigger),
+                               float(pd_park_position(plan)))
+
     def job_plan() -> dict[str, Any]:
         job = job_fn()
         bx, by = page_footprint_mm(job) if job is not None else (None, None)
+        plan = plan_fn()
         return pl.plan_for_job(
             pl.load_geometry(folder_fn()), pl.load_placement(folder_fn()),
             job_folder=job.dir.name if job is not None else None, bbox_x_mm=bx, bbox_y_mm=by,
-            scale_ppm=scale_ppm_fn())
+            scale_ppm=scale_ppm_fn(), trigger=trigger(),
+            speed_mm_s=float(plan.printing.printhead_speed),
+            accel_mm_s2=float(plan.printing.printhead_accel))
 
     def meteor_image_x() -> dict[str, Any]:
         svc = meteor_fn()
@@ -138,7 +149,8 @@ def build_placement_router(
     def get_placement() -> dict[str, Any]:
         folder = folder_fn()
         plc = pl.load_placement(folder)
-        return {"geometry": pl.load_geometry(folder), "history": pl.geometry_history(folder, 8),
+        return {"geometry": pl.resolve(pl.load_geometry(folder)),
+                "history": pl.geometry_history(folder, 8), "trigger": trigger(),
                 "auto": plc["auto"], "plan": job_plan(), "meteor": meteor_image_x(),
                 "scale_ppm": scale_ppm_fn()}
 
@@ -184,13 +196,27 @@ def build_placement_router(
         jog       — the nozzle line is over the cylinder's leading edge right now; with the PD
                     sensor's gantry position (from a run), the distance follows."""
         folder = folder_fn()
-        geo = pl.load_geometry(folder)
+        geo = pl.resolve(pl.load_geometry(folder))
         scale = scale_ppm_fn()
+        trig = trigger()
+        soft = trig["mode"] == "software"
+        key = "edge_gantry_mm" if soft else "pd_to_edge_mm"
         try:
-            if body.method == "manual":
-                if body.pd_to_edge_mm is None:
-                    raise pl.PlacementError("pd_to_edge_mm is required")
-                d, src = body.pd_to_edge_mm, "typed in"
+            if body.method == "jog":
+                # Both modes: the gantry position now IS the edge (nozzle line over it).
+                tel = snapshot_fn().get("telemetry") or {}
+                if (tel.get("referenced") or {}).get(str(PRINTHEAD)) is not True:
+                    raise pl.PlacementError("the printhead gantry isn't referenced — home it")
+                if (tel.get("motion_complete") or {}).get(str(PRINTHEAD)) is False:
+                    raise pl.PlacementError("the printhead gantry is moving")
+                edge = float((tel.get("positions") or {})[str(PRINTHEAD)])
+                key, value = "edge_gantry_mm", edge
+                src = f"jog: nozzle line over the edge at {edge:.2f} mm"
+            elif body.method == "manual":
+                v = body.edge_gantry_mm if soft else body.pd_to_edge_mm
+                if v is None:
+                    raise pl.PlacementError(f"{key} is required")
+                value, src = float(v), "typed in"
             elif body.method == "reference":
                 if body.measured_part_x_mm is None:
                     raise pl.PlacementError("measured_part_x_mm is required")
@@ -200,37 +226,34 @@ def build_placement_router(
                     if "error" in m:
                         raise pl.PlacementError(f"can't read Meteor's Image X: {m['error']}")
                     ix = float(m["x_mm"])
-                d = pl.from_reference(ix, body.measured_part_x_mm, scale)
-                src = (f"reference: Image X {ix:.2f} mm put the image "
+                if soft:
+                    value = pl.edge_from_reference(float(trig["park_mm"]), ix,
+                                                   body.measured_part_x_mm, scale)
+                else:
+                    value = pl.from_reference(ix, body.measured_part_x_mm, scale)
+                src = (f"reference ({trig['mode']} PD): Image X {ix:.2f} mm put the image "
                        f"{body.measured_part_x_mm:.2f} mm inside")
-            elif body.method == "test":
-                if geo["pd_to_edge_mm"] is None:
-                    raise pl.PlacementError("there's no saved distance to correct yet")
+            else:
+                cur = geo.get(key)
+                if cur is None:
+                    raise pl.PlacementError("there's no saved value to correct yet")
                 if body.commanded_part_x_mm is None or body.measured_part_x_mm is None:
                     raise pl.PlacementError("commanded and measured part positions are required")
-                d = pl.from_test(float(geo["pd_to_edge_mm"]), body.commanded_part_x_mm,
-                                 body.measured_part_x_mm)
+                value = pl.from_test(float(cur), body.commanded_part_x_mm,
+                                     body.measured_part_x_mm)
                 src = (f"test print: meant {body.commanded_part_x_mm:.2f} mm in, landed "
                        f"{body.measured_part_x_mm:.2f} mm")
-            else:
-                if geo["pd_gantry_mm"] is None:
-                    raise pl.PlacementError(
-                        "the PD sensor's position isn't known yet — take it from a run first")
-                tel = snapshot_fn().get("telemetry") or {}
-                if (tel.get("referenced") or {}).get(str(PRINTHEAD)) is not True:
-                    raise pl.PlacementError("the printhead gantry isn't referenced — home it")
-                if (tel.get("motion_complete") or {}).get(str(PRINTHEAD)) is False:
-                    raise pl.PlacementError("the printhead gantry is moving")
-                edge = float((tel.get("positions") or {})[str(PRINTHEAD)])
-                d = pl.from_jog(edge, float(geo["pd_gantry_mm"]))
-                src = f"jog: nozzle line over the edge at {edge:.2f} mm"
         except pl.PlacementError as exc:
             raise HTTPException(409, str(exc)) from exc
-        if not 0 < d < 2000:
-            raise HTTPException(409, f"that gives {d:.2f} mm, which can't be right — check the "
-                                     "numbers")
-        pl.save_geometry(folder, pd_to_edge_mm=round(d, 3), source=src)
-        event_fn("placement_geometry", {"pd_to_edge_mm": round(d, 3), "source": src})
+        if key == "pd_to_edge_mm" and not 0 < value < 2000:
+            raise HTTPException(409, f"that gives {value:.2f} mm, which can't be right — check "
+                                     "the numbers")
+        changes: dict[str, Any] = {key: round(value, 3), "source": src}
+        # the other value is re-derived from this one (and the PD position) from now on
+        other = "pd_to_edge_mm" if key == "edge_gantry_mm" else "edge_gantry_mm"
+        changes[other] = None
+        pl.save_geometry(folder, **changes)
+        event_fn("placement_geometry", {key: round(value, 3), "source": src})
         return get_placement()
 
     @r.post("/pd")

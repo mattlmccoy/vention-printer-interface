@@ -3,6 +3,24 @@
 Notable changes to the Vention Printer Interface. Versions follow semantic versioning; each entry
 corresponds to a tagged merge to `main`.
 
+## v0.41.0 — 2026-12-10
+
+### Added
+- **Printing without the PD sensor: a software product detect at a fixed park.** With Meteor control on and page trigger "software PD at the park", every jet pass:
+  - moves the printhead to the **PD park** (a new print setting; blank = printhead start) and waits there;
+  - fires the product detect from VPI only if the printhead is referenced, stopped and within 0.25 mm of the park, and otherwise faults instead of printing in the wrong place;
+  - logs the gantry and encoder position at each trigger to the run.
+
+  Every pass is then counted on the encoder from the same known position, with no sensor. Before this, a software PD fired wherever the carriage happened to be (home, the purge spot, or the multipass return), so passes could start from different places.
+- **Multi-page layers under Meteor control.** A job with several pages per layer (one per jet stroke) now queues every page and prints one per jet pass, confirming each pass's own page. Jet passes must match the job's pages per layer, and a mismatch refuses the print at Start. Before this, these jobs had to print from the hot folder.
+- **Placement under software PD.** Image X is counted from the park: Image X = (cylinder edge on the gantry − park) + the part's position.
+  - **Measuring the edge:** jog the nozzle line over the cylinder's leading edge and save. Or use a software-PD print you have, a test-print correction, or type it in.
+  - **Switching modes:** the edge position and the PD-sensor distance are derived from each other once the PD sensor's position is known, so switching modes keeps the calibration.
+  - **Run-up warning:** the card warns if the image would start before the gantry reaches print speed.
+
+### Changed
+- **Removed:** the "Meteor control needs one jet pass" rule. Validation instead checks that a software-PD park sits before the end of the jet pass.
+
 ## v0.40.0 — 2026-12-10
 
 ### Changed
