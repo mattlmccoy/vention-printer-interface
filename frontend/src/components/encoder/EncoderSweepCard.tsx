@@ -6,7 +6,7 @@ import { useTabActive } from "../meteor/tabActive.ts";
 
 const num = (v: string) => (v.trim() === "" ? undefined : Number(v));
 
-/** Meteor › Live swaths: the calibration sweep. Drives the printhead gantry back and forth (axis 3
+/** Meteor › Setup: the calibration sweep. Drives the printhead gantry back and forth (axis 3
  *  only) with the recoater docked at home, then fits Meteor's encoder against MachineMotion. Every
  *  start needs an in-page confirmation; the operator refuses it unless every check passes. */
 export function EncoderSweepCard() {

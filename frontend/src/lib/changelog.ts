@@ -11,6 +11,15 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.38.0",
+    date: "2026-12-09",
+    changes: [
+      "Meteor is now 5 tabs (Live, Operate, Health, Nozzles, Setup) with the same layout on each: status strip, four key figures, then the main column beside a side column.",
+      "Each Meteor tab starts with four key figures read live from Meteor (e.g. Live: layer, swaths, fire frequency, encoder fit). Unknown values show \"—\" with the reason.",
+      "Nothing was removed: every Meteor control is still there. The encoder calibration sweep moved to Setup; head voltages and missing nozzles sit in Nozzles.",
+    ],
+  },
+  {
     version: "0.37.3",
     date: "2026-12-09",
     changes: [

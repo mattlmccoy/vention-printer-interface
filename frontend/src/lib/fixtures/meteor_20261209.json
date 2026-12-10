@@ -1,0 +1,176 @@
+{
+ "_note": "Captured 2026-12-09 from the lab PC via the Mac relay (idle: no job, controller disconnected). Trimmed; paths/usernames removed. Waveform file names replaced (vendor-confidential names; repo is public).",
+ "print": {
+  "state": "idle",
+  "macro": null,
+  "layer": 0,
+  "n_layers": 0,
+  "print_layer": null,
+  "step_index": 0,
+  "n_steps": 0
+ },
+ "telemetry": {
+  "reachable": true,
+  "head_temp_c": 21.5,
+  "encoder": {
+   "cmd": "FireFrequencyAck",
+   "sn": 462788436,
+   "frequency": 0,
+   "pdcount": 0,
+   "scanningabsxcount": -141
+  },
+  "spittoon_mm": 250.0,
+  "printhead_mm": null,
+  "at_spittoon": false,
+  "base_freq_hz": 9000,
+  "spits": [],
+  "confirms": [],
+  "jobid": null
+ },
+ "overview": {
+  "queue": [],
+  "current_job": {
+   "cmd": "CurrentPrintJobStateAck",
+   "sn": 462788451,
+   "result": "JobIdNotFound",
+   "jobId": "",
+   "jobState": "JobNotExist",
+   "inkEst1": 0,
+   "printedNum": 0,
+   "fileName": "",
+   "imageLength": 0,
+   "imageWidth": 0
+  },
+  "print_mode": "NEW"
+ },
+ "safety": {
+  "estop_stops_head": false,
+  "muted": [],
+  "last_estop": null
+ },
+ "swaths": {
+  "jobid": null,
+  "job_state": "JobNotExist",
+  "file": null,
+  "printed": 0,
+  "swaths": [],
+  "swaths_required": null,
+  "swath_result": null,
+  "encoder": {
+   "frequency_hz": 0.0,
+   "pd_count": 0.0,
+   "scan_x_px": -141.0
+  },
+  "events": [],
+  "now": 1796868076.1963534
+ },
+ "encoder": {
+  "state": "sampling",
+  "error": null,
+  "calibration": null,
+  "fit": null,
+  "fit_reason": "no gantry samples \u2014 connect the controller",
+  "frame": "encoder counts",
+  "encoder": {
+   "x_px": -141.0,
+   "freq_hz": 0.0,
+   "pd_count": 0.0,
+   "age_s": 0.021670103073120117,
+   "travel_mm": -4.974166666666666,
+   "epochs": 1,
+   "fire_speed_mm_s": 0.0,
+   "speed_mm_s": 0.0,
+   "accel_mm_s2": 0.0,
+   "smoothing_s": 0.1
+  }
+ },
+ "health": {
+  "reachable": true,
+  "error": null,
+  "discovered": true,
+  "heads": [
+   {
+    "key": "1:1:1",
+    "pcc": 1,
+    "hdc": 1,
+    "head": 1,
+    "temp_c": 21.5,
+    "serial": null,
+    "supported": false
+   }
+  ],
+  "temp_period_s": 5.0,
+  "events": [],
+  "rules": {
+   "pause_on_error": false,
+   "temp_limit_c": null
+  },
+  "watchdog": {
+   "enabled": false,
+   "timeout_s": 20,
+   "renew_every_s": 5.0,
+   "armed": false,
+   "last_renewal": null,
+   "last_error": null,
+   "renewals": 0
+  },
+  "now": 1796868075.9567592,
+  "history": [
+   {
+    "t": 1796868064.381683,
+    "temps": {
+     "1:1:1": 21.5
+    }
+   },
+   {
+    "t": 1796868069.4887557,
+    "temps": {
+     "1:1:1": 21.5
+    }
+   },
+   {
+    "t": 1796868074.5880878,
+    "temps": {
+     "1:1:1": 21.5
+    }
+   }
+  ]
+ },
+ "calibration": {
+  "MissingNozzles": {
+   "1": ""
+  },
+  "HeadVoltages": {
+   "1": {
+    "1": "26.0,0.8,1.1,1.8,1.6,0.0,0.0,0.0"
+   }
+  }
+ },
+ "config": {
+  "head_type": "Xaar200X",
+  "tickle_freq_hz": 9000.0,
+  "tickle_enabled": null,
+  "force_immediate_voltage_update": null,
+  "voltage_range": [
+   15.0,
+   30.0
+  ],
+  "waveforms": [
+   {
+    "idx": 1,
+    "name": "waveform_1.txt",
+    "exists": true
+   },
+   {
+    "idx": 11,
+    "name": "waveform_11.txt",
+    "exists": true
+   },
+   {
+    "idx": 21,
+    "name": "waveform_21.txt",
+    "exists": true
+   }
+  ]
+ }
+}

@@ -7,7 +7,7 @@ const BINS = 200;
 /** Meteor › Nozzle coverage: for a sliced job, which head nozzles each layer uses, with Meteor's
  *  missing nozzles (or a what-if list) marked, so a dead nozzle that will hit the part is known
  *  before printing. */
-export function NozzleCoveragePanel({ base }: { base: string }) {
+export function NozzleCoveragePanel({ base, onUsage }: { base: string; onUsage?: (u: NozzleUsage | null) => void }) {
   const [jobs, setJobs] = useState<{ folder: string; name: string; layer_count: number }[]>([]);
   const [folder, setFolder] = useState("");
   const [whatIf, setWhatIf] = useState("");
@@ -27,7 +27,8 @@ export function NozzleCoveragePanel({ base }: { base: string }) {
   useEffect(() => {
     if (!folder) return;
     setBusy(true); setErr(null);
-    api.nozzleUsage(folder, applied).then(setU).catch((e) => { setU(null); setErr(String(e.message ?? e)); }).finally(() => setBusy(false));
+    api.nozzleUsage(folder, applied).then((r) => { setU(r); onUsage?.(r); })
+      .catch((e) => { setU(null); onUsage?.(null); setErr(String(e.message ?? e)); }).finally(() => setBusy(false));
   }, [folder, applied]);
 
   const n = u?.nozzles_per_head ?? 2000;
@@ -35,8 +36,9 @@ export function NozzleCoveragePanel({ base }: { base: string }) {
   const hits = (u?.missing ?? []).filter((m) => m.hits_part);
   const mapUrl = folder ? `${base}/api/jobs/by-folder/${encodeURIComponent(folder)}/nozzle-usage.png${applied != null ? `?missing=${encodeURIComponent(applied)}` : ""}` : "";
 
+  // Two cards; Meteor › Nozzles places them in its main column.
   return (
-    <div className="mtr-grid">
+    <>
       <div className="mtr-card">
         <h3>Nozzle coverage</h3>
         <p className="sub">Which of the head's nozzles each layer of a job uses, and whether a missing nozzle will hit the part. Image rows map one-to-one onto nozzles at 720 dpi.</p>
@@ -89,6 +91,6 @@ export function NozzleCoveragePanel({ base }: { base: string }) {
         <p className="sub">Layers top to bottom, nozzles left to right (cropped to the part). Darker = more ink. Red columns = missing nozzles, bright where they hit the part.</p>
         {mapUrl && u && <img src={mapUrl} alt={`nozzle usage map for ${u.job}`} style={{ width: "100%", display: "block", borderRadius: "var(--radius)", imageRendering: "pixelated" }} />}
       </div>
-    </div>
+    </>
   );
 }
