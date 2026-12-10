@@ -11,6 +11,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.37.3",
+    date: "2026-12-09",
+    changes: [
+      "Two-stroke jobs (pages_per_layer 2): the Job tab shows stroke 1 of each layer instead of treating every page as a layer, the card says how many pages per layer, and a job is complete only when every stroke page is there.",
+      "Meteor control refuses two-stroke jobs (it would print each stroke as its own layer); print them in MetPrint hot-folder mode with that many jet passes.",
+    ],
+  },
+  {
     version: "0.37.2",
     date: "2026-12-09",
     changes: [

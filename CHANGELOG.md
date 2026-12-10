@@ -3,6 +3,12 @@
 Notable changes to the Vention Printer Interface. Versions follow semantic versioning; each entry
 corresponds to a tagged merge to `main`.
 
+## v0.37.3 — 2026-12-09
+
+### Fixed
+- **Two-stroke jobs show and check every layer correctly.** A job whose `job_info.json` has `pages_per_layer` m carries one page per jet stroke: layer k owns pages (k-1)*m+1 .. k*m. The Job tab used page k as layer k, so every second layer looked like its second stroke and the upper half of the job never showed. Layer k now shows stroke 1 of layer k, the job card says "2 pages/layer", and a job counts as complete only when every stroke page is present.
+- **Meteor control refuses two-stroke jobs instead of printing them wrong.** It queues one page per layer, so a `pages_per_layer` 2 job would have printed its strokes as separate layers. It now reports not ready with the reason; print such jobs in MetPrint hot-folder mode with that many jet passes.
+
 ## v0.37.2 — 2026-12-09
 
 ### Fixed

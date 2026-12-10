@@ -267,3 +267,27 @@ def test_error_echoes_dropped_and_benign_errors_flagged(
     assert [a["sn"] for a in fake.acks] == [1, 2, 3]  # echoes are still acknowledged
     assert [e[1] for e in client.errors] == [real, "head 1 over temperature"]
     assert is_benign_error(real) and not is_benign_error("head 1 over temperature")
+
+
+def test_adapter_refuses_a_two_stroke_job_until_it_can_queue_every_stroke(
+    client: MeteorClient, fake: FakeMetPrint, tmp_path: Path
+) -> None:
+    """Meteor control queues one page per layer (print_settings forces n_jet_passes 1), so a job
+    with pages_per_layer 2 would print page k as layer k. Refuse loudly; MetPrint hot-folder mode
+    prints it right."""
+    d = tmp_path / "20261209_000000_T2"
+    d.mkdir()
+    (d / "job_info.json").write_text(
+        json.dumps(
+            {"job_name": "T2", "layer_count": 2, "dpi": 720, "multipass": 2, "pages_per_layer": 2}
+        )
+    )
+    for n in range(1, 5):
+        Image.new("L", (40, 10), 255).save(d / f"T2_Page{n}_Clr1.tif", compression="tiff_lzw")
+    job = load_job(d)
+    a = RemoteApiMeteorAdapter(client, temp_range_c=(35.0, 45.0))
+    st = a.status(job)
+    assert not st.ready and "2 pages per layer" in st.detail
+    with pytest.raises(MeteorError):
+        a.arm(job)
+    assert not any(m["cmd"] == "AddPrintJobReq" for m in fake.received)

@@ -26,7 +26,7 @@ export function JobView({ status, gates, call, onGoPrint }: {
 
   const row = (j: JobRow) => (
     <button key={j.path} className={job?.path === j.path ? "on" : ""} disabled={running} onClick={() => call("select job", () => api.selectJob(j.path))}>
-      <span className="n"><span className={`kind ${(j.kind ?? (j.layer_count <= 1 ? "2D" : "3D")) === "2D" ? "k2d" : "k3d"}`} title={(j.kind ?? (j.layer_count <= 1 ? "2D" : "3D")) === "2D" ? "2D RIP print (single layer, multi-pass)" : "3D sliced part"}>{j.kind ?? (j.layer_count <= 1 ? "2D" : "3D")}</span>{j.label?.name ?? j.name}{j.label?.status && <span className={`status st-${j.label.status}`}>{j.label.status.replace(/_/g, " ")}</span>}</span><span className="m">{j.layer_count} × {cleanNum(j.layer_height_mm)} mm</span>
+      <span className="n"><span className={`kind ${(j.kind ?? (j.layer_count <= 1 ? "2D" : "3D")) === "2D" ? "k2d" : "k3d"}`} title={(j.kind ?? (j.layer_count <= 1 ? "2D" : "3D")) === "2D" ? "2D RIP print (single layer, multi-pass)" : "3D sliced part"}>{j.kind ?? (j.layer_count <= 1 ? "2D" : "3D")}</span>{j.label?.name ?? j.name}{j.label?.status && <span className={`status st-${j.label.status}`}>{j.label.status.replace(/_/g, " ")}</span>}</span><span className="m">{j.layer_count} × {cleanNum(j.layer_height_mm)} mm{(j.pages_per_layer ?? 1) > 1 ? ` · ${j.pages_per_layer} pages/layer` : ""}</span>
       <span className="m">{/^\d{8}_\d{6}/.test(j.folder) ? `${j.folder.slice(0, 8)} ${j.folder.slice(9, 11)}:${j.folder.slice(11, 13)} · ` : ""}{cleanNum(j.bbox_mm.x)} × {cleanNum(j.bbox_mm.y)} × {cleanNum(j.height_mm)} mm</span><span className={`m ${j.complete ? "" : "bad"}`}>{j.complete ? `${j.dpi} dpi` : "missing pages"}</span>
       {j.label && <span className="m lab" title={j.label.what}>{j.label.run_when ? `${j.label.run_when} · ` : ""}{j.name}{j.folder !== j.name ? ` · ${j.folder}` : ""}</span>}
     </button>
@@ -67,6 +67,7 @@ export function JobView({ status, gates, call, onGoPrint }: {
             </div>
           )}
           <CrossSection job={job} layer={preview} />
+          {job && (job.pages_per_layer ?? 1) > 1 && <div className="hint">{job.pages_per_layer} pages per layer (one per jet stroke): this view shows stroke 1 of each layer. Print in MetPrint hot-folder mode with {job.pages_per_layer} jet passes.</div>}
           {job && <div className="slider"><span>1</span><input type="range" min={1} max={job.layer_count} value={Math.min(preview, job.layer_count)} onChange={(e) => setPreview(Number(e.target.value))} /><span>{job.layer_count}</span><b style={{ color: "var(--fg-strong)" }}>layer {Math.min(preview, job.layer_count)}</b></div>}
         </div>
       </div>

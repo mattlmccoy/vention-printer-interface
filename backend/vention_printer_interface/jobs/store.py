@@ -60,6 +60,10 @@ class JobInfo:
     # NEVER invented: the print's own n_jet_passes is separate and unaffected unless the operator
     # chooses to apply this.
     slicer_multipass: int | None = None
+    # Page files per machine layer (job_info pages_per_layer): MetPrint advances one page per jet
+    # stroke, so layer k owns pages (k-1)*m+1 .. k*m. `pages` holds stroke 1 of each layer (the
+    # layer view); completeness checks every page.
+    pages_per_layer: int = 1
     preview: Path | None = None
     # Project / run-order label from job_info (the lab's labeling tool); None if absent.
     label: dict[str, Any] | None = None
@@ -117,6 +121,7 @@ class JobInfo:
             "kind": self.kind,
             "archived": self.archived,
             "slicer_multipass": self.slicer_multipass,
+            "pages_per_layer": self.pages_per_layer,
             "has_preview": self.preview is not None,
             "label": self.label,
         }
@@ -154,6 +159,13 @@ def _read_label(info: dict[str, Any]) -> dict[str, Any] | None:
     return out or None
 
 
+def _read_pages_per_layer(info: dict[str, Any]) -> int:
+    """job_info pages_per_layer as a positive int; anything else (absent, bool, str, float,
+    < 1) reads as 1."""
+    v = info.get("pages_per_layer")
+    return v if isinstance(v, int) and not isinstance(v, bool) and v >= 1 else 1
+
+
 def load_job(job_dir: Path) -> JobInfo:
     info = json.loads((job_dir / "job_info.json").read_text())
     height = float(info.get("height_mm") or (info.get("bbox_mm") or {}).get("z_mm") or 0.0)
@@ -165,11 +177,13 @@ def load_job(job_dir: Path) -> JobInfo:
     # Slice jobs carry layer_count. A RIP (2D multi-pass) job does not: workflow "rip" writes
     # N passes of one page (all _Page1_), so it is a SINGLE printed layer. Derive the count from
     # the highest Page number present rather than crashing on the missing key.
+    ppl = _read_pages_per_layer(info)
     layer_count = int(info["layer_count"]) if info.get("layer_count") is not None else (
-        max(pages) if pages else 0
+        -(-max(pages) // ppl) if pages else 0
     )
-    ordered = [pages[n] for n in sorted(pages) if n <= layer_count]
-    missing = [n for n in range(1, layer_count + 1) if n not in pages]
+    first = [(k - 1) * ppl + 1 for k in range(1, layer_count + 1)]  # stroke 1 of each layer
+    ordered = [pages[n] for n in first if n in pages]
+    missing = [n for n in range(1, layer_count * ppl + 1) if n not in pages]
     preview = _find_preview(
         job_dir, str(info.get("job_name") or job_dir.name), info.get("preview_file")
     )
@@ -193,6 +207,7 @@ def load_job(job_dir: Path) -> JobInfo:
         pages=tuple(ordered),
         workflow=str(info.get("workflow") or ""),
         slicer_multipass=_read_multipass(info),
+        pages_per_layer=ppl,
         preview=preview,
         label=_read_label(info),
         missing_pages=missing,
