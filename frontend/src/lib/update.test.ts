@@ -112,3 +112,22 @@ test("the full install keeps relay mode on a relay computer", () => {
     `curl -fsSL https://raw.githubusercontent.com/mattlmccoy/vention-printer-interface/main/install.sh | VPI_RELAY_LINK="${link}" bash`);
   assert.doesNotMatch(updateCommand("mac").command, /VPI_RELAY_LINK/);
 });
+
+// --- the latest release on GitHub (so a page an operator serves itself can't call itself up to date) ---
+import { readFileSync } from "node:fs";
+import { versionFromInitPy, newestVersion } from "./update.ts";
+
+test("versionFromInitPy reads __version__ from the real backend __init__.py on GitHub", () => {
+  const real = readFileSync(new URL("./fixtures/init_py_20261210.txt", import.meta.url), "utf8");
+  assert.equal(versionFromInitPy(real), "0.38.3");
+  assert.equal(versionFromInitPy("404: Not Found"), null);
+  assert.equal(versionFromInitPy('__version__ = "dev"'), null);
+});
+
+test("newestVersion picks the higher of the baked console version and GitHub's", () => {
+  assert.equal(newestVersion("0.37.0", "0.38.3"), "0.38.3");   // self-served old page: GitHub is newer
+  assert.equal(newestVersion("0.38.3", "0.38.3"), "0.38.3");
+  assert.equal(newestVersion("0.38.4", "0.38.3"), "0.38.4");   // Pages ahead of raw's 5-min cache
+  assert.equal(newestVersion("0.37.0", null), "0.37.0");       // GitHub unreachable: no change
+  assert.equal(newestVersion("0.37.0", "garbage"), "0.37.0");
+});

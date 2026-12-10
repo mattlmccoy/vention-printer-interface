@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import { api, type Health } from "../lib/api.ts";
 import {
-  cliInstallCommand, detectOs, inPlaceUpdateCommand, labPc, localOperator, mismatchAdvice, operatorBehind, osFromPlatform,
+  cliInstallCommand, detectOs, inPlaceUpdateCommand, labPc, localOperator, mismatchAdvice, newestVersion, operatorBehind, osFromPlatform,
   updateCommand, type Os,
 } from "../lib/update.ts";
+import { useLatestRelease } from "./useLatestRelease.ts";
 import { useRelay } from "./useRelay.ts";
 
 const SITE_VERSION = __APP_VERSION__;
@@ -39,7 +40,10 @@ export function UpdatePanel() {
   const lab = labPc(fwd, relay);
   const opOs = osFromPlatform(op.platform);
   const labOs = osFromPlatform(lab?.platform ?? null);
-  const labBehind = !!lab && operatorBehind(lab.version, SITE_VERSION);
+  const latest = useLatestRelease();
+  const target = newestVersion(SITE_VERSION, latest);  // a self-served page is never behind itself
+  const labBehind = !!lab && operatorBehind(lab.version, target);
+  const ghAhead = target !== SITE_VERSION && operatorBehind(op.version, target);
 
   useEffect(() => {
     api.health().then((h) => { setHealth(h); setErr(false); }).catch(() => setErr(true));
@@ -47,7 +51,7 @@ export function UpdatePanel() {
 
   const shown: Os = os ?? opOs ?? detectOs(typeof navigator === "undefined" ? "" : navigator.userAgent);
   const opVersion = op.version;
-  const same = opVersion === SITE_VERSION && (!op.build || !SITE_BUILD || op.build === SITE_BUILD);
+  const same = !ghAhead && opVersion === SITE_VERSION && (!op.build || !SITE_BUILD || op.build === SITE_BUILD);
   const advice = opVersion ? mismatchAdvice({ siteVersion: SITE_VERSION, opVersion }) : null;
   const inPlace = inPlaceUpdateCommand(shown);
   // On the relay computer itself, a full reinstall must keep --relay (it regenerates the service).
@@ -59,6 +63,7 @@ export function UpdatePanel() {
     <div className="body upd">
       <div className="kv">
         <span>console</span><span className="v">v{SITE_VERSION}{SITE_BUILD ? ` · ${SITE_BUILD}` : ""}</span>
+        <span>latest on GitHub</span><span className="v">{latest ? `v${latest}` : "unknown (GitHub not reachable)"}</span>
         <span>operator</span>
         <span className="v">
           {health || relay ? (op.version ? `v${op.version}${op.build ? ` · ${op.build}` : ""}` : "unknown") : err ? "not reachable" : "…"}
@@ -74,6 +79,7 @@ export function UpdatePanel() {
       </div>
       <div className={`upd-state ${!health ? "" : same && !labBehind ? "ok" : "warn"}`}>
         {!health ? (err ? "The operator isn't answering, so its version is unknown." : "Checking the operator…")
+          : ghAhead ? `GitHub has v${target}; this operator runs v${opVersion}. Update it with the command below (this page updates with it).`
           : same ? `Up to date: the operator matches this console.${labBehind ? " The lab PC still needs updating." : ""}`
           : advice?.text ?? "This computer's relay is too old to report its version: update it with the command below."}
       </div>

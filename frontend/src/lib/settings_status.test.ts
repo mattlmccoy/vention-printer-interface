@@ -48,3 +48,11 @@ test("through a relay the update row is this computer's, with a lab PC indicator
   assert.deepEqual(rowStatus("update", { siteVersion: "0.35.3", siteBuild: "abc1234", health: { version: "0.35.3", build: "abc1234" }, relay }),
     { text: "0.35.3 · up to date", tone: "ok" });
 });
+
+test("update is NOT up to date when GitHub has a newer release than this console and operator", () => {
+  // The lab PC serving its own 0.37.0 page: console == operator, but GitHub is on 0.38.3.
+  assert.deepEqual(rowStatus("update", { siteVersion: "0.37.0", siteBuild: "1a4f178", health: { version: "0.37.0", build: "1a4f178" }, latest: "0.38.3" }),
+    { text: "0.37.0 · GitHub has 0.38.3", tone: "warn" });
+  assert.deepEqual(rowStatus("update", { siteVersion: "0.38.3", siteBuild: "0892471", health: { version: "0.38.3", build: "0892471" }, latest: "0.38.3" }),
+    { text: "0.38.3 · up to date", tone: "ok" });
+});

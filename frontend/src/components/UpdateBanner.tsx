@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../lib/api.ts";
-import { detectOs, inPlaceUpdateCommand, labPc, localOperator, operatorBehind, osFromPlatform } from "../lib/update.ts";
+import { detectOs, inPlaceUpdateCommand, labPc, localOperator, newestVersion, operatorBehind, osFromPlatform } from "../lib/update.ts";
+import { useLatestRelease } from "./useLatestRelease.ts";
 import { useRelay } from "./useRelay.ts";
 
 const SITE_VERSION = __APP_VERSION__;  // baked from the backend __version__ at build time
@@ -14,6 +15,8 @@ export function UpdateBanner() {
   const [opVersion, setOpVersion] = useState<string | null>(null);
   const [opPlatform, setOpPlatform] = useState<string | null>(null);
   const relay = useRelay(POLL_MS);
+  // Compare with GitHub's latest too: a page the operator serves itself is never behind itself.
+  const target = newestVersion(SITE_VERSION, useLatestRelease());
   const [dismissed, setDismissed] = useState(false);
   const [copied, setCopied] = useState<string | null>(null);
 
@@ -29,7 +32,7 @@ export function UpdateBanner() {
     return () => { alive = false; clearInterval(id); };
   }, []);
 
-  const key = `vpi.updateDismissed.${SITE_VERSION}`;
+  const key = `vpi.updateDismissed.${target}`;
   useEffect(() => {
     try { setDismissed(localStorage.getItem(key) === "1"); } catch { /* private mode */ }
   }, [key]);
@@ -38,8 +41,8 @@ export function UpdateBanner() {
   const fwd = { version: opVersion, build: null, platform: opPlatform };
   const op = localOperator(fwd, relay);
   const lab = labPc(fwd, relay);
-  const opBehind = operatorBehind(op.version, SITE_VERSION);
-  const labBehind = !!lab && operatorBehind(lab.version, SITE_VERSION);
+  const opBehind = operatorBehind(op.version, target);
+  const labBehind = !!lab && operatorBehind(lab.version, target);
   if (dismissed || (!opBehind && !labBehind)) return null;
   // In-place update for an installed operator, for its own OS. (The install one-liner would
   // regenerate the macOS LaunchAgent plist and drop flags added to it.)
@@ -54,7 +57,7 @@ export function UpdateBanner() {
       {opBehind && (
         <div className="update-row">
           <span className="msg">
-            Update available — <b>v{SITE_VERSION}</b>. Your operator is running <b>v{op.version}</b>.
+            Update available — <b>v{target}</b>. Your operator is running <b>v{op.version}</b>.
             Run this on {lab ? "this computer" : "the operator machine"} ({label}), then reconnect (it restarts itself):
           </span>
           <code className="cmd">{command}</code>
@@ -65,7 +68,7 @@ export function UpdateBanner() {
       {labBehind && (
         <div className="update-row">
           <span className="msg">
-            The lab PC (server) is on <b>v{lab?.version}</b> and needs updating to v{SITE_VERSION} — update it on the PC
+            The lab PC (server) is on <b>v{lab?.version}</b> and needs updating to v{target} — update it on the PC
             (the command is in Settings → Update).
           </span>
           {!opBehind && <button className="x" aria-label="dismiss" title="dismiss until the next release" onClick={dismiss}>×</button>}

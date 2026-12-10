@@ -756,7 +756,7 @@ button.small { height: 34px; padding: 0 12px; border: 1px solid var(--line-contr
 
 /* ---- Meteor control page (components/views/MeteorView.tsx) -------------------------------- */
 /* min-width/min-height 0 + overflow: like .view, so the page scrolls and never grows under the dock. */
-.mtr { display: block; padding: 24px 28px 40px; max-width: 1280px; flex: 1; min-width: 0; min-height: 0; overflow: auto; box-sizing: border-box; }
+.mtr { display: block; padding: 24px 28px 40px; flex: 1; min-width: 0; min-height: 0; overflow: auto; box-sizing: border-box; }
 .mtr > * + *, .mtr-pane > * + * { margin-top: 16px; }
 .mtr-head { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
 .mtr-head h2 { margin: 0; font: 600 13px var(--font-mono); letter-spacing: .12em; text-transform: uppercase; color: var(--label); }

@@ -3,6 +3,12 @@
 Notable changes to the Vention Printer Interface. Versions follow semantic versioning; each entry
 corresponds to a tagged merge to `main`.
 
+## v0.39.1 — 2026-12-10
+
+### Fixed
+- **"Up to date" now checks GitHub.** The console compared the operator only with the page showing it. A page the operator serves itself (such as the lab PC's own page, or `localhost:8020` through the relay) is never behind itself, so a 0.37.0 PC said "up to date" while main was 0.38.3. The console now also reads the latest `__version__` from GitHub (`raw.githubusercontent.com`, refreshed every 10 minutes) and compares with whichever is newer. The update banner, Settings → Update row and Update panel (new "latest on GitHub" line) all use it. If GitHub can't be reached, nothing changes. The PC's own page only gains this check once the PC is updated to this version.
+- **The Meteor page fills the width** like the other pages. It was capped at 1280 px.
+
 ## v0.39.0 — 2026-12-10
 
 ### Added
