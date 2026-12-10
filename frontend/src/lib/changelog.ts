@@ -11,6 +11,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.37.2",
+    date: "2026-12-09",
+    changes: [
+      "Meteor page: scrolls (nothing cut off at the bottom), stays in its column instead of sliding under the dock, and its tabs wrap so all seven are visible.",
+      "Meteor tabs keep their data and state when you switch away and back (no reload flash); hidden tabs stop polling the lab PC, and each tab opens at the top.",
+    ],
+  },
+  {
     version: "0.37.1",
     date: "2026-12-09",
     changes: [

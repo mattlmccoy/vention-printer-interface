@@ -3,6 +3,7 @@ import { api, type MeteorHealth } from "../../lib/api.ts";
 import { ago, axisPct, headLabel, tempBars } from "../../lib/meteorHealth.ts";
 import { Toggle } from "../Toggle.tsx";
 import { ConfirmButton, Field, NumIn, Result, useAction } from "./ui.tsx";
+import { useTabActive } from "./tabActive.ts";
 
 const clock = (t: number) => new Date(t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 
@@ -12,11 +13,13 @@ export function HealthPanel() {
   const [h, setH] = useState<MeteorHealth | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const load = () => api.meteorHealth().then((r) => { setH(r); setErr(null); }).catch((e: unknown) => setErr(String(e)));
+  const active = useTabActive();
   useEffect(() => {
+    if (!active) return;  // hidden Meteor tab: keep the last data, don't poll
     load();
     const t = setInterval(load, 2000);
     return () => clearInterval(t);
-  }, []);
+  }, [active]);
 
   if (!h) return <div className="mtr-card"><div className="mtr-empty">{err ?? "Reading the heads…"}</div></div>;
 

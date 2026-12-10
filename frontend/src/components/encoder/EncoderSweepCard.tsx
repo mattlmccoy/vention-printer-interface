@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "../../lib/api.ts";
 import { fmtDuration, type SweepStatus } from "../../lib/encoder.ts";
 import { EncoderReportBody } from "./EncoderReportCard.tsx";
+import { useTabActive } from "../meteor/tabActive.ts";
 
 const num = (v: string) => (v.trim() === "" ? undefined : Number(v));
 
@@ -21,7 +22,9 @@ export function EncoderSweepCard() {
   const [msg, setMsg] = useState<string | null>(null);
 
   const running = st?.sweep?.state === "running" || st?.sweep?.state === "analyzing";
+  const active = useTabActive();
   useEffect(() => {
+    if (!active) return;  // hidden Meteor tab: keep the last data, don't poll
     let live = true;
     const load = () => api.encoderSweep()
       .then((r) => { if (live) { setSt(r); setErr(null); } })
@@ -29,7 +32,7 @@ export function EncoderSweepCard() {
     load();
     const t = setInterval(load, running ? 1000 : 3000);
     return () => { live = false; clearInterval(t); };
-  }, [running]);
+  }, [running, active]);
 
   if (!st) return <div className="mtr-card"><h3>Calibrate encoder vs gantry</h3><div className="mtr-empty">{err ?? "Reading…"}</div></div>;
   const d = st.defaults;

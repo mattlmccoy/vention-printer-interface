@@ -3,6 +3,7 @@ import { api, type MeteorHealth, type MeteorSafety, type MeteorSwaths } from "..
 import { headBins, type NozzleUsage } from "../../lib/nozzle_coverage.ts";
 import { healthChips, layerBand } from "../../lib/printhead_live.ts";
 import type { StatusPayload } from "../../lib/telemetry.ts";
+import { useTabActive } from "./tabActive.ts";
 
 const BINS = 200;
 const toneColor = { ok: "var(--live)", warn: "var(--warn)", err: "var(--err)", "": undefined } as const;
@@ -21,19 +22,22 @@ export function PrintheadLivePanel({ status }: { status: StatusPayload | null })
   const folder = status?.job?.folder ?? null;
   const cad = p?.print_layer ?? null;
 
+  const active = useTabActive();
   useEffect(() => {
+    if (!active) return;  // hidden Meteor tab: keep the last data, don't poll
     const h = () => api.meteorHealth().then(setHealth).catch(() => setHealth(null));
     const s = () => api.meteorSafety().then(setSafety).catch(() => setSafety(null));
     h(); s();
     const a = setInterval(h, 5000), b = setInterval(s, 3000);
     return () => { clearInterval(a); clearInterval(b); };
-  }, []);
+  }, [active]);
   useEffect(() => {
+    if (!active) return;
     const w = () => api.meteorSwaths().then(setSwaths).catch(() => setSwaths(null));
     w();
     const t = setInterval(w, running ? 1000 : 5000);
     return () => clearInterval(t);
-  }, [running]);
+  }, [running, active]);
   useEffect(() => {
     if (!folder) { setUsage(null); return; }
     api.nozzleUsage(folder).then(setUsage).catch(() => setUsage(null));

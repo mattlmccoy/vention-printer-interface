@@ -3,6 +3,7 @@ import { api, type MeteorSwaths } from "../../lib/api.ts";
 import { fmtHz, swathProgress } from "../../lib/meteorHealth.ts";
 import { EncoderLiveCard } from "../encoder/EncoderLiveCard.tsx";
 import { EncoderSweepCard } from "../encoder/EncoderSweepCard.tsx";
+import { useTabActive } from "./tabActive.ts";
 
 const clock = (t: number) => new Date(t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 const px = (v: number | null) => (v == null ? "—" : Math.round(v).toLocaleString());
@@ -12,7 +13,9 @@ const px = (v: number | null) => (v == null ? "—" : Math.round(v).toLocaleStri
 export function SwathsPanel() {
   const [d, setD] = useState<MeteorSwaths | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const active = useTabActive();
   useEffect(() => {
+    if (!active) return;  // hidden Meteor tab: keep the last data, don't poll
     let live = true;
     const load = () => api.meteorSwaths()
       .then((r) => { if (live) { setD(r); setErr(null); } })
@@ -20,7 +23,7 @@ export function SwathsPanel() {
     load();
     const t = setInterval(load, 1000);
     return () => { live = false; clearInterval(t); };
-  }, []);
+  }, [active]);
 
   if (!d) return <div className="mtr-card"><div className="mtr-empty">{err ?? "Reading Meteor…"}</div></div>;
   const prog = swathProgress(d.swaths, d.swaths_required);

@@ -3,6 +3,12 @@
 Notable changes to the Vention Printer Interface. Versions follow semantic versioning; each entry
 corresponds to a tagged merge to `main`.
 
+## v0.37.2 — 2026-12-09
+
+### Fixed
+- **Meteor page scrolls and stays in its column.** The page had no scroll area and no `min-width: 0`, so everything below the window was cut off and the no-wrap tab bar stretched the page under the right-hand dock (hiding "Voltages & nozzles" and "Waveforms & setup"). It now scrolls like the other pages, fits its column, and the tabs wrap.
+- **Meteor tabs no longer reload when you switch back.** Each switch used to unmount the tab, so it flashed "Reading…" and lost its state (e.g. the Nozzle coverage folder). Opened tabs now stay mounted but hidden, and pause their polling of the lab PC while hidden (0 requests from hidden tabs, measured). Switching tabs starts the new tab at the top.
+
 ## v0.37.1 — 2026-12-09
 
 ### Fixed

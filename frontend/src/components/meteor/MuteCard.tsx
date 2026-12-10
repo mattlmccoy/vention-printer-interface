@@ -3,6 +3,7 @@ import { api, type MeteorSafety } from "../../lib/api.ts";
 import { mutedParts } from "../../lib/mute.ts";
 import { Toggle } from "../Toggle.tsx";
 import { ConfirmButton, Result, useAction } from "./ui.tsx";
+import { useTabActive } from "./tabActive.ts";
 
 type Part = "rows12" | "rows34" | "all";
 const clock = (t: number) => new Date(t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
@@ -16,11 +17,15 @@ export function MuteCard({ busy, onChanged }: { busy: boolean; onChanged?: () =>
 
   const load = () => api.meteorSafety().then(setS).catch(() => setS(null));
   useEffect(() => {
-    load();
     api.meteorHealth().then((h) => { if (h.heads?.length) setHeads(h.heads.map((x) => [x.pcc, x.hdc, x.head])); }).catch(() => {});
+  }, []);
+  const active = useTabActive();
+  useEffect(() => {
+    if (!active) return;  // hidden Meteor tab: keep the last data, don't poll
+    load();
     const t = setInterval(load, 3000);
     return () => clearInterval(t);
-  }, []);
+  }, [active]);
 
   const done = (r: unknown) => { setS(r as MeteorSafety); onChanged?.(); return ""; };
   const mute = (pcc: number, hdc: number, head: number, part: Part, on: boolean) =>
