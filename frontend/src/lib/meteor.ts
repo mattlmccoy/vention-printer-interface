@@ -72,3 +72,11 @@ export function headTargets(drivers: Array<{ pcc: number; hdc: number; used: boo
 export function cleanFires(durationS: number, freqHz: number): number {
   return Math.max(1, Math.round(durationS * freqHz));
 }
+
+/** Meteor is reachable over the Remote API but this print won't drive it: VPI moves the gantry and
+ *  never queues the job, so nothing jets unless someone starts it in MetIndustrial by hand. The
+ *  switch lives in a collapsed drawer, so the Start card says this out loud. null = no warning. */
+export function meteorOffWarning(meteor: { remote_api?: boolean } | null | undefined, meteorControl: boolean): string | null {
+  if (meteorControl || !meteor?.remote_api) return null;
+  return "Meteor control is off. VPI won't queue this job in MetIndustrial, so nothing jets unless you start it there yourself.";
+}

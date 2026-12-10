@@ -11,6 +11,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.41.1",
+    date: "2026-12-09",
+    changes: [
+      "A print with Meteor control off no longer starts silently: when the Remote API is connected, the Start card warns that VPI won't queue the job in MetIndustrial (so nothing jets) and offers a button to turn Meteor control on.",
+    ],
+  },
+  {
     version: "0.41.0",
     date: "2026-12-09",
     changes: [
