@@ -2,6 +2,7 @@
  *  guard). Method + path per call are locked by api.test.ts so a Save can never silently 405. */
 
 import type { NozzleCheckResult } from "./nozzle_check.ts";
+import type { EncoderCalibration, EncoderLive, EncoderReport } from "./encoder.ts";
 import type { MeteorOutputs, OutputRule } from "./outputs.ts";
 import type { NozzleUsage } from "./nozzle_coverage.ts";
 import type { DiffScores } from "./diff_map.ts";
@@ -445,6 +446,12 @@ export const api = {
   meteorWatchdog: (enabled: boolean, timeout_s: number) => req<MeteorHealth>("PUT", "/api/meteor/watchdog", { enabled, timeout_s }),
   meteorRediscover: () => req<MeteorHealth>("POST", "/api/meteor/health/rediscover"),
   meteorSwaths: () => req<MeteorSwaths>("GET", "/api/meteor/swaths"),
+  meteorEncoder: () => req<EncoderLive>("GET", "/api/meteor/encoder"),
+  analysisEncoder: (run: string) => req<EncoderReport>("GET", `/api/analysis/${encodeURIComponent(run)}/encoder`),
+  encoderCalibration: () => req<{ calibration: EncoderCalibration | null; history: (Partial<EncoderCalibration> & { action: string })[]; nominal_mm_per_px: number }>("GET", "/api/encoder/calibration"),
+  encoderCalibrate: (body: { source: "run"; run: string } | { source: "live" }) =>
+    req<{ calibration: EncoderCalibration }>("POST", "/api/encoder/calibration", body),
+  encoderCalibrationClear: () => req<{ calibration: null }>("DELETE", "/api/encoder/calibration"),
   meteorSetCalibration: (sections: Record<string, unknown>, confirm_during_print = false) => req<{ calibration: MeteorCalibration }>("PUT", "/api/meteor/calibration", { sections, confirm_during_print }),
   meteorConfig: () => req<MeteorCfg>("GET", "/api/meteor/config"),
   meteorSetConfig: (body: MeteorCfgEdit) => req<MeteorCfg>("PUT", "/api/meteor/config", body),

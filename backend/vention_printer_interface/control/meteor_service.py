@@ -122,6 +122,11 @@ class MeteorService:
         self.swath_sink: Callable[[int, dict[str, Any]], None] | None = None
 
     # ------------------------------------------------------------------ connection
+    @property
+    def connected(self) -> bool:
+        """Already connected to Meteor (no attempt is made here)."""
+        return self._connected
+
     def ensure_connected(self) -> None:
         """Connect lazily (uplink + downlink listener). The uplink reconnects on its own after;
         this only matters for the first contact or after MetPrint was started late."""

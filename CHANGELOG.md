@@ -3,6 +3,21 @@
 Notable changes to the Vention Printer Interface. Versions follow semantic versioning; each entry
 corresponds to a tagged merge to `main`.
 
+## v0.36.0 — 2026-12-09
+
+### Added
+- **Meteor's encoder next to the printhead gantry, live and per run.** Reads only; nothing is written to Meteor or MachineMotion.
+  - **Sampling.** VPI reads Meteor's encoder (`FireFrequencyReq`: position in print pixels, fire frequency, product detects) at 50 Hz, and only while the operator is already connected to Meteor. Beside it, VPI keeps MachineMotion's printhead-axis samples. Each recorded run gets `meteor/encoder.csv`: every change, plus a heartbeat once a second while the value is held.
+  - **Meteor → Live swaths → Encoder vs gantry.** Encoder and gantry position, speed, acceleration, the fire frequency as a speed, how often Meteor really refreshes its count, and the **drift** between the two over the last minute of motion. Two 20-second charts show encoder vs gantry speed and gantry minus encoder.
+  - **Runs → Encoder vs gantry (`GET /api/analysis/{run}/encoder`).** VPI fits `gantry = a·encoder + offset` at the best time lag, with a separate backlash term.
+    - **Scale and time lag.** Scale error in ppm, how much that is over the distance travelled, and the time lag.
+    - **Backlash.** Measured from the stops at the end of passes, because at a steady speed backlash and lag look the same. It is accurate to the gantry's 0.1 mm readout.
+    - **What's left over.** The rms and p95 of the remaining disagreement, and a chart of it every 10 mm along the axis, per direction (belt or rack error).
+    - **Speed and acceleration.** Charts of speed (encoder vs gantry) and encoder acceleration, plus a table per pass: cruise speed by each, speed error, peak acceleration and deceleration, rms.
+    - **Fire frequency check.** Meteor's fire frequency should match its own encoder count.
+    - **Resets and stale reads.** A re-zero of the encoder between jobs is detected and fitted with its own offset. Reads of a cached count that hasn't refreshed yet are not interpolated as a staircase.
+  - **Calibration (`/api/encoder/calibration`).** "Use this run as the calibration" saves the measured scale and lag as VPI's own record, with a history file, after an in-page confirmation. It is refused when there was too little travel (under 50 mm), no motion, or a scale more than 2 % off. The live view then shows the encoder in gantry millimetres. When the scale is off, the report also says what it would mean either way: the Meteor `[Encoder] Multiplier/Divider` that would correct it if the gantry is right, or how far MachineMotion's distances read if the encoder is right.
+
 ## v0.35.2 — 2026-12-09
 
 ### Fixed
