@@ -3,6 +3,8 @@ import { fmtSecs, tri } from "../lib/format.ts";
 import { ChangelogModal } from "./ChangelogModal.tsx";
 import { versionLabel } from "../lib/version_label.ts";
 import { VersionSkewPopover } from "./VersionSkewPopover.tsx";
+import { useRelay } from "./useRelay.ts";
+import { labPc, localOperator } from "../lib/update.ts";
 
 const SITE_VERSION = typeof __APP_VERSION__ === "string" ? __APP_VERSION__ : "0.0.0";
 const BUILD_ID = typeof __BUILD_ID__ === "string" ? __BUILD_ID__ : "";
@@ -17,6 +19,11 @@ export interface StatusBarProps {
 export function StatusBar(p: StatusBarProps) {
   const [showLog, setShowLog] = useState(false);
   const [showSkew, setShowSkew] = useState(false);
+  const relay = useRelay();
+  // "op" is the operator on THIS computer: through a relay p.version/build/platform are the lab PC's.
+  const fwd = { version: p.version ?? null, build: p.build ?? null, platform: p.platform ?? null };
+  const op = localOperator(fwd, relay);
+  const lab = labPc(fwd, relay);
   const unknown = p.estop === null || p.drivesReady === null;
   return (
     <footer className="statusbar">
@@ -30,7 +37,7 @@ export function StatusBar(p: StatusBarProps) {
         {p.printState !== "idle" && <span className={p.printState === "fault" ? "bad" : ""}>print <b>{p.printState}</b></span>}
         {p.recActive && <span title="telemetry, layer times and events are being written to this run folder">logging <b>{p.recRun}</b></span>}
         {(() => {
-          const v = versionLabel({ siteVersion: SITE_VERSION, siteBuild: BUILD_ID, opVersion: p.version, opBuild: p.build ?? null });
+          const v = versionLabel({ siteVersion: SITE_VERSION, siteBuild: BUILD_ID, opVersion: op.version, opBuild: op.build });
           const tip = v.buildsDiffer
             ? "The console and the operator are built from different commits — click for what to do (and the update command)."
             : "console + operator versions — click for the changelog";
@@ -43,10 +50,10 @@ export function StatusBar(p: StatusBarProps) {
         })()}
       </span>
       {showSkew && (
-        <VersionSkewPopover siteVersion={SITE_VERSION} siteBuild={BUILD_ID} opVersion={p.version} opBuild={p.build ?? null}
-          platform={p.platform ?? null} onChangelog={() => { setShowSkew(false); setShowLog(true); }} onClose={() => setShowSkew(false)} />
+        <VersionSkewPopover siteVersion={SITE_VERSION} siteBuild={BUILD_ID} opVersion={op.version} opBuild={op.build}
+          platform={op.platform} lab={lab} onChangelog={() => { setShowSkew(false); setShowLog(true); }} onClose={() => setShowSkew(false)} />
       )}
-      {showLog && <ChangelogModal siteVersion={SITE_VERSION} buildId={BUILD_ID} operatorVersion={p.version} onClose={() => setShowLog(false)} />}
+      {showLog && <ChangelogModal siteVersion={SITE_VERSION} buildId={BUILD_ID} operatorVersion={op.version} onClose={() => setShowLog(false)} />}
     </footer>
   );
 }

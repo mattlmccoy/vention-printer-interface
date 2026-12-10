@@ -239,6 +239,8 @@ def test_status_reports_this_computers_own_version_and_os(tmp_path: Path) -> Non
         st = c.get("/relay/status").json()
     assert st["relay"] is True
     assert st["version"] == __version__ and st["platform"] == platform.platform()
+    from vention_printer_interface.build_info import operator_build
+    assert st["build"] == operator_build()  # the console badge compares commits
 
 
 def test_status_is_readable_by_the_hosted_console_only(tmp_path: Path) -> None:

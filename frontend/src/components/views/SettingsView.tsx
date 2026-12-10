@@ -642,13 +642,14 @@ export function SettingsView({ status, gates, call, base, onOpenQuickStart }: {
   useEffect(() => {
     // Read-only GETs the section panels already use; a failed one stays null (row shows its description).
     let live = true;
-    Promise.allSettled([api.health(), api.remoteStatus(), api.calibrations(), api.offloadDrives()]).then(([h, r, c, d]) => {
+    Promise.allSettled([api.health(), api.remoteStatus(), api.calibrations(), api.offloadDrives(), api.relayStatus()]).then(([h, r, c, d, rl]) => {
       if (!live) return;
       setSrc({
         health: h.status === "fulfilled" ? h.value : null,
         remote: r.status === "fulfilled" ? r.value : null,
         calibrations: c.status === "fulfilled" ? c.value : null,
         drives: d.status === "fulfilled" ? d.value.drives : null,
+        relay: rl.status === "fulfilled" && rl.value?.relay ? rl.value : null,
       });
     });
     return () => { live = false; };

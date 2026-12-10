@@ -39,3 +39,12 @@ test("next step points at the failed validation first", () => {
   assert.deepEqual(settingsNext(real), { kind: "warn", text: "Calibration misses the 0.05 mm target. Run the plate calibration, then validate." });
 });
 test("next step with nothing loaded claims nothing", () => assert.equal(settingsNext(none), null));
+
+test("through a relay the update row is this computer's, with a lab PC indicator", () => {
+  const relay = { relay: true as const, version: "0.35.3", build: "abc1234" };
+  const lab = { version: "0.34.0", build: "1e0e642" };
+  assert.deepEqual(rowStatus("update", { siteVersion: "0.35.3", siteBuild: "abc1234", health: lab, relay }),
+    { text: "0.35.3 · up to date · lab PC 0.34.0 needs updating", tone: "warn" });
+  assert.deepEqual(rowStatus("update", { siteVersion: "0.35.3", siteBuild: "abc1234", health: { version: "0.35.3", build: "abc1234" }, relay }),
+    { text: "0.35.3 · up to date", tone: "ok" });
+});

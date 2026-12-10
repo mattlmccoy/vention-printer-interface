@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../lib/api.ts";
-import { detectOs, updateTargets, type RelayInfo } from "../lib/update.ts";
+import { detectOs, inPlaceUpdateCommand, labPc, localOperator, operatorBehind, osFromPlatform } from "../lib/update.ts";
+import { useRelay } from "./useRelay.ts";
 
 const SITE_VERSION = __APP_VERSION__;  // baked from the backend __version__ at build time
 const POLL_MS = 30_000;
@@ -12,7 +13,7 @@ const POLL_MS = 30_000;
 export function UpdateBanner() {
   const [opVersion, setOpVersion] = useState<string | null>(null);
   const [opPlatform, setOpPlatform] = useState<string | null>(null);
-  const [relay, setRelay] = useState<RelayInfo | null>(null);
+  const relay = useRelay(POLL_MS);
   const [dismissed, setDismissed] = useState(false);
   const [copied, setCopied] = useState<string | null>(null);
 
@@ -22,8 +23,6 @@ export function UpdateBanner() {
       api.health()
       .then((h) => { if (alive) { setOpVersion(h.version ?? null); setOpPlatform(h.platform ?? null); } })
       .catch(() => {});
-      // A relay forwards /api/health to the lab PC; /relay/status is the relay itself (404 otherwise).
-      api.relayStatus().then((r) => { if (alive) setRelay(r?.relay ? r : null); }).catch(() => { if (alive) setRelay(null); });
     };
     tick();
     const id = setInterval(tick, POLL_MS);
@@ -35,34 +34,43 @@ export function UpdateBanner() {
     try { setDismissed(localStorage.getItem(key) === "1"); } catch { /* private mode */ }
   }, [key]);
 
-  const targets = updateTargets({
-    siteVersion: SITE_VERSION,
-    health: { version: opVersion, platform: opPlatform },
-    relay,
-    fallbackOs: detectOs(navigator.userAgent),
-  });
-  if (dismissed || targets.length === 0) return null;
-  // In-place update for an installed operator, for EACH machine's own OS. (The install one-liner
-  // would regenerate the macOS LaunchAgent plist and drop flags added to it.)
+  // The operator on THIS computer (the relay itself when relaying); the lab PC is only an indicator.
+  const fwd = { version: opVersion, build: null, platform: opPlatform };
+  const op = localOperator(fwd, relay);
+  const lab = labPc(fwd, relay);
+  const opBehind = operatorBehind(op.version, SITE_VERSION);
+  const labBehind = !!lab && operatorBehind(lab.version, SITE_VERSION);
+  if (dismissed || (!opBehind && !labBehind)) return null;
+  // In-place update for an installed operator, for its own OS. (The install one-liner would
+  // regenerate the macOS LaunchAgent plist and drop flags added to it.)
+  const { label, command } = inPlaceUpdateCommand(osFromPlatform(op.platform) ?? detectOs(navigator.userAgent));
   const dismiss = () => { setDismissed(true); try { localStorage.setItem(key, "1"); } catch { /* */ } };
-  const copy = (command: string) => {
+  const copy = () => {
     navigator.clipboard?.writeText(command).then(() => { setCopied(command); setTimeout(() => setCopied(null), 1500); }).catch(() => {});
   };
 
   return (
     <div className="update-banner" role="status">
-      {targets.map((t, i) => (
-        <div key={t.where} className="update-row">
+      {opBehind && (
+        <div className="update-row">
           <span className="msg">
-            {i === 0 && <>Update available — <b>v{SITE_VERSION}</b>. </>}
-            {relay ? <>{t.where === "the lab PC" ? "The lab PC" : "This computer (the relay)"} is running <b>v{t.version}</b>. Run this on {t.where} ({t.label}):</>
-              : <>Your operator is running <b>v{t.version}</b>. Run this on the operator machine ({t.label}), then reconnect (it restarts itself):</>}
+            Update available — <b>v{SITE_VERSION}</b>. Your operator is running <b>v{op.version}</b>.
+            Run this on {lab ? "this computer" : "the operator machine"} ({label}), then reconnect (it restarts itself):
           </span>
-          <code className="cmd">{t.command}</code>
-          <button className="small" onClick={() => copy(t.command)}>{copied === t.command ? "copied" : "copy"}</button>
-          {i === 0 && <button className="x" aria-label="dismiss" title="dismiss until the next release" onClick={dismiss}>×</button>}
+          <code className="cmd">{command}</code>
+          <button className="small" onClick={copy}>{copied === command ? "copied" : "copy"}</button>
+          <button className="x" aria-label="dismiss" title="dismiss until the next release" onClick={dismiss}>×</button>
         </div>
-      ))}
+      )}
+      {labBehind && (
+        <div className="update-row">
+          <span className="msg">
+            The lab PC (server) is on <b>v{lab?.version}</b> and needs updating to v{SITE_VERSION} — update it on the PC
+            (the command is in Settings → Update).
+          </span>
+          {!opBehind && <button className="x" aria-label="dismiss" title="dismiss until the next release" onClick={dismiss}>×</button>}
+        </div>
+      )}
     </div>
   );
 }

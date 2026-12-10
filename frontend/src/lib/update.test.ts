@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { operatorBehind, detectOs, updateCommand, inPlaceUpdateCommand, cliInstallCommand, mismatchAdvice, osFromPlatform, updateTargets, type Os } from "./update.ts";
+import { operatorBehind, detectOs, updateCommand, inPlaceUpdateCommand, cliInstallCommand, mismatchAdvice, osFromPlatform, localOperator, labPc, type Os } from "./update.ts";
 
 test("operatorBehind is true only when the operator version is older than the site's", () => {
   assert.equal(operatorBehind("0.1.9", "0.2.0"), true);    // behind
@@ -87,35 +87,28 @@ test("same version, different commit: reload first, then update the operator if 
 });
 
 // Real values captured 2026-12-09: the Mac relays to the lab PC, so /api/health is the PC's.
-const LAB_HEALTH = { version: "0.34.0", platform: "Windows-11-10.0.26100-SP0" };
+const LAB = { version: "0.34.0", build: "1e0e642", platform: "Windows-11-10.0.26100-SP0" };
 const MAC = "macOS-27.0-arm64-arm-64bit-Mach-O";
 
-test("without a relay, the one operator gets its own OS's command", () => {
-  const t = updateTargets({ siteVersion: "0.35.1", health: { version: "0.34.0", platform: MAC }, relay: null, fallbackOs: "mac" });
-  assert.equal(t.length, 1);
-  assert.equal(t[0].where, "the operator machine");
-  assert.match(t[0].command, /launchctl kickstart/);
+test("the local operator is this computer: the relay itself when relaying, else /api/health", () => {
+  assert.deepEqual(localOperator(LAB, { relay: true, version: "0.35.2", build: "75b5223", platform: MAC }),
+    { version: "0.35.2", build: "75b5223", platform: MAC });
+  assert.deepEqual(localOperator(LAB, null), LAB);
 });
 
-test("through a relay, the lab PC's command is labelled as the lab PC's, not this computer's", () => {
-  const t = updateTargets({ siteVersion: "0.35.1", health: LAB_HEALTH, relay: { relay: true, version: "0.35.1", platform: MAC }, fallbackOs: "mac" });
-  assert.deepEqual(t.map((x) => x.where), ["the lab PC"]);
-  assert.equal(t[0].version, "0.34.0");
-  assert.match(t[0].command, /restart-operator-service\.ps1/);
-});
-
-test("a stale relay gets its own (Mac) command next to the lab PC's", () => {
-  const t = updateTargets({ siteVersion: "0.35.1", health: LAB_HEALTH, relay: { relay: true, version: "0.28.0", platform: MAC }, fallbackOs: "mac" });
-  assert.deepEqual(t.map((x) => x.where), ["the lab PC", "this computer (relay)"]);
-  assert.match(t[1].command, /launchctl kickstart/);
-});
-
-test("an older relay that does not report its version still labels the lab PC correctly", () => {
+test("an older relay that reports no version is unknown, never the lab PC's version", () => {
   // captured: a pre-0.35.2 relay's /relay/status has relay, url, logged_in, last_error, link_file only
-  const t = updateTargets({ siteVersion: "0.35.1", health: LAB_HEALTH, relay: { relay: true }, fallbackOs: "mac" });
-  assert.deepEqual(t.map((x) => x.where), ["the lab PC"]);
+  assert.deepEqual(localOperator(LAB, { relay: true }), { version: null, build: null, platform: null });
 });
 
-test("nothing behind means no targets", () => {
-  assert.deepEqual(updateTargets({ siteVersion: "0.35.1", health: { version: "0.35.1", platform: MAC }, relay: null, fallbackOs: "mac" }), []);
+test("the lab PC is only known through a relay", () => {
+  assert.deepEqual(labPc(LAB, { relay: true, version: "0.35.2" }), LAB);
+  assert.equal(labPc(LAB, null), null);
+});
+
+test("the full install keeps relay mode on a relay computer", () => {
+  const link = "/Users/me/GaTech Dropbox/binderjet/VPI remote link.html";
+  assert.equal(updateCommand("mac", link).command,
+    `curl -fsSL https://raw.githubusercontent.com/mattlmccoy/vention-printer-interface/main/install.sh | VPI_RELAY_LINK="${link}" bash`);
+  assert.doesNotMatch(updateCommand("mac").command, /VPI_RELAY_LINK/);
 });
