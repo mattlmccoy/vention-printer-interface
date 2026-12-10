@@ -104,9 +104,11 @@ class MeteorService:
         tolerance_mm: float = SPIT_TOLERANCE_MM,
         base_freq_hz: int | None = None,
         path_map: tuple[str, str] | None = None,
+        hotfolder_roots_fn: Callable[[], list[Path]] | None = None,
     ) -> None:
         self.client = client
-        self.adapter = RemoteApiMeteorAdapter(client, path_map=path_map)
+        self.adapter = RemoteApiMeteorAdapter(
+            client, path_map=path_map, hotfolder_roots_fn=hotfolder_roots_fn)
         self._snapshot_fn, self._plan_fn, self._job_fn = snapshot_fn, plan_fn, job_fn
         self.tolerance_mm = tolerance_mm
         self.park_settle_s = PARK_SETTLE_S  # how long a software PD waits for telemetry to settle
