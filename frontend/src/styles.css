@@ -769,7 +769,7 @@ button.small { height: 34px; padding: 0 12px; border: 1px solid var(--line-contr
 .mtr-stat .k { font: 11px var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--faint); }
 .mtr-stat .v { font: 600 16px var(--font-mono); color: var(--fg-strong); white-space: nowrap; }
 .mtr-stat .v small { display: block; font-weight: 400; font-size: 12px; color: var(--muted); margin-top: 2px; }
-.mtr-strip .mtr-actions { display: flex; align-items: center; justify-content: flex-end; gap: 4px; padding: 10px 14px; box-shadow: 0 1px 0 var(--line); }
+.mtr-strip .mtr-actions { grid-column: span 2; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; padding: 10px 14px; box-shadow: 0 1px 0 var(--line); }  /* 2 columns: two buttons + the inline confirm never fit one 150 px cell */
 .mtr-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 8px; vertical-align: middle; background: var(--err); }
 .mtr-dot.ok { background: var(--live); box-shadow: var(--live-glow-dim); }
 
@@ -818,7 +818,7 @@ button.small { height: 34px; padding: 0 12px; border: 1px solid var(--line-contr
 .mtr-why { font-size: 13px; color: var(--warn); margin: -6px 0 12px; }
 
 .mtr-btns { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 14px; }
-.mtr-btn { height: 36px; padding: 0 16px; border: 1px solid var(--line-control); border-radius: var(--radius); background: var(--panel); color: var(--fg-strong); font: 600 13px var(--font-mono); letter-spacing: .03em; cursor: pointer; }
+.mtr-btn { white-space: nowrap; height: 36px; padding: 0 16px; border: 1px solid var(--line-control); border-radius: var(--radius); background: var(--panel); color: var(--fg-strong); font: 600 13px var(--font-mono); letter-spacing: .03em; cursor: pointer; }
 .mtr-btn:hover:not(:disabled) { border-color: var(--fg); }
 .mtr-btn:disabled { opacity: .4; cursor: default; }
 .mtr-btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
