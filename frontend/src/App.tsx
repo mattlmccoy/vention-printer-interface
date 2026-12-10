@@ -23,6 +23,7 @@ import { PrimingView } from "./components/views/PrimingView.tsx";
 import { RunsView } from "./components/views/RunsView.tsx";
 import { SettingsView } from "./components/views/SettingsView.tsx";
 import { AnalysisView } from "./components/views/AnalysisView.tsx";
+import { handoffPath, jobFolder, withoutOpen } from "./lib/handoff.ts";
 
 const storage = typeof localStorage === "undefined" ? null : localStorage;
 
@@ -142,6 +143,16 @@ export function App() {
     setBusy(label);
     try { await fn(); setErr(null); } catch (e) { setErr(`${label}: ${formatError(e)}`); } finally { setBusy(null); }
   }, []);
+  // Hand-off from RFAM Suite (?open=<job folder>): once the operator answers, select that job and show Job.
+  const handoff = useRef(typeof location === "undefined" ? null : handoffPath(location.search));
+  useEffect(() => {
+    const path = handoff.current;
+    if (!path || !reachable) return;
+    handoff.current = null;
+    history.replaceState(null, "", location.pathname + withoutOpen(location.search) + location.hash);
+    setUi((u) => ({ ...u, view: "job" }));
+    void call("open hand-off from RFAM Suite", () => api.selectJob(jobFolder(path)));
+  }, [reachable, call]);
   const g = computeGates(status, reachable);
   const noWizard = typeof location !== "undefined" && new URLSearchParams(location.search).has("nowizard");
   const showQuickStart = !noWizard && (quickStartOpen || shouldShowQuickStart(visionStatus, storage));

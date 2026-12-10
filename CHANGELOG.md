@@ -3,6 +3,11 @@
 Notable changes to the Vention Printer Interface. Versions follow semantic versioning; each entry
 corresponds to a tagged merge to `main`.
 
+## v0.38.2 — 2026-12-10
+
+### Added
+- **Hand-off from RFAM Suite.** Opening the console with `?open=<job folder>` (or a file inside it, such as `job_info.json`) selects that job once the operator answers and shows the Job view, as if it had been picked from the list. The usual rules apply: the folder must be under a configured jobs root, and a running print refuses the change.
+
 ## v0.38.1 — 2026-12-09
 
 ### Fixed

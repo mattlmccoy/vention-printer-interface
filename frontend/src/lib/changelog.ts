@@ -11,6 +11,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.38.2",
+    date: "2026-12-10",
+    changes: [
+      "RFAM Suite's Builds tab can hand a job straight to the printer: the console opens on Job with that job selected.",
+    ],
+  },
+  {
     version: "0.38.1",
     date: "2026-12-09",
     changes: [
