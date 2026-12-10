@@ -73,6 +73,16 @@ class LayerConfirm:
     waited_s: float
 
 
+# Meteor control queues one page per printing layer (print_settings forces n_jet_passes 1), so a
+# job whose layers carry m > 1 jet-stroke pages would print page k as layer k. Refused until every
+# stroke is queued.
+_TWO_STROKE_REFUSAL = (
+    "this job has {m} pages per layer (one per jet stroke); Meteor control prints one page per "
+    "layer, so it would print the strokes as separate layers. Print it in MetPrint hot-folder "
+    "mode with {m} jet passes"
+)
+
+
 @dataclass
 class RemoteApiMeteorAdapter:
     client: MeteorClient
@@ -113,6 +123,16 @@ class RemoteApiMeteorAdapter:
                 "no job selected — select the sliced job Meteor will fire",
             )
         ready, expected = len(job.pages), job.layer_count
+        if job.pages_per_layer > 1:
+            return MeteorStatus(
+                self.name,
+                True,
+                False,
+                job.name,
+                ready,
+                expected,
+                _TWO_STROKE_REFUSAL.format(m=job.pages_per_layer),
+            )
         if not job.complete:
             return MeteorStatus(
                 self.name,
@@ -161,6 +181,8 @@ class RemoteApiMeteorAdapter:
     # ---------------------------------------------------------------- job control
     def arm(self, job: JobInfo, first_layer: int = 1) -> str:
         """Queue pages first_layer..N of ``job`` as one job set and start the queue."""
+        if job.pages_per_layer > 1:
+            raise MeteorError("arm", _TWO_STROKE_REFUSAL.format(m=job.pages_per_layer))
         if not job.complete:
             raise MeteorError("arm", f"job incomplete: missing {job.missing_pages}")
         jobid = f"{job.name}-{datetime.now():%Y%m%d-%H%M%S}"  # MetPrint keeps ids 100 days

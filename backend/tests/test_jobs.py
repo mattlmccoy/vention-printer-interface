@@ -358,3 +358,52 @@ def test_no_label_or_a_malformed_one_never_stops_a_job_loading(tmp_path: Path) -
     )
     # wrong types and unknown keys are dropped
     assert odd.label == {"name": "N", "status": "run_next"}
+
+
+# Captured 2026-12-09 from the lab hot folder's PASSTEST_FILL/job_info.json (the paper test of
+# two jet strokes per layer): the paging keys only; label, provenance and page hashes dropped.
+TWO_STROKE_INFO = {
+    "generated_by": "Meteor RIP", "job_name": "PASSTEST_FILL", "layer_count": 2, "tiff_count": 4,
+    "height_mm": 0.2, "layer_height_mm": 0.1, "dpi": 720, "bpp": 4, "grey_levels": 8,
+    "multipass": 2, "color_plane": 1, "pages_per_layer": 2, "pass_pages": "fill",
+}
+
+
+def _two_stroke_job(root: Path, info: dict = TWO_STROKE_INFO, pages=(1, 2, 3, 4)) -> Path:
+    """Page n gets n*5 px of ink, so each page is identifiable."""
+    d = root / "PASSTEST_FILL"
+    d.mkdir(parents=True)
+    (d / "job_info.json").write_text(json.dumps(info))
+    for n in pages:
+        im = Image.new("L", (300, 30), 255)
+        for x in range(10, 10 + n * 5):
+            for y in range(5, 25):
+                im.putpixel((x, y), 0)
+        im.save(d / f"PASSTEST_FILL_Page{n}_Clr1.tif", compression="tiff_lzw")
+    return d
+
+
+def test_a_two_stroke_job_maps_layer_k_to_its_first_stroke_page(tmp_path: Path) -> None:
+    """pages_per_layer m: layer k owns pages (k-1)m+1 .. km (MetPrint advances one page per jet
+    stroke). The layer view is stroke 1 (the page that carries the part); page 2k is stroke 2,
+    not layer 2k."""
+    j = load_job(_two_stroke_job(tmp_path))
+    assert (j.layer_count, j.pages_per_layer) == (2, 2)
+    assert [p.name for p in j.pages] == [
+        "PASSTEST_FILL_Page1_Clr1.tif",
+        "PASSTEST_FILL_Page3_Clr1.tif",
+    ]
+    assert j.complete and j.missing_pages == []
+    assert j.to_dict()["pages_per_layer"] == 2
+
+
+def test_a_two_stroke_job_is_incomplete_without_a_second_stroke_page(tmp_path: Path) -> None:
+    j = load_job(_two_stroke_job(tmp_path, pages=(1, 2, 3)))
+    assert not j.complete and j.missing_pages == [4]
+
+
+def test_pages_per_layer_defaults_to_one_and_ignores_bad_values(tmp_path: Path) -> None:
+    assert load_job(make_job(tmp_path)).pages_per_layer == 1
+    for i, bad in enumerate((0, -2, "2", True, 1.5)):
+        d = _two_stroke_job(tmp_path / f"b{i}", info={**TWO_STROKE_INFO, "pages_per_layer": bad})
+        assert load_job(d).pages_per_layer == 1
