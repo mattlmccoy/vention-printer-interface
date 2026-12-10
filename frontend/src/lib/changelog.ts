@@ -11,6 +11,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.42.0",
+    date: "2026-12-09",
+    changes: [
+      "Every print records the head setup it ran with (waveform, palette, head and channel voltages, from Meteor's cfg) and the Runs page shows it, e.g. \"HDC 1:1 · GC44-Aquinox6-7LCB · 27 V\".",
+    ],
+  },
+  {
     version: "0.41.2",
     date: "2026-12-09",
     changes: [

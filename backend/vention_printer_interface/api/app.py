@@ -1277,6 +1277,8 @@ def create_app(
             MeteorClient(meteor_host, meteor_port, meteor_downlink_port) if meteor_host else None
         )
         meteor_cfg_local = mclient is None or mclient.host.lower() in LOCAL_HOSTS
+        # Whether this machine's Meteor cfg is the one the heads use (see _meteor_head_config).
+        app.state.meteor_cfg_local = meteor_cfg_local
         if mclient is not None:
             # The cfg is read from THIS machine (registry / $VPI_METEOR_CFG), so only when Meteor
             # runs here, or one is named explicitly. Another PC's own Meteor install would be the
@@ -2038,6 +2040,7 @@ def create_app(
         # Automatic placement: put this job's image where its part sits in the cylinder (sets and
         # reads back Meteor's Image X). Refuses the start if it can't, before any run is opened.
         placed = apply_placement_for_print()
+        heads = _meteor_head_config()
         # Open the auto-log run BEFORE starting so the print's own start event lands in it.
         opened = False
         if app.state.auto_log and rec().active is None:
@@ -2052,6 +2055,8 @@ def create_app(
                     "limits": ctrl().limits.to_dict(),
                     "print_settings": plan.to_dict(),
                     **({"placement": placed} if placed else {}),
+                    # Waveform, palette and drive voltage the heads print with (Meteor's cfg).
+                    **({"meteor_heads": heads} if heads else {}),
                     # Link the run to the selected job so Runs is a print-history page (its card can
                     # show the job preview). Absent for a manual print with no job selected.
                     **(
@@ -4139,6 +4144,21 @@ def create_app(
         res = analyze_ladder(_read_registered(run_dir, str(post["registered"])), layout,
                              photo_mm_per_px=mm_per_px, pre=pre)
         return {"run": run, "folder": folder, "layer": layer, **res}
+
+    def _meteor_head_config() -> dict[str, Any] | None:
+        """Meteor's head setup (waveform, palette, voltages) as saved in its cfg, for the run's
+        metadata. Read from this machine's cfg only when Meteor runs here or one is named; None
+        when there's no cfg to read. Never blocks a print."""
+        p = getattr(app.state, "meteor_cfg_path", None)
+        if p is None and (meteor_cfg or getattr(app.state, "meteor_cfg_local", False)):
+            p = resolve_cfg_path(meteor_cfg)
+        if p is None:
+            return None
+        try:
+            return MeteorCfg.load(Path(p)).run_snapshot()
+        except (OSError, ValueError) as e:
+            log.warning("couldn't read the Meteor cfg for the run record: %s", e)
+            return None
 
     def _encoder_cfg() -> tuple[int, int] | None:
         p = getattr(app.state, "meteor_cfg_path", None)

@@ -171,3 +171,21 @@ def test_routes_need_meteor_configured(tmp_path: Path) -> None:
         assert c.get("/api/meteor/telemetry").json() == {"enabled": False}
         r = c.post("/api/meteor/tickle", json={"enabled": True})
         assert r.status_code == 409 and "--meteor-host" in r.json()["detail"]
+
+
+def test_cfg_run_snapshot_records_waveform_palette_and_voltages(cfg_path: Path) -> None:
+    """What a run records about the heads: only printing head drivers ([Planes]), each with its
+    waveform, that waveform's palette (the .plt beside it) and the head + channel voltages."""
+    wf21 = cfg_path.parent / "wf" / "wf21.plt"
+    wf21.write_text("[PaletteData]\nHeadType = Xaar200X\n;Data = 0,1,2,3,4,5,6,7\n"
+                    "Data = 6,5,4,3,2,1,0,0   ; GL0..GL7\n")
+    snap = MeteorCfg.load(cfg_path).run_snapshot()
+    assert snap["head_type"] == "Xaar200X" and snap["tickle_freq_hz"] == 9000
+    assert snap["cfg_path"] == str(cfg_path) and snap["cfg_saved_at"]
+    (hd,) = snap["head_drivers"]  # HDC 1:2 isn't in a plane
+    assert (hd["pcc"], hd["hdc"], hd["waveform_idx"], hd["waveform"]) == (1, 1, 21, "wf21.txt")
+    assert hd["waveform_found"] is True and hd["palette"] == [6, 5, 4, 3, 2, 1, 0, 0]
+    assert hd["head_voltage"] == 26 and hd["voltage_adj"] == [0.813, 1.063, 1.75, 1.563]
+    assert hd["channel_voltages"] == [26.813, 27.063, 27.75, 27.563]
+    wf21.unlink()
+    assert MeteorCfg.load(cfg_path).run_snapshot()["head_drivers"][0]["palette"] is None

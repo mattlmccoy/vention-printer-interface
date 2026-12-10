@@ -80,3 +80,18 @@ export function meteorOffWarning(meteor: { remote_api?: boolean } | null | undef
   if (meteorControl || !meteor?.remote_api) return null;
   return "Meteor control is off. VPI won't queue this job in MetIndustrial, so nothing jets unless you start it there yourself.";
 }
+
+/** One line per head driver for a run: which waveform and voltages the heads printed with,
+ *  e.g. "HDC 1:1 · GC44-Aquinox6-7LCB · 27 V (29.1 / 29 / 28.6 / 28.4)". The per-channel numbers
+ *  are the head voltage plus each channel's trim. [] for runs recorded before this existed. */
+export function runHeadsLines(heads: Array<{ pcc: number; hdc: number; waveform: string | null; head_voltage: number | null; voltage_adj: Array<number | null> }> | null | undefined): string[] {
+  if (!heads) return [];
+  const n = (v: number) => String(Math.round(v * 10) / 10);
+  return heads.map((h) => {
+    const wf = h.waveform ? h.waveform.replace(/\.txt$/i, "").replace(/-CONFIDENTIAL$/i, "") : "waveform ?";
+    const v = h.head_voltage;
+    const adj = (h.voltage_adj ?? []).filter((a): a is number => typeof a === "number");
+    const ch = v != null && adj.some((a) => a !== 0) ? ` (${adj.map((a) => n(v + a)).join(" / ")})` : "";
+    return `HDC ${h.pcc}:${h.hdc} · ${wf} · ${v != null ? `${n(v)} V` : "? V"}${ch}`;
+  });
+}

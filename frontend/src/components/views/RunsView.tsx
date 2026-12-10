@@ -15,6 +15,7 @@ import {
 import { EventLog } from "../EventLog.tsx";
 import { EncoderReportCard } from "../encoder/EncoderReportCard.tsx";
 import { runStatusChip, runLocationLabel, runIsRestorable } from "../../lib/runs.ts";
+import { runHeadsLines } from "../../lib/meteor.ts";
 import type { Call } from "./types.ts";
 
 const STAGE_LABEL: Record<string, string> = { pre_jet: "pre-jet", post_jet: "post-jet", post_heat: "post-heat" };
@@ -400,6 +401,7 @@ export function RunsView({ status, gates, call, base }: { status: StatusPayload 
                   <div className="stat"><span className="k">Stills</span><span className="v">{caps.length}</span></div>
                   <div className="stat"><span className="k">Size</span><span className="v">{fmtSize(selRun.size_bytes)}</span></div>
                 </div>
+                {runHeadsLines(selRun.meteor_heads).map((l) => <div key={l} className="zipwrap" style={{ userSelect: "text" }} title="Waveform and drive voltage the heads printed with, as saved in Meteor's cfg when the print started">heads · {l}</div>)}
                 {revealMsg && <div className="zipwrap" style={{ userSelect: "text" }}>on disk: {revealMsg}</div>}
                 <div className="zipwrap">{selRun.run}.zip ⟶ vision/ (stills + .json sidecars) · telemetry.csv · motion_profiles.csv · events.json · manifest.json · layers.csv</div>
               </div>

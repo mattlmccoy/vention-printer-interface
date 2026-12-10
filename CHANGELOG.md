@@ -3,6 +3,16 @@
 Notable changes to the Vention Printer Interface. Versions follow semantic versioning; each entry
 corresponds to a tagged merge to `main`.
 
+## v0.42.0 — 2026-12-10
+
+### Added
+- **Every print now records the head setup it ran with.** At Start, VPI reads Meteor's cfg and saves to the run's metadata (`meteor_heads`), for each printing head driver:
+  - the waveform file and its palette (the grey-level-to-head-data mapping in the `.plt` beside it);
+  - the head voltage, each channel's trim, and the resulting channel voltages;
+  - the cfg path and when MetIndustrial last saved it, plus the tickle frequency.
+
+  The Runs page shows it on the run, e.g. `HDC 1:1 · GC44-Aquinox6-7LCB · 27 V (29.1 / 29 / 28.6 / 28.4)`, so paper and part tests can be compared by waveform and voltage. It records what MetIndustrial has saved: a change still open in its Setup window isn't seen. Runs from before 0.42.0 show nothing here.
+
 ## v0.41.2 — 2026-12-10
 
 ### Fixed

@@ -403,3 +403,38 @@ def test_operator_attested_position_only_when_unknown(
     assert "confirmed by operator" in job["target"]
     assert wait_clean(s)["state"] == "done"
     assert [x[3] for x in signals(fake) if x[0] == Sig.SPIT] == [50, 200]
+
+
+def test_print_records_the_head_setup_in_the_run(fake: FakeMetPrint, tmp_path: Path) -> None:
+    """A print's run carries Meteor's head setup (waveform, voltages) from the cfg, and the
+    Runs list shows it."""
+    import test_api_print as tap
+    from test_meteor_control import CFG
+
+    wf = tmp_path / "GC44-Aquinox6-7LCB-CONFIDENTIAL.txt"
+    wf.write_text("waveform")
+    cfg = tmp_path / "Test.cfg"
+    cfg.write_text(CFG.format(wf1=wf, wf21=wf), encoding="utf-8")
+    app = create_app(
+        backend="none", experiments_root=tmp_path, poll_interval_s=0.05, print_min_wait_s=0.1,
+        print_step_timeout_s=5.0, jobs_roots=[tmp_path / "jobs"], meteor_cfg=cfg,
+        meteor_client=MeteorClient("127.0.0.1", fake.up_port, fake.dn_port, default_timeout=3),
+    )
+    with TestClient(app) as api:
+        tap.connect_arm(api)
+        jd = _job(tmp_path, layers=1)
+        assert api.post("/api/jobs/select", json={"path": str(jd)}).status_code == 200
+        plan = {**tap.FAST, "heater_enabled": False, "meteor_control": True, "spit_count": 0,
+                "meteor_confirm_timeout_s": 3}
+        assert api.put("/api/print-settings", json=plan).status_code == 200
+        fake.docs[0] = "Printed"
+        r = api.post("/api/print/start", json={**tap.START, "accept_prime_risk": True})
+        assert r.status_code == 200, r.json()
+        assert tap.wait_print(api, "done")["state"] == "done"
+        runs = api.get("/api/recordings").json()["runs"]
+    run = next(r for r in runs if r.get("meteor_heads"))
+    (hd,) = run["meteor_heads"]
+    assert hd["waveform"] == "GC44-Aquinox6-7LCB-CONFIDENTIAL.txt" and hd["head_voltage"] == 26
+    assert hd["voltage_adj"] == [0.813, 1.063, 1.75, 1.563]
+    meta = json.loads((tmp_path / run["run"] / "metadata.json").read_text())
+    assert meta["experiment"]["meteor_heads"]["cfg_path"] == str(cfg)
