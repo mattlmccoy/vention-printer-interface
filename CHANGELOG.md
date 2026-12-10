@@ -3,6 +3,11 @@
 Notable changes to the Vention Printer Interface. Versions follow semantic versioning; each entry
 corresponds to a tagged merge to `main`.
 
+## v0.41.3 — 2026-12-10
+
+### Fixed
+- **Job → Priming → Print, in that order.** The Job page's next button ("Configure → prime → start on Print →") went straight to Print, skipping Priming. It is now "Next: prime the bed →" and opens Priming; Priming's "Go to Print →" finishes the sequence. The order comes from one place (`BUILD_SEQUENCE` / `buildNext`), the same list the Build tab group shows.
+
 ## v0.41.1 — 2026-12-10
 
 ### Fixed

@@ -9,10 +9,10 @@ import type { Call } from "./types.ts";
 type JobRow = Omit<JobSnap, "current_layer">;
 
 /** Job tab = QUEUE ONLY. Browse the sliced jobs, preview layers, and select one (or clear to a
- *  manual print). Selecting a job just queues it — configuring parameters and starting the print
- *  happen on the Print tab (onGoPrint). This tab never starts a print. */
-export function JobView({ status, gates, call, onGoPrint }: {
-  status: StatusPayload | null; gates: Gates; call: Call; onGoPrint: () => void;
+ *  manual print). Selecting a job just queues it; its next step is Priming (onNext), then Print,
+ *  the order of the BUILD tabs. This tab never starts a print. */
+export function JobView({ status, gates, call, onNext }: {
+  status: StatusPayload | null; gates: Gates; call: Call; onNext: () => void;
 }) {
   const [jobs, setJobs] = useState<JobRow[]>([]);
   const [roots, setRoots] = useState<string[]>([]);
@@ -84,10 +84,10 @@ export function JobView({ status, gates, call, onGoPrint }: {
                 Archive job
               </button>
             )}
-            <button className="cta primary" disabled={running} onClick={onGoPrint}>Configure → prime → start on Print →</button>
+            <button className="cta primary" disabled={running} onClick={onNext}>Next: prime the bed →</button>
           </>
         ) : (
-          <span className="hint" style={{ marginTop: 0 }}>Select a job to queue it, then configure it, prime the bed for it and start it from the <b>Print</b> tab. (Or “manual print” to run without a sliced job.)</span>
+          <span className="hint" style={{ marginTop: 0 }}>Select a job, then prime the bed for it on <b>Priming</b> and start it on <b>Print</b>. (Or “manual print” to run without a sliced job.)</span>
         )}
       </div>
     </div>
