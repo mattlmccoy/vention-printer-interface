@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api, type MeteorSwaths } from "../../lib/api.ts";
 import { fmtHz, swathProgress } from "../../lib/meteorHealth.ts";
 import { EncoderLiveCard } from "../encoder/EncoderLiveCard.tsx";
+import { EncoderSweepCard } from "../encoder/EncoderSweepCard.tsx";
 
 const clock = (t: number) => new Date(t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 const px = (v: number | null) => (v == null ? "—" : Math.round(v).toLocaleString());
@@ -96,6 +97,7 @@ export function SwathsPanel() {
         </div>
       </div>
       <div style={{ marginTop: 16 }}><EncoderLiveCard /></div>
+      <div style={{ marginTop: 16 }}><EncoderSweepCard /></div>
     </>
   );
 }

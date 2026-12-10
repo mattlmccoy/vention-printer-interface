@@ -60,9 +60,10 @@ def simulate(*, scale_ppm: float = 0.0, lag_s: float = 0.0, offset_mm: float = 1
              gantry_poll_s: float = 0.2, reset_at_pass: int | None = None, reset_px: float = 5000,
              belt_error_mm: float = 0.0, belt_period_mm: float = 200.0,
              backlash_mm: float = 0.0, passes: int = 8, span: tuple[float, float] = (50, 850),
-             speed: float = 100.0, acc: float = 500.0, seed: int = 1, freq: bool = True) -> Sim:
+             speed: float = 100.0, acc: float = 500.0, seed: int = 1, freq: bool = True,
+             points: list[float] | None = None) -> Sim:
     rng = np.random.default_rng(seed)
-    pts = [span[0]] + [span[1] if i % 2 == 0 else span[0] for i in range(passes)]
+    pts = points or [span[0]] + [span[1] if i % 2 == 0 else span[0] for i in range(passes)]
     t, pos, v = trapezoid_moves(pts, speed, acc, dwell=0.5, t0=1_790_000_000.0)
     mm_per_px = NOMINAL_MM_PER_PX * (1 + scale_ppm * 1e-6) * (-1 if inverted else 1)
     # what MachineMotion reports: true position + periodic belt error + direction backlash, 0.1 mm

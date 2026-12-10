@@ -89,8 +89,13 @@ def encoder_from_rows(rows: list[dict[str, Any]]) -> EncoderSeries:
 
 
 def gantry_from_rows(rows: list[dict[str, Any]], axis: int = GANTRY_AXIS) -> GantrySeries:
-    pts = [(_f(r.get("host_timestamp_ns")) / 1e9, _f(r.get(f"pos_{axis}")),
-            _f(r.get(f"vspeed_{axis}"))) for r in rows]
+    """Gantry samples from telemetry rows, timed by when the position was read
+    (``pos_timestamp_ns``) where the run recorded it, else by the end of the poll."""
+    def ts(r: dict[str, Any]) -> float:
+        v = _f(r.get("pos_timestamp_ns"))
+        return v if math.isfinite(v) else _f(r.get("host_timestamp_ns"))
+
+    pts = [(ts(r) / 1e9, _f(r.get(f"pos_{axis}")), _f(r.get(f"vspeed_{axis}"))) for r in rows]
     pts = [p for p in pts if math.isfinite(p[0]) and math.isfinite(p[1])]
     pts.sort(key=lambda p: p[0])
     a = np.array(pts, dtype=float).reshape(-1, 3)
@@ -201,22 +206,30 @@ class Alignment:
     resid: np.ndarray = field(repr=False)  # gantry - fitted encoder, mm
     speed: np.ndarray = field(repr=False)  # gantry reported speed at those samples
     direction: np.ndarray = field(repr=False)
+    scale_se_ppm: float | None = None  # one standard error, widened for correlated residuals
+    backlash_se_mm: float | None = None
 
     @property
     def scale_ppm(self) -> float:
         return (abs(self.mm_per_px) / NOMINAL_MM_PER_PX - 1.0) * 1e6
 
 
-def _solve(x: np.ndarray, e: np.ndarray, y: np.ndarray, scale: float | None,
-           d: np.ndarray | None) -> tuple[float, dict[int, float], float, np.ndarray]:
-    """Least squares y = a*x + b[e] + (h/2)*d. ``scale`` fixes a; ``d`` None leaves h out."""
+def _design(x: np.ndarray, e: np.ndarray, d: np.ndarray | None, with_x: bool
+            ) -> tuple[np.ndarray, list[int]]:
+    """Columns: [x if fitted], one offset per epoch, [d/2 if backlash is fitted]."""
     eps = sorted({int(v) for v in e})
     cols = [(e == k).astype(float) for k in eps]
     if d is not None:
         cols.append(d / 2.0)
-    if scale is None:
+    if with_x:
         cols.insert(0, x)
-    design = np.stack(cols, axis=1)
+    return np.stack(cols, axis=1), eps
+
+
+def _solve(x: np.ndarray, e: np.ndarray, y: np.ndarray, scale: float | None,
+           d: np.ndarray | None) -> tuple[float, dict[int, float], float, np.ndarray]:
+    """Least squares y = a*x + b[e] + (h/2)*d. ``scale`` fixes a; ``d`` None leaves h out."""
+    design, eps = _design(x, e, d, scale is None)
     rhs = y if scale is None else y - scale * x
     coef, *_ = np.linalg.lstsq(design, rhs, rcond=None)
     i = 0
@@ -305,6 +318,7 @@ def align(enc: EncoderSeries, gan: GantrySeries, *, lags: np.ndarray = LAGS_S,
         keep[np.flatnonzero(ok)[good]] = True
         ok, a, offsets, h, r = solve_at(best, keep)
     absr = np.abs(r)
+    se_a, se_h = _standard_errors(cp, ids, gan, best, ok, r, d_all, fit_scale)
     return Alignment(
         mm_per_px=float(a), offsets_mm=offsets, lag_s=best, backlash_mm=h,
         scale_fitted=fit_scale, lag_fitted=lag_fitted, backlash_fitted=backlash_fitted,
@@ -312,7 +326,32 @@ def align(enc: EncoderSeries, gan: GantrySeries, *, lags: np.ndarray = LAGS_S,
         rms_mm=float(np.sqrt(np.mean(r ** 2))), p95_mm=float(np.percentile(absr, 95)),
         max_mm=float(absr.max()), t=gan.t[ok], pos=gan.pos[ok], resid=r, speed=gan.speed[ok],
         direction=dirn[ok],
+        scale_se_ppm=None if se_a is None else se_a / NOMINAL_MM_PER_PX * 1e6,
+        backlash_se_mm=se_h,
     )
+
+
+def _standard_errors(cp: EncoderSeries, ids: np.ndarray, gan: GantrySeries, lag: float,
+                     ok: np.ndarray, r: np.ndarray, d_all: np.ndarray | None, fit_scale: bool
+                     ) -> tuple[float | None, float | None]:
+    """Standard errors of the fitted scale (mm/px) and backlash (mm) from the least-squares
+    covariance, widened by sqrt((1+rho)/(1-rho)) for the lag-1 correlation rho of the residuals:
+    neighbouring samples aren't independent, and ignoring that would overstate the certainty."""
+    x, e = encoder_at(cp, ids, gan.t - lag)
+    x, e = x[ok], e[ok]
+    d = d_all[ok] if d_all is not None else None
+    design, _ = _design(x, e, d, fit_scale)
+    n, k = design.shape
+    if n <= k + 2:
+        return None, None
+    sigma2 = float(np.sum(r ** 2)) / (n - k)
+    rho = float(np.corrcoef(r[:-1], r[1:])[0, 1]) if r.size > 3 and np.std(r) > 0 else 0.0
+    rho = min(max(rho if math.isfinite(rho) else 0.0, 0.0), 0.95)
+    infl = math.sqrt((1 + rho) / (1 - rho))
+    cov = sigma2 * np.linalg.pinv(design.T @ design)
+    se_a = math.sqrt(max(float(cov[0, 0]), 0.0)) * infl if fit_scale else None
+    se_h = math.sqrt(max(float(cov[-1, -1]), 0.0)) * infl if d is not None else None
+    return se_a, se_h
 
 
 # ---------------------------------------------------------------------------------- kinematics
@@ -446,6 +485,35 @@ def passes(kin: Kinematics, al: Alignment, gan: GantrySeries,
     return out
 
 
+# ---------------------------------------------------------------------------------- backlash
+PAIR_BIN_MM = 1.0
+
+
+def paired_backlash(al: Alignment) -> dict[str, Any] | None:
+    """Backlash measured where it can't be confused with anything else: at positions where the
+    gantry *stopped* after moving each way (the sweep's stepped passes). At a stop the time lag
+    doesn't matter, and comparing the two directions at the same place cancels any error along the
+    axis. Each such position gives one estimate (after-+ minus after-−, of gantry minus encoder);
+    the median of them is the backlash, their spread its standard error. None with fewer than two
+    paired positions (the fitted term is all there is then)."""
+    if al.n == 0:
+        return None
+    stopped = np.abs(np.nan_to_num(al.speed, nan=0.0)) < MOVING_MM_S
+    raw = al.resid + al.backlash_mm / 2.0 * al.direction  # disagreement with the h term put back
+    b = np.round(al.pos / PAIR_BIN_MM).astype(int)
+    diffs: list[float] = []
+    for k in np.unique(b[stopped]):
+        m = stopped & (b == k)
+        fwd, back = m & (al.direction > 0), m & (al.direction < 0)
+        if fwd.sum() >= 2 and back.sum() >= 2:
+            diffs.append(float(np.median(raw[fwd]) - np.median(raw[back])))
+    if len(diffs) < 2:
+        return None
+    d = np.array(diffs)
+    se = 1.2533 * float(np.std(d, ddof=1)) / math.sqrt(d.size)  # SE of a median
+    return {"backlash_mm": float(np.median(d)), "se_mm": se, "positions": int(d.size)}
+
+
 # ---------------------------------------------------------------------------------- report
 def error_by_position(al: Alignment, bin_mm: float = POSITION_BIN_MM) -> list[dict[str, Any]]:
     """Median residual per position bin, per direction of the last move: the shape of any belt or
@@ -554,7 +622,20 @@ def compare(enc: EncoderSeries, gan: GantrySeries, *, scale: float | None = None
         summary["peak_speed_mm_s"] = float(np.max(np.abs(kin.speed_px_s * a)))
         summary["peak_accel_mm_s2"] = float(np.max(np.abs(kin.accel_px_s2 * a)))
         summary["smoothing_s"] = kin.window_s
-    summary["backlash_mm"] = al.backlash_mm if al.backlash_fitted else None
+    pb = paired_backlash(al)
+    if pb is not None:
+        summary["backlash_mm"], summary["backlash_se_mm"] = pb["backlash_mm"], pb["se_mm"]
+        summary["backlash_method"] = f"paired stops at {pb['positions']} positions"
+    else:
+        summary["backlash_mm"] = al.backlash_mm if al.backlash_fitted else None
+        summary["backlash_se_mm"] = None  # a fitted term's statistical error would overstate it
+        summary["backlash_method"] = ("fitted from end stops only (confounded with error along "
+                                      "the axis)" if al.backlash_fitted else None)
+    # distinguishable from none: beyond two standard errors AND the gantry's 0.1 mm readout
+    bl, bse = summary["backlash_mm"], summary["backlash_se_mm"]
+    summary["backlash_significant"] = (
+        bl is not None and bse is not None and abs(bl) > max(2 * bse, 0.1))
+    summary["scale_se_ppm"] = al.scale_se_ppm
     ff = fire_frequency_check(enc, kin) if kin is not None else None
     out: dict[str, Any] = {**base, "status": "ok", "summary": summary,
                            "error_by_position": error_by_position(al), "fire_frequency": ff}

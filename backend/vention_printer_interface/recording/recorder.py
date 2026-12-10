@@ -47,6 +47,7 @@ TELEMETRY_FIELDS = [
     "health_ok",
     "heater_on",
     "heater_on_s",
+    "pos_timestamp_ns",  # when the positions were read (host_timestamp_ns is end of poll)
 ]
 LAYER_FIELDS = ["host_timestamp_ns", "layer", "phase", "part_height_mm", "elapsed_s"]
 
@@ -558,6 +559,7 @@ class Recorder:
                     t["health_ok"],
                     t["heater_on"],
                     snapshot.get("heater", {}).get("on_s", 0),
+                    t.get("pos_timestamp_ns") or "",
                 ]
             )
             self._file.flush()

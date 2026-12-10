@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../../lib/api.ts";
 import {
-  agreementLevel, fmtAccel, fmtMm, fmtMs, fmtPpm, fmtSpeed, scaleSentence, statusText, type EncoderReport,
+  agreementLevel, fmtAccel, fmtMm, fmtMs, fmtPpm, fmtSpeed, scaleSentence, statusText, type EncoderCalibration, type EncoderReport,
 } from "../../lib/encoder.ts";
 import { EncoderChart } from "./EncoderChart.tsx";
 
@@ -13,48 +13,69 @@ const LVL = { ok: "var(--live)", warn: "var(--warn)", err: "var(--err)" } as con
 export function EncoderReportCard({ run }: { run: string }) {
   const [r, setR] = useState<EncoderReport | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const [confirm, setConfirm] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<string | null>(null);
-  const [showPasses, setShowPasses] = useState(false);
 
   useEffect(() => {
     let live = true;
-    setR(null); setErr(null); setConfirm(false); setMsg(null);
+    setR(null); setErr(null);
     api.analysisEncoder(run).then((x) => { if (live) setR(x); }).catch((e: unknown) => { if (live) setErr(String(e)); });
     return () => { live = false; };
   }, [run]);
 
+  const head = <h3>encoder vs gantry <span className="hint" style={{ textTransform: "none", letterSpacing: 0, fontWeight: 400 }}>Meteor's print clock vs MachineMotion axis 3</span></h3>;
+  if (err) return <div className="card">{head}<div className="chart-empty">{err}</div></div>;
+  if (!r) return <div className="card">{head}<div className="chart-empty">reading…</div></div>;
+  return (
+    <div className="card">
+      {head}
+      <EncoderReportBody report={r} what="run" save={() => api.encoderCalibrate({ source: "run", run })}
+        reload={() => api.analysisEncoder(run).then(setR)} />
+    </div>
+  );
+}
+
+/** The report itself, for a run or a calibration sweep. `save` stores it as the calibration. */
+export function EncoderReportBody({ report: r, what, save: doSave, reload }: {
+  report: EncoderReport; what: "run" | "sweep";
+  save: () => Promise<{ calibration: EncoderCalibration }>; reload?: () => Promise<unknown>;
+}) {
+  const [confirm, setConfirm] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [showPasses, setShowPasses] = useState(false);
+  const [savedCal, setSavedCal] = useState<EncoderCalibration | null>(null);
+
   const save = () => {
     setBusy(true);
-    api.encoderCalibrate({ source: "run", run })
-      .then((x) => { setMsg(`Saved: ${fmtPpm(x.calibration.scale_ppm)}, lag ${fmtMs(x.calibration.lag_ms)}. The live view now uses it.`); setConfirm(false);
-        return api.analysisEncoder(run).then(setR); })
+    doSave()
+      .then((x) => {
+        setMsg(`Saved: ${fmtPpm(x.calibration.scale_ppm)}, lag ${fmtMs(x.calibration.lag_ms)}. The live view now uses it.`);
+        setConfirm(false); setSavedCal(x.calibration);
+        return reload?.();
+      })
       .catch((e: unknown) => setMsg(String(e)))
       .finally(() => setBusy(false));
   };
 
-  const head = <h3>encoder vs gantry <span className="hint" style={{ textTransform: "none", letterSpacing: 0, fontWeight: 400 }}>Meteor's print clock vs MachineMotion axis 3</span></h3>;
-  if (err) return <div className="card">{head}<div className="chart-empty">{err}</div></div>;
-  if (!r) return <div className="card">{head}<div className="chart-empty">reading…</div></div>;
-  if (r.status !== "ok" || !r.summary) return <div className="card">{head}<div className="chart-empty">{statusText(r.status)}</div></div>;
-
+  if (r.status !== "ok" || !r.summary) return <div className="chart-empty">{statusText(r.status)}</div>;
   const s = r.summary;
-  const cal = r.calibration;
+  const cal = savedCal ?? r.calibration;
   const lvl = agreementLevel(s.rms_mm);
   const passes = r.passes ?? [];
   const bins = r.error_by_position ?? [];
   return (
-    <div className="card">
-      {head}
+    <>
       <p className="enc-lede">
         <b style={{ color: LVL[lvl] }}>{lvl === "ok" ? "They agree" : lvl === "warn" ? "They mostly agree" : "They disagree"}</b>{" "}
         to {fmtMm(s.rms_mm, 3)} rms (95 % within {fmtMm(s.p95_mm, 2)}) once lined up. {scaleSentence(s)}
       </p>
       <div className="enc-grid">
-        <div className="mtr-stat"><span className="k">Scale</span><span className="v">{fmtPpm(s.scale_ppm)}<small>{s.scale_fitted ? `${(Math.abs(s.mm_per_px) * 1000).toFixed(4)} µm/px` : "nominal (too little travel)"}</small></span></div>
+        <div className="mtr-stat"><span className="k">Scale</span><span className="v">{fmtPpm(s.scale_ppm)}<small>{s.scale_fitted ? `± ${(s.scale_se_ppm ?? 0).toFixed(0)} ppm · ${(Math.abs(s.mm_per_px) * 1000).toFixed(4)} µm/px` : "nominal (too little travel)"}</small></span></div>
         <div className="mtr-stat"><span className="k">Time lag</span><span className="v">{fmtMs(s.lag_ms)}<small>{s.lag_fitted ? "gantry report behind encoder" : "not measured (no motion)"}</small></span></div>
-        <div className="mtr-stat"><span className="k">Backlash</span><span className="v">{s.backlash_mm != null ? fmtMm(s.backlash_mm, 2) : "—"}<small>{s.backlash_mm != null ? "± 0.1 mm gantry readout" : "needs stops both ways"}</small></span></div>
+        <div className="mtr-stat"><span className="k">Backlash</span>
+          <span className="v" style={s.backlash_mm != null && !s.backlash_significant ? { color: "var(--muted)" } : undefined}>
+            {s.backlash_mm == null ? "—" : s.backlash_significant ? fmtMm(s.backlash_mm, 2) : "none measurable"}
+            <small>{s.backlash_mm == null ? "needs stops both ways"
+              : `${fmtMm(s.backlash_mm, 2)}${s.backlash_se_mm != null ? ` ± ${s.backlash_se_mm.toFixed(2)}` : ""} · ${s.backlash_method ?? ""} · 0.1 mm readout`}</small></span></div>
         <div className="mtr-stat"><span className="k">Speed</span><span className="v">{fmtSpeed(s.peak_speed_mm_s)}<small>peak · gantry off by {fmtSpeed(s.speed_rms_mm_s)} rms</small></span></div>
         <div className="mtr-stat"><span className="k">Acceleration</span><span className="v">{fmtAccel(s.peak_accel_mm_s2)}<small>peak, encoder{s.smoothing_s ? ` · ${(s.smoothing_s * 1000).toFixed(0)} ms smoothing` : ""}</small></span></div>
         <div className="mtr-stat"><span className="k">Samples</span><span className="v">{s.pairs.toLocaleString()}<small>{r.encoder_samples.toLocaleString()} encoder · {(r.epochs ?? 1) > 1 ? `re-zeroed ${(r.epochs ?? 1) - 1}×` : "one zero"}{r.update_dt_s ? ` · refresh ${(r.update_dt_s * 1000).toFixed(0)} ms` : ""}</small></span></div>
@@ -107,7 +128,7 @@ export function EncoderReportCard({ run }: { run: string }) {
       <div className="enc-cal">
         <div>
           <b>Calibration</b>{" "}
-          {cal ? <span className="muted">saved {new Date(cal.saved_at * 1000).toLocaleString()} from {cal.source}: {fmtPpm(cal.scale_ppm)}, lag {fmtMs(cal.lag_ms)}{s.scale_fitted ? ` · this run differs by ${fmtPpm(s.scale_ppm - cal.scale_ppm)}` : ""}</span>
+          {cal ? <span className="muted">saved {new Date(cal.saved_at * 1000).toLocaleString()} from {cal.source}: {fmtPpm(cal.scale_ppm)}, lag {fmtMs(cal.lag_ms)}{s.scale_fitted ? ` · this ${what} differs by ${fmtPpm(s.scale_ppm - cal.scale_ppm)}` : ""}</span>
             : <span className="muted">none saved — the live view lines the two up from the last minute of motion.</span>}
         </div>
         {r.meteor_ratio && Math.abs(s.scale_ppm) >= 50 && (
@@ -119,7 +140,7 @@ export function EncoderReportCard({ run }: { run: string }) {
         )}
         {!confirm ? (
           <button type="button" className="cta sm" style={{ marginTop: 10 }} disabled={!s.scale_fitted || !s.lag_fitted || busy} onClick={() => { setConfirm(true); setMsg(null); }}
-            title={!s.scale_fitted ? "needs 50 mm of travel" : !s.lag_fitted ? "needs motion" : undefined}>Use this run as the calibration…</button>
+            title={!s.scale_fitted ? "needs 50 mm of travel" : !s.lag_fitted ? "needs motion" : undefined}>Use this {what} as the calibration…</button>
         ) : (
           <div className="mtr-confirm" style={{ marginTop: 10 }}>
             Save {fmtPpm(s.scale_ppm)} and lag {fmtMs(s.lag_ms)} as the encoder calibration{cal ? ", replacing the saved one" : ""}? VPI's record only.
@@ -129,6 +150,6 @@ export function EncoderReportCard({ run }: { run: string }) {
         )}
         {msg && <div className="muted" style={{ marginTop: 6 }}>{msg}</div>}
       </div>
-    </div>
+    </>
   );
 }

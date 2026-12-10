@@ -55,6 +55,10 @@ class Telemetry:
     # Native per-axis measured speed (mm/s) from /smartDrives/get/actualSpeed. Empty when the
     # controller doesn't report it (old software / transient) -- unknown, never fabricated.
     actual_speed: dict[int, float] = field(default_factory=dict)
+    # When the positions were read (midpoint of that one GET). host_timestamp_ns is taken after the
+    # whole poll, whose length varies with how many axes are moving; for anything that lines
+    # positions up in time (the encoder fit), this is the one to use. None from older sources.
+    pos_timestamp_ns: int | None = None
 
 
 class PrinterDevice:
@@ -113,7 +117,9 @@ class PrinterDevice:
         2026-09-16 saturation incident)."""
         if refresh_health or self._health is None:
             self.health()
+        t_a = time.time_ns()
         positions = p.parse_positions(self._t.http_get(r.POSITION_PATH))
+        pos_ts = (t_a + time.time_ns()) // 2
         # Native measured speed is an enhancement: best-effort so an old controller (pre-2.2.0) or a
         # transient never breaks the poll. Empty dict => the profile falls back to finite diffs.
         try:
@@ -144,6 +150,7 @@ class PrinterDevice:
             estop = False
         return Telemetry(
             host_timestamp_ns=time.time_ns(),
+            pos_timestamp_ns=pos_ts,
             positions=positions,
             motion_complete=complete,
             estop_triggered=estop,

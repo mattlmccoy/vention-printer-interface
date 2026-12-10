@@ -96,6 +96,8 @@ class EncoderSampler:
         self._last_row_t = 0.0
         self._last_flush = 0.0
         self._live_cache: tuple[float, dict[str, Any]] | None = None
+        self._cap_enc: list[tuple[float, float, float, float]] | None = None
+        self._cap_gan: list[tuple[float, float, float]] | None = None
 
     # ------------------------------------------------------------------ lifecycle
     def start(self) -> None:
@@ -149,9 +151,14 @@ class EncoderSampler:
             g = None
         with self._lock:
             self._enc.append((t, x, f, pd))
+            if self._cap_enc is not None:
+                self._cap_enc.append((t, x, f, pd))
             if g is not None and g[0] != self._last_gan_ns and math.isfinite(g[1]):
                 self._last_gan_ns = g[0]
-                self._gan.append((g[0] / 1e9, g[1], _num(g[2])))
+                gs = (g[0] / 1e9, g[1], _num(g[2]))
+                self._gan.append(gs)
+                if self._cap_gan is not None:
+                    self._cap_gan.append(gs)
         self._write(t, x, f, pd)
         return None
 
@@ -206,6 +213,18 @@ class EncoderSampler:
             self._last_flush = t
 
     # ------------------------------------------------------------------ data
+    def begin_capture(self) -> None:
+        """Keep every sample from now until ``end_capture`` (a calibration sweep), however long it
+        takes; the rolling buffer only holds the last few minutes."""
+        with self._lock:
+            self._cap_enc, self._cap_gan = [], []
+
+    def end_capture(self) -> tuple[EncoderSeries, GantrySeries]:
+        with self._lock:
+            enc, gan = self._cap_enc or [], self._cap_gan or []
+            self._cap_enc = self._cap_gan = None
+        return _arrays(enc, gan)
+
     def series(self, since_s: float | None = None) -> tuple[EncoderSeries, GantrySeries]:
         with self._lock:
             enc = list(self._enc)
@@ -214,10 +233,7 @@ class EncoderSampler:
             t0 = enc[-1][0] - since_s
             enc = [r for r in enc if r[0] >= t0]
             gan = [r for r in gan if r[0] >= t0]
-        e = np.array(enc, dtype=float).reshape(-1, 4)
-        g = np.array(gan, dtype=float).reshape(-1, 3)
-        return (EncoderSeries(e[:, 0], e[:, 1], e[:, 2], e[:, 3]),
-                GantrySeries(g[:, 0], g[:, 1], g[:, 2]))
+        return _arrays(enc, gan)
 
     def live(self) -> dict[str, Any]:
         now = time.monotonic()
@@ -284,6 +300,14 @@ class EncoderSampler:
         return out
 
 
+def _arrays(enc: list[tuple[float, float, float, float]], gan: list[tuple[float, float, float]]
+            ) -> tuple[EncoderSeries, GantrySeries]:
+    e = np.array(enc, dtype=float).reshape(-1, 4)
+    g = np.array(gan, dtype=float).reshape(-1, 3)
+    return (EncoderSeries(e[:, 0], e[:, 1], e[:, 2], e[:, 3]),
+            GantrySeries(g[:, 0], g[:, 1], g[:, 2]))
+
+
 def _tail(enc: EncoderSeries, seconds: float) -> EncoderSeries:
     m = enc.t >= enc.t[-1] - seconds
     return EncoderSeries(enc.t[m], enc.x[m], enc.freq[m], enc.pd[m])
@@ -319,7 +343,7 @@ def gantry_from_snapshot(snapshot: dict[str, Any], axis: int = GANTRY_AXIS
     """(host_timestamp_ns, position mm, speed mm/s) of the printhead axis from a controller
     snapshot — only when the axis is referenced, since an unreferenced position isn't true."""
     tel = snapshot.get("telemetry") or {}
-    ts = tel.get("host_timestamp_ns")
+    ts = tel.get("pos_timestamp_ns") or tel.get("host_timestamp_ns")
     pos = (tel.get("positions") or {}).get(str(axis))
     if ts is None or pos is None or (tel.get("referenced") or {}).get(str(axis)) is not True:
         return None

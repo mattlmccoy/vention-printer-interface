@@ -621,6 +621,7 @@ class Controller:
                 if tel is None
                 else {
                     "host_timestamp_ns": tel.host_timestamp_ns,
+                    "pos_timestamp_ns": tel.pos_timestamp_ns,
                     "positions": {str(k): v for k, v in tel.positions.items()},
                     "referenced": {str(k): (k in self._referenced_axes) for k in tel.positions},
                     "actual_speed": {str(k): v for k, v in tel.actual_speed.items()},

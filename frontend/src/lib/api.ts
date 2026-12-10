@@ -2,7 +2,7 @@
  *  guard). Method + path per call are locked by api.test.ts so a Save can never silently 405. */
 
 import type { NozzleCheckResult } from "./nozzle_check.ts";
-import type { EncoderCalibration, EncoderLive, EncoderReport } from "./encoder.ts";
+import type { EncoderCalibration, EncoderLive, EncoderReport, SweepPlanInfo, SweepSnapshot, SweepStatus } from "./encoder.ts";
 import type { MeteorOutputs, OutputRule } from "./outputs.ts";
 import type { NozzleUsage } from "./nozzle_coverage.ts";
 import type { DiffScores } from "./diff_map.ts";
@@ -449,9 +449,13 @@ export const api = {
   meteorEncoder: () => req<EncoderLive>("GET", "/api/meteor/encoder"),
   analysisEncoder: (run: string) => req<EncoderReport>("GET", `/api/analysis/${encodeURIComponent(run)}/encoder`),
   encoderCalibration: () => req<{ calibration: EncoderCalibration | null; history: (Partial<EncoderCalibration> & { action: string })[]; nominal_mm_per_px: number }>("GET", "/api/encoder/calibration"),
-  encoderCalibrate: (body: { source: "run"; run: string } | { source: "live" }) =>
+  encoderCalibrate: (body: { source: "run"; run: string } | { source: "live" } | { source: "sweep" }) =>
     req<{ calibration: EncoderCalibration }>("POST", "/api/encoder/calibration", body),
   encoderCalibrationClear: () => req<{ calibration: null }>("DELETE", "/api/encoder/calibration"),
+  encoderSweep: () => req<SweepStatus>("GET", "/api/encoder/sweep"),
+  encoderSweepStart: (body: Partial<Pick<SweepPlanInfo, "from_mm" | "to_mm" | "speeds" | "reps" | "stops" | "dwell_s">>) =>
+    req<SweepSnapshot>("POST", "/api/encoder/sweep", body),
+  encoderSweepCancel: () => req<SweepSnapshot>("POST", "/api/encoder/sweep/cancel"),
   meteorSetCalibration: (sections: Record<string, unknown>, confirm_during_print = false) => req<{ calibration: MeteorCalibration }>("PUT", "/api/meteor/calibration", { sections, confirm_during_print }),
   meteorConfig: () => req<MeteorCfg>("GET", "/api/meteor/config"),
   meteorSetConfig: (body: MeteorCfgEdit) => req<MeteorCfg>("PUT", "/api/meteor/config", body),

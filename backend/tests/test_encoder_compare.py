@@ -132,5 +132,28 @@ def test_meteor_ratio_suggestion() -> None:
     assert (same["multiplier"], same["divider"]) == (18, 635)
 
 
+def _stepped() -> list[float]:
+    """The sweep's pattern: full passes, then stops at the same places both ways."""
+    inner = [210.0, 370.0, 530.0, 690.0]
+    return [50.0, 850.0, 50.0, 850.0, 50.0, *inner, 850.0, *inner[::-1], 50.0]
+
+
+def test_backlash_from_paired_stops_ignores_belt_error() -> None:
+    m = compare(*_eg(simulate(points=_stepped(), backlash_mm=0.3, belt_error_mm=0.3,
+                              lag_s=0.05)))["summary"]
+    assert m["backlash_method"].startswith("paired stops at")
+    assert m["backlash_mm"] == pytest.approx(0.3, abs=0.12)
+    assert m["backlash_significant"]
+    none = compare(*_eg(simulate(points=_stepped(), belt_error_mm=0.3, lag_s=0.05)))["summary"]
+    assert abs(none["backlash_mm"]) < 0.12 and not none["backlash_significant"]
+
+
+def test_scale_uncertainty_covers_the_truth() -> None:
+    for ppm in (0, 800, -300):
+        m = compare(*_eg(simulate(scale_ppm=ppm, enc_update_s=0.05, seed=abs(ppm) + 7)))["summary"]
+        assert m["scale_se_ppm"] is not None and m["scale_se_ppm"] > 0
+        assert abs(m["scale_ppm"] - ppm) <= 3 * m["scale_se_ppm"] + 10
+
+
 def _eg(s):  # type: ignore[no-untyped-def]
     return s.enc, s.gan
