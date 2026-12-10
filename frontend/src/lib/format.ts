@@ -57,10 +57,12 @@ export function fmtAccel(v: number | null | undefined): string {
 /** Jog-button glyphs for a gantry given which physical side it homes to (printhead LEFT,
  *  recoater RIGHT, 2026-09-09). Moving toward 0 is toward home; the arrow must point at the
  *  real home side so the operator isn't fighting a mislabelled control. */
-export function gantryJogLabels(side: "left" | "right"): { toHome: string; away: string } {
+export function gantryJogLabels(side: "left" | "right", step: number): { toHome: string; away: string } {
+  // Name the step, never "home": a jog labelled "◀ home" was mistaken for the Home button.
+  const mm = `${cleanNum(step)} mm`;
   return side === "left"
-    ? { toHome: "◀ home", away: "away ▶" }
-    : { toHome: "home ▶", away: "◀ away" };
+    ? { toHome: `◀ ${mm}`, away: `${mm} ▶` }
+    : { toHome: `${mm} ▶`, away: `◀ ${mm}` };
 }
 
 export function fmtSecs(s: number | null | undefined): string {

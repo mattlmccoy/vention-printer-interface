@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { api } from "../../lib/api.ts";
-import { fmtMmAuto, type Gates } from "../../lib/format.ts";
+import { fmtMmAuto, gantryJogLabels, type Gates } from "../../lib/format.ts";
 import type { StatusPayload } from "../../lib/telemetry.ts";
 import { fillDepthMm, cavityFillPct, thickPrecoatFeedMm, FEED_TRAVEL_MM, type FillSource } from "../../lib/powder.ts";
 import { WALKTHROUGH_STEPS, stepHeading } from "../../lib/walkthrough.ts";
@@ -285,8 +285,8 @@ export function PrimingView({ status, gates, call, onJob, onPrint }: { status: S
                         <span className="hint" style={{ marginTop: 0, minWidth: 84 }}>recoater jog</span>
                         <input type="number" inputMode="decimal" value={jogStep} onChange={(e) => setJogStep(e.target.value)} style={{ width: 70 }} />
                         <span className="hint" style={{ marginTop: 0 }}>mm</span>
-                        <button className="cta" disabled={!ok || n(jogStep) <= 0} onClick={() => call("jog recoater away", () => api.move(4, "rel", n(jogStep)))}>◀ away</button>
-                        <button className="cta" disabled={!ok || n(jogStep) <= 0} onClick={() => call("jog recoater home", () => api.move(4, "rel", -n(jogStep)))}>home ▶</button>
+                        <button className="cta" disabled={!ok || n(jogStep) <= 0} onClick={() => call("jog recoater away", () => api.move(4, "rel", n(jogStep)))}>{gantryJogLabels("right", n(jogStep)).away}</button>
+                        <button className="cta" disabled={!ok || n(jogStep) <= 0} onClick={() => call("jog recoater home", () => api.move(4, "rel", -n(jogStep)))}>{gantryJogLabels("right", n(jogStep)).toHome}</button>
                       </div>
                       <div className="btnrow">
                         <span className="hint" style={{ marginTop: 0, minWidth: 84 }}>recoater rate</span>

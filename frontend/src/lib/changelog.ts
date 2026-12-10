@@ -11,6 +11,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.41.2",
+    date: "2026-12-10",
+    changes: [
+      "Jog buttons show their step (\"◀ 10 mm\") instead of \"home\", and the real Home button now says \"⌂ Home\".",
+    ],
+  },
+  {
     version: "0.41.1",
     date: "2026-12-09",
     changes: [

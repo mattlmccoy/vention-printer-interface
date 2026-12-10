@@ -3,6 +3,11 @@
 Notable changes to the Vention Printer Interface. Versions follow semantic versioning; each entry
 corresponds to a tagged merge to `main`.
 
+## v0.41.2 — 2026-12-10
+
+### Fixed
+- **Only the Home button says Home.** The gantry jog buttons were labelled "◀ home" / "home ▶", which read as Home but only jog one step toward the home end. They now show the step ("◀ 10 mm" / "10 mm ▶"), with the arrows still pointing at each axis's real home side; the real Home button, an unlabeled ⌂, now reads "⌂ Home" (Control and Settings). Priming's recoater jog uses the same labels.
+
 ## v0.41.1 — 2026-12-10
 
 ### Fixed

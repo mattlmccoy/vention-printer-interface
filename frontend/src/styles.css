@@ -417,7 +417,7 @@ button.small { height: 34px; padding: 0 12px; border: 1px solid var(--line-contr
 .axis .pos small { font-size: 12px; color: var(--muted); font-weight: 400; }
 .jog { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; }
 .jog button { height: 48px; border: 1px solid var(--line-control); background: var(--panel); color: var(--fg-strong); font: 600 14px var(--font-mono); border-radius: var(--radius); cursor: pointer; }
-.jog button.home { width: 64px; }
+.jog button.home { min-width: 64px; padding: 0 14px; white-space: nowrap; }
 /* Per-axis speed/accel tuning. Spans the full axis width (like .jog/.goto) and lays out as
    two tidy rows — label -> shrinkable input -> set -> cap — that shrink and wrap instead of
    overflowing at narrow module widths. minmax(0,*) tracks + min-width:0 children guarantee no
