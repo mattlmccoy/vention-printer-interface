@@ -11,6 +11,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.41.2",
+    date: "2026-12-09",
+    changes: [
+      "Prints with Meteor control on no longer fail at \"queue job on Meteor\" with FileExist: when MetIndustrial's hot folder already holds the job, VPI queues it by its group name (e.g. PASSTEST_ORDER), and refuses to start if that name is in more than one folder.",
+    ],
+  },
+  {
     version: "0.41.1",
     date: "2026-12-09",
     changes: [

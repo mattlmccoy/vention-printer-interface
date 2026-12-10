@@ -1290,6 +1290,7 @@ def create_app(
                 job_fn=lambda: app.state.job,
                 base_freq_hz=int(_base_hz) if _base_hz else None,
                 path_map=parse_path_map(meteor_path_map),
+                hotfolder_roots_fn=lambda: list(jobs.roots),
             )
             printer.meteor_exec = meteor_svc.run_step
             printer.meteor_abort = meteor_svc.abort

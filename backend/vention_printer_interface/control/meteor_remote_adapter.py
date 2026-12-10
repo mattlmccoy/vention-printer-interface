@@ -19,16 +19,20 @@ the TypeScript mirror in frontend/src/lib/print_settings.ts).
 
 UNVERIFIED ON HARDWARE (bench-test before a real build; see the design doc's Gate list):
 - that a full path to ``<job>_Page1_Clr1.tif`` with firstpage/lastpage queues the whole page group
+  (a job inside MetPrint's own hot folder answers FileExist and is queued by group name instead)
 - that docId == page index - 1 for a single-copy multi-page job set
 - that SIG_SPIT with waveform 0 is accepted while a job is started and waiting for a PD
 """
 
 from __future__ import annotations
 
+import glob
 import re
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
+from pathlib import Path
 
 from ..jobs.store import JobInfo
 from ..meteor_remote import DocState, MeteorClient, MeteorError, SpitRecord, SpitScheduler
@@ -36,6 +40,31 @@ from .meteor import MeteorStatus
 
 LOCAL_HOSTS = ("localhost", "127.0.0.1", "::1")
 _WINDOWS_ABS = re.compile(r"^[A-Za-z]:[\\/]|^\\\\")  # C:\... or \\server\share
+_CLR_SUFFIX = re.compile(r"_Clr\d+$")
+_PAGE_SUFFIX = re.compile(r"_Page\d+$")
+
+
+def hotfolder_group(page: Path | str) -> str:
+    """MetPrint's hot-folder name for the file group ``page`` belongs to: the file name without
+    its extension, channel (``_ClrN``) and page (``_PageN``) suffixes, so
+    ``PASSTEST_ORDER_Page1_Clr1.tif`` -> ``PASSTEST_ORDER``. MetPrint compares it case-
+    sensitively."""
+    stem = Path(str(page).replace("\\", "/")).stem
+    return _PAGE_SUFFIX.sub("", _CLR_SUFFIX.sub("", stem))
+
+
+def same_group_elsewhere(group: str, job_dir: Path, roots: list[Path]) -> list[Path]:
+    """Other folders under ``roots`` holding a file group named ``group``. MetPrint searches its
+    hot folder's subfolders, so a name that appears twice is ambiguous ("multiple file groups")."""
+    found: set[Path] = set()
+    for root in roots:
+        if not root.is_dir():
+            continue
+        for f in root.rglob(f"{glob.escape(group)}*"):
+            if (f.suffix.lower() in (".tif", ".tiff") and hotfolder_group(f.name) == group
+                    and f.parent.resolve() != job_dir.resolve()):
+                found.add(f.parent)
+    return sorted(found)
 
 
 def parse_path_map(spec: str | None) -> tuple[str, str] | None:
@@ -93,6 +122,11 @@ class RemoteApiMeteorAdapter:
     confirms: list[LayerConfirm] = field(default_factory=list)
     # Job paths on this machine -> the Meteor PC's, for an operator that isn't on the Meteor PC.
     path_map: tuple[str, str] | None = None
+    # VPI's job roots. When MetIndustrial's hot folder is one of them it has already indexed every
+    # job there and refuses a full path to one (FileExist); the job is then queued by group name,
+    # which must be unique across these roots.
+    hotfolder_roots_fn: Callable[[], list[Path]] | None = None
+    queued_as: str | None = None  # what AddPrintJobReq's filename was for the armed job
 
     # ---------------------------------------------------------------- readiness
     def status(self, job: JobInfo | None) -> MeteorStatus:
@@ -173,19 +207,40 @@ class RemoteApiMeteorAdapter:
             raise MeteorError("arm", f"job incomplete: missing {job.missing_pages}")
         jobid = f"{job.name}-{datetime.now():%Y%m%d-%H%M%S}"  # MetPrint keeps ids 100 days
         m = max(1, int(job.pages_per_layer))
-        self.client.add_job(
-            jobid,
-            self.meteor_path(str(job.pages[first_layer - 1])),  # stroke 1 of first_layer
-            1,
-            jobname=job.name,
-            firstpage=(first_layer - 1) * m + 1,
-            lastpage=job.layer_count * m,
-        )
+        page = job.pages[first_layer - 1]  # stroke 1 of first_layer
+        first, last = (first_layer - 1) * m + 1, job.layer_count * m
+        filename = self.meteor_path(str(page))
+        try:
+            self.client.add_job(
+                jobid, filename, 1, jobname=job.name, firstpage=first, lastpage=last)
+        except MeteorError as e:
+            if e.result != "FileExist":
+                raise
+            # The file is already in MetPrint's hot folder, which only takes it by group name.
+            # Nothing was queued, so the same job id is still free.
+            filename = self._hotfolder_name(job, page)
+            self.client.add_job(
+                jobid, filename, 1, jobname=job.name, firstpage=first, lastpage=last)
+        self.queued_as = filename
         self.pages_per_layer = m
         self.client.start()
         self.jobid, self.armed_job = jobid, job.name
         self.confirms.clear()
         return jobid
+
+    def _hotfolder_name(self, job: JobInfo, page: Path) -> str:
+        """The group name to queue ``job`` by from MetPrint's hot folder, refusing a name that
+        more than one folder holds: MetPrint would pick one of them, maybe not this job."""
+        group = hotfolder_group(page)
+        roots = self.hotfolder_roots_fn() if self.hotfolder_roots_fn else [job.dir.parent]
+        others = same_group_elsewhere(group, job.dir, roots)
+        if others:
+            where = ", ".join(str(o) for o in others[:3]) + (" ..." if len(others) > 3 else "")
+            raise MeteorError(
+                "arm", f"MetPrint's hot folder holds more than one file group named {group} "
+                f"(also in {where}); it can't tell which one to print. Rename or remove the "
+                "other copies, then start again.")
+        return group
 
     def meteor_path(self, path: str) -> str:
         """``path`` as the Meteor PC sees it. MetPrint opens the file itself, so a job on another

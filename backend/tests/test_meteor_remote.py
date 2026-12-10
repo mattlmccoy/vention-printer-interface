@@ -37,6 +37,7 @@ class FakeMetPrint:
         self.acks: list[dict] = []
         self.docs: dict[int, str] = {}
         self.temp_tenths = 402
+        self.hotfolder_indexed = False  # answer FileExist to a full path, like the lab
         self._up = socket.create_server(("127.0.0.1", 0))
         self._dn = socket.create_server(("127.0.0.1", 0))
         self.up_port = self._up.getsockname()[1]
@@ -59,6 +60,9 @@ class FakeMetPrint:
             base.update(setsignalrval=0, setsignalrvalStr="RVAL_OK")
         if cmd == "AddPrintJobReq" and m.get("jobid") == "dup":
             base["result"] = "JobExist"
+        fn = str(m.get("filename", ""))
+        if cmd == "AddPrintJobReq" and self.hotfolder_indexed and ("/" in fn or "\\" in fn):
+            base["result"] = "FileExist"  # MetIndustrial: the file is already in its hot folder
         return base
 
     def _serve_up(self) -> None:
@@ -306,3 +310,49 @@ def test_adapter_queues_every_stroke_of_a_two_stroke_job(
     finally:
         client.doc_state = orig  # type: ignore[method-assign]
     assert asked == [0, 1, 3]
+
+
+def test_hotfolder_group_names() -> None:
+    from vention_printer_interface.control.meteor_remote_adapter import hotfolder_group
+
+    page = "C:\\HF\\PASSTEST_ORDER\\PASSTEST_ORDER_Page1_Clr1.tif"
+    assert hotfolder_group(page) == "PASSTEST_ORDER"
+    assert hotfolder_group("/x/NAME_Clr2.tif") == "NAME"
+    assert hotfolder_group("A_Page_B_Page12_Clr1.tiff") == "A_Page_B"
+
+
+def test_arm_queues_by_group_name_when_the_file_is_in_the_hot_folder(
+    client: MeteorClient, fake: FakeMetPrint, tmp_path: Path
+) -> None:
+    """Seen on the lab (MetIndustrial's hot folder = VPI's jobs root, subfolders searched): a full
+    path answers FileExist and nothing is queued. Arm retries by group name, same id and pages."""
+    fake.hotfolder_indexed = True
+    job = _job(tmp_path)
+    a = RemoteApiMeteorAdapter(client, temp_range_c=(35.0, 45.0))
+    jobid = a.arm(job)
+    adds = [m for m in fake.received if m["cmd"] == "AddPrintJobReq"]
+    assert [x["filename"] for x in adds][1:] == ["T"] and adds[0]["filename"].endswith(".tif")
+    assert {x["jobid"] for x in adds} == {jobid}
+    assert (adds[1]["firstpage"], adds[1]["lastpage"]) == (1, 3)
+    assert a.queued_as == "T"
+    assert fake.received[-1]["cmd"] == "OperateJobReq" and fake.received[-1]["operate"] == "start"
+
+
+def test_arm_refuses_a_group_name_the_hot_folder_holds_twice(
+    client: MeteorClient, fake: FakeMetPrint, tmp_path: Path
+) -> None:
+    fake.hotfolder_indexed = True
+    job = _job(tmp_path)
+    other = tmp_path / "_archive" / "old_T"
+    other.mkdir(parents=True)
+    Image.new("L", (40, 10), 255).save(other / "T_Page1_Clr1.tif")
+    (tmp_path / "_archive" / "TX").mkdir()
+    Image.new("L", (40, 10), 255).save(tmp_path / "_archive" / "TX" / "TX_Page1_Clr1.tif")
+    a = RemoteApiMeteorAdapter(client, temp_range_c=(35.0, 45.0),
+                               hotfolder_roots_fn=lambda: [tmp_path])
+    with pytest.raises(MeteorError, match="more than one file group named T ") as ei:
+        a.arm(job)
+    assert "old_T" in str(ei.value) and "TX" not in str(ei.value)
+    assert [m["cmd"] for m in fake.received].count("AddPrintJobReq") == 1
+    assert not any(m["cmd"] == "OperateJobReq" for m in fake.received)
+    assert a.jobid is None

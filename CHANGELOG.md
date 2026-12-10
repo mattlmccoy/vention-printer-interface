@@ -3,6 +3,14 @@
 Notable changes to the Vention Printer Interface. Versions follow semantic versioning; each entry
 corresponds to a tagged merge to `main`.
 
+## v0.41.2 — 2026-12-10
+
+### Fixed
+- **Prints with Meteor control on no longer fail at "queue job on Meteor" with `AddPrintJobReq -> FileExist`.**
+  - **Cause:** on the lab, MetIndustrial's hot folder is the same folder VPI's jobs live in, with subfolder search on. MetIndustrial has already indexed every job there, so it refuses a job added by full path ("already in the HotFolder").
+  - **Fix:** when MetIndustrial answers FileExist, VPI queues the job by its hot-folder group name instead (`PASSTEST_ORDER_Page1_Clr1.tif` → `PASSTEST_ORDER`), with the same job id and pages. A job outside the hot folder is still queued by full path.
+  - **Duplicate names:** MetIndustrial searches subfolders, so a group name in more than one folder (for example a copy under `_archive`) is ambiguous. VPI refuses to start then, and names the other folders, rather than letting MetIndustrial pick one.
+
 ## v0.41.1 — 2026-12-10
 
 ### Fixed
