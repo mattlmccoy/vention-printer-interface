@@ -77,5 +77,83 @@ export function primingStatusLine(
     if (p.state === "done") return { tone: "ok", text: "priming complete · capture the primed bed", actions: ["capture"] };
   }
   if (active) return { tone: "warn", text: `a ${p.macro ?? "print"} is running — priming moves are locked`, actions: ["abort"] };
-  return { tone: "idle", text: "ready · run each step, or RUN PRIMING below for the automatic routine", actions: [] };
+  return { tone: "idle", text: "ready · run each step, or Run priming for the whole routine", actions: [] };
+}
+
+// ---- redesign (2026-12-10): live strip cells, step-tile results, the powder alert, auto phases ----
+
+export type Tone = "" | "ok" | "warn" | "bad";
+
+/** One piston/recoater cell of the live strip. A position is only trusted once the axis is homed
+ *  (incremental drives read ~0 after power-on), and an unknown reading is a dash, never 0. */
+export function axisCell(pos: number | null | undefined, referenced: boolean | null | undefined): { value: string; sub: string; tone: Tone } {
+  if (pos == null) return { value: "—", sub: "no reading", tone: "warn" };
+  if (referenced !== true) return { value: fmtMmAuto(pos), sub: "not homed — position not trusted", tone: "warn" };
+  return { value: fmtMmAuto(pos), sub: "homed", tone: "" };
+}
+
+/** The full-width alert: only when the feed is VERIFIED short (homed and not enough). An
+ *  unverified feed is a warning in the strip, not a red alert. Points at the step that fixes it. */
+export function powderAlert(b: PrimingBudget, afterPrecoats = false): { text: string; step: "open-feed" } | null {
+  if (b.tone !== "bad" || b.needMm == null || b.haveMm == null) return null;
+  const need = fmtMmAuto(b.needMm, 1);
+  const who = afterPrecoats ? "The print needs" : "The print, thick precoats and margin need";
+  return {
+    text: `${who} ${need} of feed; the feed holds ${fmtMmAuto(b.haveMm, 1)}. Open the feed cavity to more than ${need}.`,
+    step: "open-feed",
+  };
+}
+
+const near = (a: number, b: number) => Math.abs(a - b) < 0.05;
+
+/** A live one-liner per walkthrough step (same order as WALKTHROUGH_STEPS), so the step tiles
+ *  read as the state of the whole job. Never shows ✓ for an axis that isn't homed. */
+export function stepResults(i: {
+  s: Record<string, number> | null; budget: PrimingBudget;
+  pos: { part: number | null; feed: number | null }; referenced: { part: boolean; feed: boolean };
+  prime: { state: string; reason: string } | null;
+}): { text: string; tone: Tone }[] {
+  const cav = get(i.s, "feed_cavity_mm");
+  const top = get(i.s, "part_top_mm");
+  const need = i.budget.needMm;
+  const amount = need == null
+    ? { text: `need unknown · cavity ${fmtMmAuto(cav, 1)}`, tone: "warn" as Tone }
+    : { text: `need ${fmtMmAuto(need, 1)} · cavity ${fmtMmAuto(cav, 1)}`, tone: (cav != null && cav > need ? "ok" : "warn") as Tone };
+
+  const build = !i.referenced.part ? { text: "build not homed", tone: "warn" as Tone }
+    : i.pos.part == null ? { text: "build position unknown", tone: "warn" as Tone }
+    : top != null && near(i.pos.part, top) ? { text: `at ${fmtMmAuto(i.pos.part)} · target ${fmtMmAuto(top)} ✓`, tone: "ok" as Tone }
+    : { text: `at ${fmtMmAuto(i.pos.part)} · target ${fmtMmAuto(top)}`, tone: "" as Tone };
+
+  const feed = !i.referenced.feed ? { text: `feed not homed · target ${fmtMmAuto(cav)}`, tone: "warn" as Tone }
+    : i.pos.feed == null ? { text: "feed position unknown", tone: "warn" as Tone }
+    : { text: `feed at ${fmtMmAuto(i.pos.feed)} · target ${fmtMmAuto(cav)}`,
+        tone: (i.budget.tone === "bad" ? "bad" : cav != null && near(i.pos.feed, cav) ? "ok" : "") as Tone };
+
+  const n = get(i.s, "n_thick_precoats");
+  const level = { text: `${n ?? "—"} × ${fmtMmAuto(get(i.s, "thick_feed_mm"))} feed`, tone: "" as Tone };
+
+  const st = i.prime?.state ?? null;
+  const finish: { text: string; tone: Tone } =
+    st === "ready" ? { text: "captured for this plan ✓", tone: "ok" }
+    : st === "other_plan" ? { text: "primed for another plan", tone: "warn" }
+    : st === "used" ? { text: "used by a print — prime again", tone: "warn" }
+    : st === "none" ? { text: "not captured yet", tone: "" }
+    : { text: "can't verify the primed bed", tone: "warn" };
+
+  return [amount, build, feed, { text: "by hand", tone: "" }, level, finish];
+}
+
+/** The automatic routine (RUN PRIMING) in the order compile_priming_setup runs it, with the
+ *  operator's current targets. It pauses once for the powder and never homes the pistons. */
+export function autoPhases(s: Record<string, number> | null): { text: string; pause: boolean }[] {
+  const mm = (k: string) => fmtMmAuto(get(s, k));
+  return [
+    { text: `Build piston to the top (${mm("part_top_mm")})`, pause: false },
+    { text: `Feed piston up to flush, then down to the cavity depth (${mm("feed_cavity_mm")})`, pause: false },
+    { text: `Recoater to the start (${mm("level_recoat_start_mm")})`, pause: false },
+    { text: "Pause — pour powder until the cavity is full and level, then Resume", pause: true },
+    { text: `${get(s, "n_thick_precoats") ?? "—"} thick precoats: recoater to ${mm("level_recoat_start_mm")} → feed up ${mm("thick_feed_mm")} → spread to ${mm("level_recoat_end_mm")}`, pause: false },
+    { text: "Done — capture the primed bed", pause: false },
+  ];
 }

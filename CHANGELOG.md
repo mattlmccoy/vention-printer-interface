@@ -3,6 +3,22 @@
 Notable changes to the Vention Printer Interface. Versions follow semantic versioning; each entry
 corresponds to a tagged merge to `main`.
 
+## v0.40.0 — 2026-12-10
+
+### Changed
+- **Priming page rebuilt around what you need to see first** (layout: the 2026-12-10 priming mockup). Nothing was removed.
+  - **Live strip at the top:**
+    - Feed powder: what's in the feed against the need, as a bar with a "need" mark.
+    - Feed, build and recoater positions, with homed/not homed. Before, these were only in the dock.
+    - The primed bed: for this plan, other plan, used or not captured.
+    - The routine's state, with Resume / Capture / Abort.
+  - **Powder alert:** when the feed is *verified* short, a full-width red alert says how much is needed and jumps to Open feed cavity. An unhomed feed is "not verified", never a red alert.
+  - **The six steps run across the top**, each with its live result, for example "feed at 0 mm · target 50 mm" or "primed for another plan". This replaces the left column, so the current step gets the width.
+  - **One move per row:** what it does, where that axis is now, the target, and Run. Back and Next sit inside the step card.
+  - **Amount reads as a sum:** print feed + thick precoats + margin = fill depth, then "Set feed cavity to N mm".
+  - **The parameters are open and grouped** (pistons · thick precoats), with units. The automatic routine and the primed bed sit beside every step instead of below the fold.
+  - **An Automatic mode** lists the routine in the operator's real order: build up, feed up to flush then down to the cavity, recoater to the start, pause for powder, the thick precoats, then capture. Run priming and Abort are right beside it.
+
 ## v0.39.1 — 2026-12-10
 
 ### Fixed

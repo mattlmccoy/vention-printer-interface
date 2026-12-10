@@ -1,0 +1,35 @@
+{
+  "_source": "captured 2026-12-10 from the lab PC operator via the Mac relay: GET /api/priming (settings, n_steps) and GET /api/primed",
+  "priming": {
+    "settings": {
+      "part_top_mm": 0.0,
+      "feed_cavity_mm": 50.0,
+      "level_recoat_start_mm": 950.0,
+      "level_recoat_end_mm": 350.0,
+      "n_thick_precoats": 3,
+      "thick_feed_mm": 7.0,
+      "part_speed": 2.5,
+      "part_accel": 15.0,
+      "feed_speed": 2.5,
+      "feed_accel": 15.0,
+      "recoater_speed": 100.0,
+      "recoater_accel": 500.0,
+      "settle_s": 1.0
+    },
+    "n_steps": 37,
+    "n_thick_precoats": 3
+  },
+  "primed": {
+    "primed": {
+      "part_mm": 0.0,
+      "feed_mm": 45.0,
+      "captured_at": 1790188426.6863346,
+      "plan_fingerprint": "a6541a89e3fc7fab",
+      "consumed_at": 1790188614.1542876
+    },
+    "status": {
+      "state": "other_plan",
+      "reason": "the bed was primed for a different plan (layers or thickness changed)"
+    }
+  }
+}
