@@ -209,7 +209,9 @@ export interface VisionDevice { index: number; stable_id: string | null; name: s
 // NOT an error; the devices are still listable/assignable. ok/denied/no_devices as before.
 export interface VisionDevicesResponse { devices: VisionDevice[]; camera_access: "ok" | "unknown" | "denied" | "no_devices" }
 // GET/PUT /api/vision/roles body/response shape: a stable_id -> role ("overview"/"science") map.
-export interface RunMeta { run: string; complete: boolean; status?: string; size_bytes: number; name?: string; notes?: string; started_at?: string | number | null; layer_count?: number | null; duration_s?: number | null; capture_count?: number | null; job_folder?: string | null; job_name?: string | null; locations?: string[] }
+export interface RunMeta { run: string; complete: boolean; status?: string; size_bytes: number; name?: string; notes?: string; started_at?: string | number | null; layer_count?: number | null; duration_s?: number | null; capture_count?: number | null; job_folder?: string | null; job_name?: string | null; locations?: string[]; meteor_heads?: RunHeadDriver[] | null }
+// One head driver's setup as Meteor's cfg had it when the print started (runs from 0.42.0).
+export interface RunHeadDriver { pcc: number; hdc: number; waveform: string | null; head_voltage: number | null; voltage_adj: Array<number | null>; palette: number[] | null }
 // Lane A dimensional analysis — GET/POST /api/analysis/{run}/dimensional (see backend
 // vention_printer_interface/analysis/dimensional.py DimensionalReport). Non-"ok" statuses are
 // honest 200 reports with features:{} and compensation:null — never fabricated metrics.

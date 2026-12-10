@@ -145,6 +145,47 @@ class MeteorCfg:
             "voltage_range": list(vr),
         }
 
+    def run_snapshot(self) -> dict[str, Any]:
+        """What the heads were set to, as saved in this cfg: recorded with every print so paper
+        and part tests can be compared by waveform, palette and drive voltage afterwards.
+
+        Only head drivers that print (listed under [Planes]) are included, or all of them when
+        the cfg names no planes. MetIndustrial's Setup window writes here when it saves, so a
+        change still open in Setup isn't seen."""
+        wfs = self.waveforms()
+        default_adj = self.get("DefaultParameterValues", "HeadVoltageAdj")
+        drivers = self.head_drivers()
+        used = [d for d in drivers if d["used"]] or drivers
+        out = []
+        for d in used:
+            wf = wfs.get(d["waveform_idx"])
+            wf_path = _resolve_wf(self.path, wf) if wf else None
+            adj_raw = (self.get(f"Head{d['pcc']}:{d['hdc']}", "HeadVoltageAdj")
+                       or self.get(f"Head{d['pcc']}:{d['hdc']}:1", "HeadVoltageAdj")
+                       or default_adj)
+            adj = [_float(x.strip()) for x in adj_raw.split(",")] if adj_raw else []
+            v = d["head_voltage"]
+            out.append({
+                "pcc": d["pcc"], "hdc": d["hdc"],
+                "waveform_idx": d["waveform_idx"],
+                "waveform": Path(wf.replace("\\", "/")).name if wf else None,
+                "waveform_path": wf,
+                "waveform_found": wf_path is not None,
+                "palette": read_palette(wf_path) if wf_path else None,
+                "head_voltage": v,
+                "voltage_adj": adj,
+                "channel_voltages": [round(v + a, 3) for a in adj if a is not None]
+                if v is not None else [],
+            })
+        return {
+            "cfg_path": str(self.path),
+            "cfg_saved_at": datetime.fromtimestamp(self.path.stat().st_mtime)
+            .isoformat(timespec="seconds"),
+            "head_type": self.head_type,
+            "tickle_freq_hz": _float(self.get("System", "TickleFreqHz")),
+            "head_drivers": out,
+        }
+
     # ------------------------------------------------------------------ editing
     def edit(self, changes: list[tuple[str, str, str]]) -> Path:
         """Apply (section, key, raw_value) edits in place; returns the backup path.
@@ -174,6 +215,33 @@ def _plane_heads(cfg: MeteorCfg) -> set[str]:
         if k.startswith("Plane"):
             out.update(x.strip() for x in v.split(",") if ":" in x)
     return out
+
+
+def _resolve_wf(cfg_path: Path, wf: str) -> Path | None:
+    """The waveform file a cfg entry points at, or None if it isn't there."""
+    p = Path(wf)
+    if p.is_absolute():
+        return p if p.is_file() else None
+    for r in (cfg_path.parent, Path(r"C:\Program Files\Meteor Inkjet\Meteor\Config")):
+        if (r / p).is_file():
+            return r / p
+    return None
+
+
+def read_palette(wf_path: Path) -> list[int] | None:
+    """The grey-level palette (``Data = ...`` in the ``.plt`` beside a waveform): the head data
+    sent for grey levels 0..7. None when there is no palette, so Meteor uses its default."""
+    plt = wf_path.with_suffix(".plt")
+    if not plt.is_file():
+        return None
+    for line in plt.read_text(encoding="utf-8", errors="replace").splitlines():
+        s = line.split(";", 1)[0].strip()
+        if s.lower().startswith("data") and "=" in s:
+            try:
+                return [int(x) for x in s.split("=", 1)[1].split(",")]
+            except ValueError:
+                return None
+    return None
 
 
 def _wf_exists(cfg_path: Path, wf: str) -> bool:

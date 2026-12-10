@@ -428,7 +428,17 @@ def summarize_run(d: Path, active: Path | None = None) -> dict[str, Any]:
         # None for manual prints and every pre-existing run (data-contract: no link).
         "job_folder": experiment.get("job_folder"),
         "job_name": experiment.get("job_name"),
+        # Head setup the print ran with (waveform, voltages); None for runs before 0.42.0.
+        "meteor_heads": _heads_summary(experiment.get("meteor_heads")),
     }
+
+
+def _heads_summary(heads: Any) -> list[dict[str, Any]] | None:
+    """The per-head-driver part of a run's ``meteor_heads`` record, for the Runs list."""
+    if not isinstance(heads, dict) or not isinstance(heads.get("head_drivers"), list):
+        return None
+    keep = ("pcc", "hdc", "waveform", "head_voltage", "voltage_adj", "palette")
+    return [{k: d.get(k) for k in keep} for d in heads["head_drivers"] if isinstance(d, dict)]
 
 
 # Folders the calibration code keeps in the experiments root (vision/calibration_history.py's

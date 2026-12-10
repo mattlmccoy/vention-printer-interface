@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { compilePrint, DEFAULT_PLAN, PRINTHEAD, validate, type PrintSettings } from "./print_settings.ts";
-import { cleanFires, cleanMeteorMessage, headTargets, formatMissing, formatVoltages, meteorOffWarning, parseMissing, parseVoltages, spitDurationS, spitMode, voltageLabels } from "./meteor.ts";
+import { cleanFires, cleanMeteorMessage, headTargets, formatMissing, formatVoltages, meteorOffWarning, parseMissing, parseVoltages, runHeadsLines, spitDurationS, spitMode, voltageLabels } from "./meteor.ts";
 
 test("spit button mode follows the print state", () => {
   assert.equal(spitMode(null, false), "idle");
@@ -98,4 +98,12 @@ test("meteor-off warning only when the Remote API is up and the print won't driv
   assert.equal(meteorOffWarning({ remote_api: true }, true), null);
   assert.equal(meteorOffWarning({ remote_api: false }, false), null);
   assert.equal(meteorOffWarning(null, false), null);
+});
+
+test("a run's head line names the waveform and the per-channel voltages", () => {
+  assert.deepEqual(runHeadsLines(null), []);
+  assert.deepEqual(runHeadsLines([{ pcc: 1, hdc: 1, waveform: "GC44-Aquinox6-7LCB-CONFIDENTIAL.txt", head_voltage: 27, voltage_adj: [2.125, 2, 1.625, 1.375] }]),
+    ["HDC 1:1 · GC44-Aquinox6-7LCB · 27 V (29.1 / 29 / 28.6 / 28.4)"]);
+  assert.deepEqual(runHeadsLines([{ pcc: 1, hdc: 2, waveform: null, head_voltage: 21, voltage_adj: [0, 0] }]),
+    ["HDC 1:2 · waveform ? · 21 V"]);
 });
