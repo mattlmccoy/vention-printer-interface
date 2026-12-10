@@ -6,6 +6,8 @@ IR heater). Third sibling of the [FLIR Research Interface](../../../../FLIR) and
 [T&C Power Interface](../TC-POWER); it mirrors their architecture and conventions so the three
 read as one family.
 
+> **Two ways to run it.** Standalone, with this repo's own installer (it runs in the background as a login item), or from the [RFAM Suite](https://github.com/mattlmccoy/rfam-suite) desktop launcher, which installs, starts, stops and updates it alongside the other RFAM tools. Use one or the other on a given computer: clicking Stop in the suite turns this tool's background login item off so the two don't fight over the port.
+
 ## Get it running on a new computer (one command)
 
 **macOS / Linux:**
