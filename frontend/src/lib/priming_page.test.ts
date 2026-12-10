@@ -78,3 +78,74 @@ test("idle / another macro / disconnected read plainly with no actions", () => {
   assert.deepEqual(primingStatusLine({ state: "idle", macro: null, reason: "", step_index: 0, n_steps: 0 }, true).actions, []);
   assert.match(primingStatusLine({ state: "running", macro: null, reason: "", step_index: 3, n_steps: 90 }, true).text, /print is running/);
 });
+
+// ---- redesign (2026-12-10): live strip cells, step-tile results, the powder alert, auto phases ----
+import { readFileSync } from "node:fs";
+import { axisCell, stepResults, powderAlert, autoPhases } from "./priming_page.ts";
+
+// Captured from the lab PC operator (GET /api/priming + /api/primed), not invented.
+const REAL = JSON.parse(readFileSync(new URL("./fixtures/priming_20261210.json", import.meta.url), "utf8"));
+const RS: Record<string, number> = REAL.priming.settings;
+
+test("axisCell shows the position and whether it is homed; unknown is a dash, never 0", () => {
+  assert.deepEqual(axisCell(12.345, true), { value: "12.35 mm", sub: "homed", tone: "" });
+  assert.deepEqual(axisCell(0, false), { value: "0 mm", sub: "not homed — position not trusted", tone: "warn" });
+  assert.deepEqual(axisCell(null, null), { value: "—", sub: "no reading", tone: "warn" });
+});
+
+test("powderAlert speaks only when the feed is verified short, and points at Open feed cavity", () => {
+  const short = primingBudget({ feedDemandMm: 7.2, thickFeedMm: 21, marginMm: 5, feedPosMm: 0, feedReferenced: true, afterPrecoats: false });
+  assert.deepEqual(powderAlert(short), {
+    text: "The print, thick precoats and margin need 33.2 mm of feed; the feed holds 0 mm. Open the feed cavity to more than 33.2 mm.",
+    step: "open-feed",
+  });
+  const enough = primingBudget({ feedDemandMm: 7.2, thickFeedMm: 21, marginMm: 5, feedPosMm: 50, feedReferenced: true, afterPrecoats: false });
+  assert.equal(powderAlert(enough), null);
+  const unhomed = primingBudget({ feedDemandMm: 7.2, thickFeedMm: 21, marginMm: 5, feedPosMm: 0, feedReferenced: false, afterPrecoats: false });
+  assert.equal(powderAlert(unhomed), null);  // unverified ≠ short: the strip says "can't verify", no red alert
+});
+
+test("stepResults gives each step tile a live one-liner from real settings and the real primed status", () => {
+  const budget = primingBudget({ feedDemandMm: 7.2, thickFeedMm: 21, marginMm: 5, feedPosMm: 0, feedReferenced: true, afterPrecoats: false });
+  const r = stepResults({ s: RS, budget, pos: { part: 0, feed: 0 }, referenced: { part: true, feed: true }, prime: REAL.primed.status });
+  assert.deepEqual(r.map((x) => x.text), [
+    "need 33.2 mm · cavity 50 mm",
+    "at 0 mm · target 0 mm ✓",
+    "feed at 0 mm · target 50 mm",
+    "by hand",
+    "3 × 7 mm feed",
+    "primed for another plan",
+  ]);
+  assert.deepEqual(r.map((x) => x.tone), ["ok", "ok", "bad", "", "", "warn"]);
+});
+
+test("stepResults: a cavity target smaller than the need warns on Amount; an unhomed axis never shows ✓", () => {
+  const budget = primingBudget({ feedDemandMm: 40, thickFeedMm: 21, marginMm: 5, feedPosMm: null, feedReferenced: false, afterPrecoats: false });
+  const r = stepResults({ s: RS, budget, pos: { part: 0, feed: null }, referenced: { part: false, feed: false }, prime: { state: "ready", reason: "" } });
+  assert.deepEqual(r[0], { text: "need 66 mm · cavity 50 mm", tone: "warn" });
+  assert.deepEqual(r[1], { text: "build not homed", tone: "warn" });
+  assert.deepEqual(r[2], { text: "feed not homed · target 50 mm", tone: "warn" });
+  assert.deepEqual(r[5], { text: "captured for this plan ✓", tone: "ok" });
+});
+
+test("autoPhases lists the automatic routine in compile_priming_setup order from the real settings", () => {
+  assert.deepEqual(autoPhases(RS), [
+    { text: "Build piston to the top (0 mm)", pause: false },
+    { text: "Feed piston up to flush, then down to the cavity depth (50 mm)", pause: false },
+    { text: "Recoater to the start (950 mm)", pause: false },
+    { text: "Pause — pour powder until the cavity is full and level, then Resume", pause: true },
+    { text: "3 thick precoats: recoater to 950 mm → feed up 7 mm → spread to 350 mm", pause: false },
+    { text: "Done — capture the primed bed", pause: false },
+  ]);
+});
+
+test("the idle status line names the Run priming button without pointing 'below' (it now sits beside the step)", () => {
+  assert.deepEqual(primingStatusLine({ state: "idle", macro: null, reason: "", step_index: 0, n_steps: 0 }, true),
+    { tone: "idle", text: "ready · run each step, or Run priming for the whole routine", actions: [] });
+});
+
+test("powderAlert after the thick precoats names only the print's need (the budget then excludes precoats + margin)", () => {
+  const after = primingBudget({ feedDemandMm: 7.2, thickFeedMm: 21, marginMm: 5, feedPosMm: 0, feedReferenced: true, afterPrecoats: true });
+  assert.equal(powderAlert(after, true)?.text,
+    "The print needs 7.2 mm of feed; the feed holds 0 mm. Open the feed cavity to more than 7.2 mm.");
+});

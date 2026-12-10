@@ -11,6 +11,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.40.0",
+    date: "2026-12-10",
+    changes: [
+      "Priming is rebuilt: a live strip (feed powder vs need, piston positions, primed bed, routine state) and a red alert when the feed is short. The six steps run across the top with live results, and each move gets its own row.",
+      "Priming's parameters, automatic routine and primed bed sit beside every step, and an Automatic mode shows the whole routine in order.",
+    ],
+  },
+  {
     version: "0.39.1",
     date: "2026-12-10",
     changes: [

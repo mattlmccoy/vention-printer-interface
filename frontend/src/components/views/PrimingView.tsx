@@ -1,28 +1,22 @@
-import { useEffect, useState, type ReactElement } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { api } from "../../lib/api.ts";
 import { fmtMmAuto, type Gates } from "../../lib/format.ts";
 import type { StatusPayload } from "../../lib/telemetry.ts";
 import { fillDepthMm, cavityFillPct, thickPrecoatFeedMm, FEED_TRAVEL_MM, type FillSource } from "../../lib/powder.ts";
 import { WALKTHROUGH_STEPS, stepHeading } from "../../lib/walkthrough.ts";
-import { primingBudget, primingStatusLine, stepMoves, type StepMove } from "../../lib/priming_page.ts";
+import { autoPhases, axisCell, powderAlert, primingBudget, primingStatusLine, stepMoves, stepResults, type StepMove } from "../../lib/priming_page.ts";
 import type { PrimeStatus } from "../../lib/print_flow.ts";
 import { PrimingFields, usePriming } from "../PrimingPanel.tsx";
 import type { Call } from "./types.ts";
 
-/** Priming tab: a Steps rail (left) + the current step (right). Every step uses the same shape —
- *  the step-5 pattern — a numbered row of the physical moves it runs, each target editable inline
- *  and run in place. Pinned on every step: the powder budget (needed vs in the feed) and ONE
- *  status line for the machine/macro (no banners appearing and disappearing); Back/Next pinned at
- *  the bottom. The walkthrough shows its own position ("Step 3 of 6"), never the macro's raw count.
- *  RUN PRIMING (auto) + ABORT stay available below. */
-const STEP_SUB: Record<string, string> = {
-  amount: "feed-cavity target",
-  "build-up": "raise build to the bed",
-  "open-feed": "lower feed to load",
-  load: "manual — hold to confirm",
-  level: "pack the bed",
-  finish: "capture & go to Print",
-};
+/** Priming tab (layout: design/2026-12-10-priming/mockup.html). Top to bottom:
+ *  1. a live strip — feed powder (have vs need), the three axes, the primed bed, the macro state
+ *     with its Resume / Capture / Abort — and, only when the feed is verified short, a red alert
+ *     that jumps to the step that fixes it;
+ *  2. the six walkthrough steps as tiles across the top, each with its live result;
+ *  3. the current step (one move per row: what it does · where the axis is · target · Run, with
+ *     Back/Next inside the card) beside the parameters, the automatic routine and the primed bed.
+ *  "Automatic" swaps the step tiles + card for the RUN PRIMING routine, phase by phase. */
 const STEP_INTRO: Record<string, string> = {
   amount: "How much powder the feed cavity must hold: the print's feed, the thick precoats' feed and a margin.",
   "build-up": "Raise the build (part) piston to the top so the recoater can spread over it.",
@@ -31,8 +25,19 @@ const STEP_INTRO: Record<string, string> = {
   level: "Each thick precoat runs these three moves in order; the build piston stays fixed. Change the feed per coat as the bed fills, and repeat until the bed is even.",
   finish: "When the bed is evenly primed, capture the primed piston positions. The Print tab starts from them — for this plan only.",
 };
+const MOVE_SUB: Record<string, string> = {
+  part_top_mm: "absolute move",
+  feed_cavity_mm: "absolute move · deeper = more powder",
+  level_recoat_start_mm: "past the feed",
+  thick_feed_mm: "relative · per coat",
+  level_recoat_end_mm: "absolute move",
+};
 const LEVEL_STEP = WALKTHROUGH_STEPS.findIndex((w) => w.id === "level");
-const CIRCLED = ["①", "②", "③", "④"];
+const OPEN_FEED_STEP = WALKTHROUGH_STEPS.findIndex((w) => w.id === "open-feed");
+const AXIS_NAME: Record<number, string> = { 1: "build", 2: "feed", 4: "recoater" };
+const PRIME_LABEL: Record<string, string> = {
+  ready: "for this plan", other_plan: "other plan", used: "used", none: "not captured", unverified: "unverified",
+};
 
 export function PrimingView({ status, gates, call, onJob, onPrint }: { status: StatusPayload | null; gates: Gates; call: Call; onJob: () => void; onPrint: () => void }) {
   const { p, s, invalid, edit, setEdit, save, setParam } = usePriming(call);
@@ -44,6 +49,7 @@ export function PrimingView({ status, gates, call, onJob, onPrint }: { status: S
     const q = raw === null || raw === "" ? NaN : Number(raw); // Number(null)===0 trap
     return Number.isInteger(q) && q >= 0 && q < WALKTHROUGH_STEPS.length ? q : 0; // capture/deep-link aid
   });
+  const [mode, setMode] = useState<"steps" | "auto">("steps");
   const cur = WALKTHROUGH_STEPS[step];
 
   const [source, setSource] = useState<FillSource>("job");
@@ -76,22 +82,33 @@ export function PrimingView({ status, gates, call, onJob, onPrint }: { status: S
   const pct = cavityFillPct(depth);
   const fmt = (mm: number | null) => fmtMmAuto(mm);
 
-  // pinned: powder budget + one status line
+  // live: positions (trusted only once homed), the powder budget, the one macro status line
   const tel = status?.controller?.telemetry;
+  // The automatic routine still has to supply the precoats, so only the step walkthrough past them
+  // narrows the need to the print alone.
+  const afterPrecoats = mode === "steps" && step >= LEVEL_STEP;
+  const posOf = (axis: number): number | null => tel?.positions?.[String(axis)] ?? null;
+  const refOf = (axis: number): boolean | null => (tel?.referenced ? tel.referenced[String(axis)] === true : null);
   const budget = primingBudget({
     feedDemandMm, thickFeedMm, marginMm: n(marginMm),
-    feedPosMm: tel?.positions?.["2"] ?? null, feedReferenced: tel?.referenced?.["2"] === true,
-    afterPrecoats: step >= LEVEL_STEP,
+    feedPosMm: posOf(2), feedReferenced: refOf(2) === true,
+    afterPrecoats,
+  });
+  const alert = powderAlert(budget, afterPrecoats);
+  const results = stepResults({
+    s, budget, pos: { part: posOf(1), feed: posOf(2) },
+    referenced: { part: refOf(1) === true, feed: refOf(2) === true }, prime: primeStatus,
   });
   const barPct = (mm: number | null) => (mm == null ? 0 : Math.min(100, (100 * mm) / FEED_TRAVEL_MM));
   const line = primingStatusLine(r, gates.connected);
   const capture = () => call("capture primed", () => api.primedCapture().then((x) => { setPrimed(x.primed); setPrimeStatus(x.status ?? null); }));
+  const runPriming = () => {
+    if (window.confirm("Run the full priming routine automatically? It positions the pistons, PAUSES for you to load powder, then levels. Pistons are never homed.")) call("run priming", api.primingRun);
+  };
+  const go = (i: number) => { setMode("steps"); setStep(i); };
 
-  const num = (v: string, set: (s: string) => void, label: string) => (
-    <>
-      <span>{label}</span>
-      <input type="number" inputMode="decimal" value={v} onChange={(e) => set(e.target.value)} />
-    </>
+  const num = (v: string, set: (s: string) => void) => (
+    <input type="number" inputMode="decimal" value={v} onChange={(e) => set(e.target.value)} />
   );
   const srcBtn = (value: FillSource, label: string) => (
     <button className={`small${source === value ? " on" : ""}`} aria-pressed={source === value} onClick={() => setSource(value)}>{label}</button>
@@ -99,7 +116,7 @@ export function PrimingView({ status, gates, call, onJob, onPrint }: { status: S
   const next = () => setStep((x) => Math.min(WALKTHROUGH_STEPS.length - 1, x + 1));
   const feedOverride = n(feedAmt) > 0 ? n(feedAmt) : null;
 
-  // One numbered move: its target inline and a Run button.
+  // One move per row: number · what it does (and where that axis is now) · target · Run.
   const moveRow = (m: StepMove) => {
     const isFeedCoat = m.key === "thick_feed_mm";
     const shown = isFeedCoat ? feedAmt : (targets[m.key] ?? (m.value == null ? "" : String(m.value)));
@@ -110,159 +127,225 @@ export function PrimingView({ status, gates, call, onJob, onPrint }: { status: S
       ? Number(targets[m.key]) : null;
     const commit = () => { if (edited != null && edited !== target(m.key)) setParam({ [m.key]: edited }, `set ${m.key}`); };
     const runValue = edited ?? m.value;
+    const now = axisCell(posOf(m.axis), refOf(m.axis));
     return (
-      <span className="seq-feed" key={m.n}>
-        <b>{CIRCLED[m.n - 1]}</b> {m.label}
-        <input type="number" inputMode="decimal" style={{ width: 72 }} aria-label={`${m.label} (mm)`}
-          value={shown} placeholder={isFeedCoat && target("thick_feed_mm") != null ? String(target("thick_feed_mm")) : "mm"}
-          onChange={(e) => (isFeedCoat ? setFeedAmt(e.target.value) : setTargets((t) => ({ ...t, [m.key]: e.target.value })))}
-          onBlur={() => { if (!isFeedCoat) commit(); }} onKeyDown={(e) => { if (e.key === "Enter" && !isFeedCoat) commit(); }} />
-        <span className="hint" style={{ marginTop: 0 }}>mm</span>
-        <button className="cta primary" disabled={!ok || runValue == null}
-          title={edited != null ? "saves this target, then runs the move" : undefined}
-          onClick={() => { if (edited != null) commit(); call(m.label, () => api.move(m.axis, m.mode, runValue as number)); }}>
-          {isFeedCoat ? "▲ supply" : "Run"}
-        </button>
-        {isFeedCoat && <button className="cta" disabled={!ok || m.value == null} title="Lower the feed piston by the amount shown (retract)." onClick={() => call("lower feed", () => api.move(2, "rel", -(m.value as number)))}>▼ down</button>}
-      </span>
+      <div className="pr-mv" key={m.n}>
+        <span className="no">{m.n}</span>
+        <div className="l">
+          <b>{m.label}</b>
+          <span>{MOVE_SUB[m.key] ?? ""}</span>
+          <span className={`now ${now.tone}`}>{AXIS_NAME[m.axis]} now {now.value}{now.tone ? ` · ${now.sub}` : ""}</span>
+        </div>
+        <span className="tgt">
+          <input type="number" inputMode="decimal" aria-label={`${m.label} (mm)`}
+            value={shown} placeholder={isFeedCoat && target("thick_feed_mm") != null ? String(target("thick_feed_mm")) : "mm"}
+            onChange={(e) => (isFeedCoat ? setFeedAmt(e.target.value) : setTargets((t) => ({ ...t, [m.key]: e.target.value })))}
+            onBlur={() => { if (!isFeedCoat) commit(); }} onKeyDown={(e) => { if (e.key === "Enter" && !isFeedCoat) commit(); }} />
+          mm
+        </span>
+        <span className="go">
+          {isFeedCoat && <button className="cta" disabled={!ok || m.value == null} title="Lower the feed piston by the amount shown (retract)." onClick={() => call("lower feed", () => api.move(2, "rel", -(m.value as number)))}>▼ down</button>}
+          <button className="cta primary" disabled={!ok || runValue == null}
+            title={edited != null ? "saves this target, then runs the move" : undefined}
+            onClick={() => { if (edited != null) commit(); call(m.label, () => api.move(m.axis, m.mode, runValue as number)); }}>
+            {isFeedCoat ? "▲ supply" : "Run"}
+          </button>
+        </span>
+      </div>
     );
   };
   const moves = stepMoves(cur.id, s, feedOverride);
-  const arrow = (k: string) => <span className="seq-arrow" aria-hidden="true" key={k}>→</span>;
-  const row = (items: ReactElement[]) => <div className="seq">{items.flatMap((el, i) => (i ? [arrow(`a${i}`), el] : [el]))}</div>;
+  const action = (no: number, title: string, sub: string, btn: ReactNode) => (
+    <div className="pr-mv" key={title}><span className="no">{no}</span><div className="l"><b>{title}</b><span>{sub}</span></div><span /><span className="go">{btn}</span></div>
+  );
+
+  const stat = (k: string, c: { value: string; sub: string; tone: string }) => (
+    <div className="mtr-stat"><span className="k">{k}</span><span className={`v ${c.tone === "warn" ? "warnv" : ""}`}>{c.value}<small>{c.sub}</small></span></div>
+  );
+  const primeTone = primeStatus?.state === "ready" ? "good" : primeStatus ? "warnv" : "";
 
   return (
     <div className="view fixed-page priming-view">
-      <div className="sec-h">prime the bed · powder loading + leveling · watch the machine in the dock →</div>
-      <div className="setup-grid">
-        <div className="card">
-          <h3>steps</h3>
-          <ol className="srail" aria-label="priming walkthrough steps">
-            {WALKTHROUGH_STEPS.map((w, i) => (
-              <li key={w.id} className={i === step ? "on" : i < step ? "done" : ""} aria-current={i === step ? "step" : undefined} onClick={() => setStep(i)}>
-                <span className="n">{i < step ? "✓" : i + 1}</span>
-                <div><div className="t">{w.title}</div><div className="sd">{STEP_SUB[w.id] ?? ""}</div></div>
-              </li>
-            ))}
-          </ol>
+      <div className="pr-head">
+        <h2>Priming</h2>
+        <span className="pr-job">
+          {status?.job ? <>for job <b>{status.job.name}</b></> : <>no job selected — <button className="linklike" onClick={onJob}>pick one on Job</button></>}
+        </span>
+        <span className="pr-mode" role="tablist" aria-label="priming mode">
+          <button role="tab" aria-selected={mode === "steps"} className={mode === "steps" ? "on" : ""} onClick={() => setMode("steps")}>Step by step</button>
+          <button role="tab" aria-selected={mode === "auto"} className={mode === "auto" ? "on" : ""} onClick={() => setMode("auto")}>Automatic</button>
+        </span>
+      </div>
+
+      {/* 1. live strip */}
+      <div className="mtr-strip pr-strip">
+        <div className="mtr-stat pr-powder" data-tip="Feed powder needed vs. the powder column in the feed piston now (its depth below flush). Before the thick precoats the need includes their feed and your margin.">
+          <span className="k">Feed powder</span>
+          <div className="bar"><i className={`b-${budget.tone}`} style={{ width: `${barPct(budget.haveMm)}%` }} />{budget.needMm != null && <span className="need-mark" style={{ left: `${barPct(budget.needMm)}%` }} />}</div>
+          <span className={`v tone-${budget.tone}`}>{budget.haveMm != null ? `${fmtMmAuto(budget.haveMm, 1)} in the feed` : "not verified"}<small>{budget.haveMm != null && budget.needMm != null ? `│ need ${fmtMmAuto(budget.needMm, 1)} · ${afterPrecoats ? "the print" : "print + thick precoats + margin"}` : budget.text}</small></span>
+        </div>
+        {stat("Feed piston", axisCell(posOf(2), refOf(2)))}
+        {stat("Build piston", axisCell(posOf(1), refOf(1)))}
+        {stat("Recoater", axisCell(posOf(4), refOf(4)))}
+        <div className="mtr-stat">
+          <span className="k">Primed bed</span>
+          <span className={`v ${primeTone}`}>{primeStatus ? PRIME_LABEL[primeStatus.state] ?? primeStatus.state : primed ? "captured" : "—"}
+            <small>{primed ? `feed ${fmt(primed.feed_mm)} · part ${fmt(primed.part_mm)}` : "nothing captured"}</small></span>
+        </div>
+        <div className={`mtr-actions pr-state tone-${line.tone}`} role="status">
+          <span className="txt">{line.text}</span>
+          {line.actions.includes("resume") && <button className="small" disabled={!gates.connected} onClick={() => call("resume priming", api.printResume)}>Resume</button>}
+          {line.actions.includes("capture") && <button className="small primary" disabled={!gates.controllable} onClick={() => { capture().then(() => go(WALKTHROUGH_STEPS.length - 1)); }}>Capture primed bed</button>}
+          {line.actions.includes("abort") && <button className="small" disabled={!gates.connected} onClick={() => call("abort", api.printAbort)}>Abort</button>}
+        </div>
+      </div>
+      {alert && (
+        <div className="pr-alert" role="alert">
+          <b>Not enough powder</b>
+          <span>{alert.text}</span>
+          {step !== OPEN_FEED_STEP && <button className="small" onClick={() => go(OPEN_FEED_STEP)}>Go to Open feed cavity</button>}
+        </div>
+      )}
+
+      {/* 2. the steps, with live results */}
+      {mode === "steps" && (
+        <ol className="pr-steps" aria-label="priming walkthrough steps">
+          {WALKTHROUGH_STEPS.map((w, i) => (
+            <li key={w.id}>
+              <button className={`${i === step ? "on" : ""} tone-${results[i].tone}`} aria-current={i === step ? "step" : undefined} title={results[i].text} onClick={() => go(i)}>
+                <span className="n"><i>{results[i].tone === "ok" && i !== step ? "✓" : i + 1}</i>step {i + 1}</span>
+                <span className="t">{w.title}</span>
+                <span className="r">{results[i].text}</span>
+              </button>
+            </li>
+          ))}
+        </ol>
+      )}
+
+      {/* 3. current step (or the automatic routine) + side */}
+      <div className="pr-body">
+        <div className="card pr-main">
+          {mode === "auto" ? (
+            <>
+              <h3>Automatic priming <span>the whole routine in one go</span></h3>
+              <p className="pr-sub">Uses the parameters beside this. It stops once, for you to pour powder, and waits for Resume. Pistons are never homed.</p>
+              <ol className="pr-phases">
+                {autoPhases(s).map((ph, i) => <li key={i} className={ph.pause ? "pause" : ""}><i>{ph.pause ? "Ⅱ" : i + 1 - (i > 3 ? 1 : 0)}</i><span>{ph.text}</span></li>)}
+              </ol>
+              <div className="pr-nav">
+                <button className="cta primary" disabled={!ok || invalid} onClick={runPriming}>Run priming…</button>
+                <button className="cta danger" disabled={!gates.connected} onClick={() => call("abort", api.printAbort)}>Abort</button>
+                <span className="pos">{line.text}</span>
+              </div>
+            </>
+          ) : (
+            <>
+              <h3>{stepHeading(step)}</h3>
+              <p className="pr-sub">{STEP_INTRO[cur.id]}</p>
+
+              {cur.id === "amount" && (
+                <>
+                  <div className="pr-from">calculate from <span className="seg">{srcBtn("job", "paired to job")}{srcBtn("layers", "layers × feed")}{srcBtn("depth", "depth (mm)")}</span></div>
+                  <div className="pr-sum">
+                    {source === "job" && <>
+                      <span className="lbl" data-tip="Feed the print consumes: feed advance per layer × layers (thin precoats + printing + postcoat if on). The feed rises more than the build drops each layer.">{status?.job ? "The job's feed" : "The print's feed (current settings)"}</span><span /><span className="val">{fmt(feedDemandMm)}</span>
+                      <span className="lbl" data-tip="Priming spends this before the print: thick precoats × feed per precoat.">Thick precoats</span><span className="lbl small">{target("n_thick_precoats") ?? "—"} × {fmt(target("thick_feed_mm"))}</span><span className="val">{fmt(thickFeedMm)}</span>
+                      <span className="lbl">Margin</span><span /><span className="val">{num(marginMm, setMarginMm)} mm</span>
+                    </>}
+                    {source === "layers" && <>
+                      <span className="lbl">Layers</span><span /><span className="val">{num(nLayers, setNLayers)}</span>
+                      <span className="lbl">Feed per layer</span><span /><span className="val">{num(layerThicknessMm, setLayerThicknessMm)} mm</span>
+                      <span className="lbl">Margin</span><span /><span className="val">{num(marginMm, setMarginMm)} mm</span>
+                    </>}
+                    {source === "depth" && <><span className="lbl">Depth</span><span /><span className="val">{num(manualDepthMm, setManualDepthMm)} mm</span></>}
+                    <span className="eq" />
+                    <span className="lbl strong">Fill depth</span><span className="lbl small">{pct}% of the feed's {FEED_TRAVEL_MM} mm travel</span><span className="tot">{depth.toFixed(1)} mm</span>
+                  </div>
+                  {source === "job" && !status?.job && <div className="hint">No sliced job is loaded, so this uses the current print settings. Pick a job for an exact amount: <button className="linklike" onClick={onJob}>open the Job tab →</button></div>}
+                  {source === "layers" && <div className="hint">Use the FEED advance per layer (larger than the layer thickness), count the precoat layers too, and add the thick precoats' feed to the margin.</div>}
+                  <div className="pr-set">
+                    <button className="cta primary" disabled={!ok || depth <= 0} onClick={() => setParam({ feed_cavity_mm: depth }, "set feed cavity")}>Set feed cavity to {depth.toFixed(1)} mm</button>
+                    <span className="hint">saved now: {fmt(target("feed_cavity_mm"))}</span>
+                  </div>
+                </>
+              )}
+
+              {(cur.id === "build-up" || cur.id === "open-feed") && moves.map(moveRow)}
+
+              {cur.id === "load" && action(1, "Pour powder until the cavity is full and level", "by hand",
+                <button className="cta primary" onClick={next}>Powder loaded ✓</button>)}
+
+              {cur.id === "level" && (
+                <>
+                  {moves.map(moveRow)}
+                  <details className="params pr-fine">
+                    <summary>fine adjust · recoater jog &amp; rates</summary>
+                    <div className="body">
+                      <div className="btnrow">
+                        <span className="hint" style={{ marginTop: 0, minWidth: 84 }}>recoater jog</span>
+                        <input type="number" inputMode="decimal" value={jogStep} onChange={(e) => setJogStep(e.target.value)} style={{ width: 70 }} />
+                        <span className="hint" style={{ marginTop: 0 }}>mm</span>
+                        <button className="cta" disabled={!ok || n(jogStep) <= 0} onClick={() => call("jog recoater away", () => api.move(4, "rel", n(jogStep)))}>◀ away</button>
+                        <button className="cta" disabled={!ok || n(jogStep) <= 0} onClick={() => call("jog recoater home", () => api.move(4, "rel", -n(jogStep)))}>home ▶</button>
+                      </div>
+                      <div className="btnrow">
+                        <span className="hint" style={{ marginTop: 0, minWidth: 84 }}>recoater rate</span>
+                        <input type="number" inputMode="decimal" value={rcSpeed} placeholder={am4?.max_speed != null ? String(am4.max_speed) : "mm/s"} disabled={!ok} onChange={(e) => setRcSpeed(e.target.value)} style={{ width: 90 }} />
+                        <button className="small" disabled={!ok || rcSpeed === ""} onClick={() => call("set recoater speed", () => api.setAxisMotion(4, { max_speed: Number(rcSpeed) }).then(() => setRcSpeed("")))}>set speed</button>
+                        <input type="number" inputMode="decimal" value={rcAccel} placeholder={am4?.max_accel != null ? String(am4.max_accel) : "mm/s²"} disabled={!ok} onChange={(e) => setRcAccel(e.target.value)} style={{ width: 90 }} />
+                        <button className="small" disabled={!ok || rcAccel === ""} onClick={() => call("set recoater accel", () => api.setAxisMotion(4, { max_accel: Number(rcAccel) }).then(() => setRcAccel("")))}>set accel</button>
+                      </div>
+                    </div>
+                  </details>
+                </>
+              )}
+
+              {cur.id === "finish" && (
+                <>
+                  {action(1, "Capture the primed bed", "saves the feed and build positions for this plan",
+                    <button className="cta primary" disabled={!ok} onClick={capture}>Bed is primed — capture</button>)}
+                  {action(2, "Go to Print", primed ? "starts from the captured bed" : "enabled once a bed is captured",
+                    <button className="cta primary" disabled={!primed} onClick={onPrint}>Go to Print →</button>)}
+                </>
+              )}
+
+              <div className="pr-nav">
+                <button className="small" disabled={step === 0} onClick={() => setStep((x) => Math.max(0, x - 1))}>Back</button>
+                <span className="pos">{step + 1} / {WALKTHROUGH_STEPS.length}</span>
+                <button className="small" disabled={step === WALKTHROUGH_STEPS.length - 1} onClick={next}>Next</button>
+              </div>
+            </>
+          )}
         </div>
 
-        <div className="card prime-card">
-          <div className="prime-pinned">
-            <div className="prime-budget" data-tip="Feed powder needed vs. the powder column in the feed piston now (its depth below flush). Before the thick precoats the need includes their feed and your margin.">
-              <div className="bar"><i className={`b-${budget.tone}`} style={{ width: `${barPct(budget.haveMm)}%` }} />{budget.needMm != null && <span className="need-mark" style={{ left: `${barPct(budget.needMm)}%` }} />}</div>
-              <div className={`bar-lbl tone-${budget.tone}`}>powder · {budget.text}</div>
-            </div>
-            <div className={`prime-status tone-${line.tone}`} role="status">
-              <span className="txt">{line.text}</span>
-              {line.actions.includes("resume") && <button className="small" disabled={!gates.connected} onClick={() => call("resume priming", api.printResume)}>Resume</button>}
-              {line.actions.includes("capture") && <button className="small primary" disabled={!gates.controllable} onClick={() => { capture().then(() => setStep(WALKTHROUGH_STEPS.length - 1)); }}>Capture primed bed</button>}
-              {line.actions.includes("abort") && <button className="small" disabled={!gates.connected} onClick={() => call("abort", api.printAbort)}>Abort</button>}
-            </div>
-          </div>
-
-          <h3>{stepHeading(step)}</h3>
-          <div className="grid-gap cap">
-            <div className="hint" style={{ marginTop: 0 }}>{STEP_INTRO[cur.id]}</div>
-
-            {cur.id === "amount" && (
-              <>
-                <div className="seg">{srcBtn("job", "paired to job")}{srcBtn("layers", "layers × feed")}{srcBtn("depth", "depth (mm)")}</div>
-                {source === "job" && (
-                  <>
-                    <div className="fields">
-                      <span>selected job</span><span className="ro">{status?.job ? status.job.name : "none selected"}</span>
-                      <span data-tip="Feed the print consumes: feed advance per layer × layers (thin precoats + printing + postcoat if on). The feed rises more than the build drops each layer.">{status?.job ? "job feed needed" : "print feed needed"}</span><span className="ro">{fmt(feedDemandMm)}</span>
-                      <span data-tip="Priming spends this before the print: thick precoats × feed per precoat.">thick precoats' feed</span><span className="ro">{target("n_thick_precoats") ?? "—"} × {fmt(target("thick_feed_mm"))} = {fmt(thickFeedMm)}</span>
-                      {num(marginMm, setMarginMm, "margin")}
-                    </div>
-                    {!status?.job && <div className="hint">No sliced job is loaded, so this uses the current print settings. Pick a job for an exact amount: <button className="linklike" onClick={onJob}>open the Job tab →</button></div>}
-                  </>
-                )}
-                {source === "layers" && (
-                  <>
-                    <div className="fields">{num(nLayers, setNLayers, "layers")}{num(layerThicknessMm, setLayerThicknessMm, "feed per layer")}{num(marginMm, setMarginMm, "margin")}</div>
-                    <div className="hint">Use the FEED advance per layer (larger than the layer thickness), count the precoat layers too, and add the thick precoats' feed to the margin.</div>
-                  </>
-                )}
-                {source === "depth" && <div className="fields">{num(manualDepthMm, setManualDepthMm, "depth")}</div>}
-                {row([
-                  <span className="seq-feed" key="d"><b>①</b> fill depth <b className="num">{depth.toFixed(1)} mm</b><span className="hint" style={{ marginTop: 0 }}>{pct}% of {FEED_TRAVEL_MM} mm travel</span></span>,
-                  <span className="seq-feed" key="s"><b>②</b> <button className="cta primary" disabled={!ok || depth <= 0} onClick={() => setParam({ feed_cavity_mm: depth }, "set feed cavity")}>Set as feed cavity</button><span className="hint" style={{ marginTop: 0 }}>saved: {fmt(target("feed_cavity_mm"))}</span></span>,
-                ])}
-              </>
-            )}
-
-            {(cur.id === "build-up" || cur.id === "open-feed") && row(moves.map(moveRow))}
-
-            {cur.id === "load" && row([
-              <span className="seq-feed" key="p"><b>①</b> pour powder until full and level</span>,
-              <span className="seq-feed" key="c"><b>②</b> <button className="cta primary" onClick={next}>Powder loaded ✓</button></span>,
-            ])}
-
-            {cur.id === "level" && (
-              <>
-                <div className="kv" style={{ marginTop: 0 }}>
-                  <span>thick precoats</span><span>{target("n_thick_precoats") ?? "—"} × {fmt(target("thick_feed_mm"))} feed</span>
-                </div>
-                {row(moves.map(moveRow))}
-                <details className="params" style={{ marginTop: 16 }}>
-                  <summary>fine adjust · recoater jog &amp; rates</summary>
-                  <div className="body">
-                    <div className="btnrow">
-                      <span className="hint" style={{ marginTop: 0, minWidth: 84 }}>recoater jog</span>
-                      <input type="number" inputMode="decimal" value={jogStep} onChange={(e) => setJogStep(e.target.value)} style={{ width: 70 }} />
-                      <span className="hint" style={{ marginTop: 0 }}>mm</span>
-                      <button className="cta" disabled={!ok || n(jogStep) <= 0} onClick={() => call("jog recoater away", () => api.move(4, "rel", n(jogStep)))}>◀ away</button>
-                      <button className="cta" disabled={!ok || n(jogStep) <= 0} onClick={() => call("jog recoater home", () => api.move(4, "rel", -n(jogStep)))}>home ▶</button>
-                    </div>
-                    <div className="btnrow">
-                      <span className="hint" style={{ marginTop: 0, minWidth: 84 }}>recoater rate</span>
-                      <input type="number" inputMode="decimal" value={rcSpeed} placeholder={am4?.max_speed != null ? String(am4.max_speed) : "mm/s"} disabled={!ok} onChange={(e) => setRcSpeed(e.target.value)} style={{ width: 90 }} />
-                      <button className="small" disabled={!ok || rcSpeed === ""} onClick={() => call("set recoater speed", () => api.setAxisMotion(4, { max_speed: Number(rcSpeed) }).then(() => setRcSpeed("")))}>set speed</button>
-                      <input type="number" inputMode="decimal" value={rcAccel} placeholder={am4?.max_accel != null ? String(am4.max_accel) : "mm/s²"} disabled={!ok} onChange={(e) => setRcAccel(e.target.value)} style={{ width: 90 }} />
-                      <button className="small" disabled={!ok || rcAccel === ""} onClick={() => call("set recoater accel", () => api.setAxisMotion(4, { max_accel: Number(rcAccel) }).then(() => setRcAccel("")))}>set accel</button>
-                    </div>
-                  </div>
-                </details>
-              </>
-            )}
-
-            {cur.id === "finish" && (
-              <>
-                {row([
-                  <span className="seq-feed" key="c"><b>①</b> <button className="cta primary" disabled={!ok} onClick={capture}>Bed is primed — capture</button></span>,
-                  <span className="seq-feed" key="g"><b>②</b> <button className="cta primary" disabled={!primed} onClick={onPrint}>Go to Print →</button></span>,
-                ])}
-                {primed ? (
-                  <div className="kv">
-                    <span>captured part</span><span>{fmtMmAuto(primed.part_mm)}</span>
-                    <span>captured feed</span><span>{fmtMmAuto(primed.feed_mm)}</span>
-                    <span>for the print</span><span className={primeStatus?.state === "ready" ? "" : "warn-text"}>{primeStatus?.reason ?? "the operator didn't report which plan"}</span>
-                  </div>
-                ) : <div className="hint">No primed bed captured yet. The Print tab starts from the captured bed.</div>}
-              </>
-            )}
-          </div>
-
-          <div className="step-nav prime-nav">
-            <button className="small" disabled={step === 0} onClick={() => setStep((x) => Math.max(0, x - 1))}>Back</button>
-            <span className="hint" style={{ marginTop: 0 }}>{step + 1} / {WALKTHROUGH_STEPS.length}</span>
-            <button className="small" disabled={step === WALKTHROUGH_STEPS.length - 1} onClick={next}>Next</button>
-          </div>
-
-          <details className="params">
-            <summary>priming parameters</summary>
+        <div className="pr-side">
+          <div className="card">
+            <h3>Parameters <span>saved to the operator · used by both modes</span></h3>
             <PrimingFields s={s} edit={edit} setEdit={setEdit} ok={ok} save={save} />
             {invalid && <div className="lock">{p?.validation.join("; ")}</div>}
-          </details>
-
-          <div className="escape">
-            <div className="h">automatic</div>
-            <div className="btnrow">
-              <button className="cta" disabled={!ok || invalid} onClick={() => { if (window.confirm("Run the full priming routine automatically? It positions the pistons, PAUSES for you to load powder, then levels. Pistons are never homed.")) call("run priming", api.primingRun); }}>RUN PRIMING</button>
-              <button className="cta danger" disabled={!gates.connected} onClick={() => call("abort", api.printAbort)}>ABORT</button>
+          </div>
+          {mode === "steps" && (
+            <div className="card">
+              <h3>Automatic routine <span>{p ? `${p.n_steps} steps` : ""}</span></h3>
+              <p className="pr-sub">Positions the pistons, pauses for you to pour powder, then runs the {target("n_thick_precoats") ?? "—"} thick precoats. Pistons are never homed.</p>
+              <div className="btnrow">
+                <button className="cta primary" disabled={!ok || invalid} onClick={runPriming}>Run priming…</button>
+                <button className="cta danger" disabled={!gates.connected} onClick={() => call("abort", api.printAbort)}>Abort</button>
+              </div>
             </div>
+          )}
+          <div className="card">
+            <h3>Primed bed <span>what Print starts from</span></h3>
+            {primed ? (
+              <div className="kv" style={{ marginTop: 8 }}>
+                <span>Feed piston</span><span>{fmt(primed.feed_mm)}</span>
+                <span>Build piston</span><span>{fmt(primed.part_mm)}</span>
+                <span>Captured</span><span>{new Date(primed.captured_at * 1000).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}</span>
+              </div>
+            ) : <div className="hint">No primed bed captured yet. The Print tab starts from the captured bed.</div>}
+            {primed && (
+              <div className={`pr-note ${primeStatus?.state === "ready" ? "ok" : ""}`}>{primeStatus?.reason || "the operator didn't report which plan"}</div>
+            )}
           </div>
         </div>
       </div>

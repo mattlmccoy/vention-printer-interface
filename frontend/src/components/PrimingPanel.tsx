@@ -39,23 +39,25 @@ export function PrimingFields({ s, edit, setEdit, ok, save }: {
   ok: boolean;
   save: () => void;
 }) {
-  const field = (k: string, label: string) => (
+  const field = (k: string, label: string, unit = "mm") => (
     <>
-      <span>{label}</span>
-      <input type="number" value={edit[k] ?? ""} placeholder={String(s?.[k] ?? "")} disabled={!ok}
+      <label htmlFor={`pf-${k}`}>{label}</label>
+      <input id={`pf-${k}`} type="number" value={edit[k] ?? ""} placeholder={String(s?.[k] ?? "")} disabled={!ok}
         onChange={(e) => setEdit((prev) => ({ ...prev, [k]: e.target.value }))} />
+      <span className="u">{unit}</span>
     </>
   );
   return (
-    <div className="fields" style={{ marginTop: 0 }}>
-      {field("feed_cavity_mm", "feed cavity")}
-      {field("part_top_mm", "part top")}
-      {field("level_recoat_end_mm", "level recoat end")}
-      {field("level_recoat_start_mm", "level start (past feed)")}
-      {field("n_thick_precoats", "thick precoats")}
-      {field("thick_feed_mm", "feed / pass")}
-      <button className="small" style={{ gridColumn: "1 / -1", justifySelf: "start" }}
-        disabled={!ok || Object.keys(edit).length === 0} onClick={save}>save</button>
+    <div className="pr-pf">
+      <span className="grp">pistons</span>
+      {field("part_top_mm", "Build piston top")}
+      {field("feed_cavity_mm", "Feed cavity depth")}
+      <span className="grp">thick precoats</span>
+      {field("n_thick_precoats", "Number of thick precoats", "")}
+      {field("thick_feed_mm", "Feed per precoat")}
+      {field("level_recoat_start_mm", "Recoater start (past the feed)")}
+      {field("level_recoat_end_mm", "Recoater end (across the bed)")}
+      <button className="small save" disabled={!ok || Object.keys(edit).length === 0} onClick={save}>save</button>
     </div>
   );
 }
