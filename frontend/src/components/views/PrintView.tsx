@@ -9,6 +9,7 @@ import { CrossSection } from "../CrossSection.tsx";
 import { RoutinePanel } from "../RoutinePanel.tsx";
 import { PrintConfigurator } from "./PrintConfigurator.tsx";
 import { PrintNozzleCard } from "../PrintNozzleCard.tsx";
+import { PlacementCard } from "../PlacementCard.tsx";
 import { parseCaptures, type Capture } from "../../lib/vision.ts";
 import { layerAccuracySummary, parseLayerAccuracy, type LayerAccuracy } from "../../lib/motion.ts";
 import type { Call } from "./types.ts";
@@ -237,6 +238,7 @@ export function PrintView({ status, gates, call, base, onJob, onRuns, onMeteor }
       ) : (
         <>
           <div className="sec-h">{job ? `configure & start · ${job.name}` : "configure & start · manual print"}</div>
+          {job && <PlacementCard />}
           <PrintConfigurator status={status} gates={gates} call={call} onStarted={() => { /* status poll flips to the live layout */ }} />
         </>
       )}

@@ -514,6 +514,63 @@ def paired_backlash(al: Alignment) -> dict[str, Any] | None:
     return {"backlash_mm": float(np.median(d)), "se_mm": se, "positions": int(d.size)}
 
 
+# ---------------------------------------------------------------------------------- product detect
+def pd_events(enc: EncoderSeries, al: Alignment) -> list[dict[str, float]]:
+    """Each product detect Meteor counted, as the stretch of travel it happened in. Meteor reports
+    the count with the encoder position, so a new detect lies between the position of the last
+    read before it and the first read after: ``lo_mm``..``hi_mm`` in gantry millimetres (``pos_mm``
+    is the middle). The stretch is short when moving slowly or when Meteor refreshes often."""
+    if len(enc) < 2 or not np.isfinite(enc.pd).any():
+        return []
+    ids = epoch_ids(enc)
+    out: list[dict[str, float]] = []
+    pd = enc.pd
+    for k in range(1, len(enc)):
+        if not (math.isfinite(pd[k]) and math.isfinite(pd[k - 1]) and pd[k] > pd[k - 1]):
+            continue  # no new detect here (a drop is a new job's count starting over)
+        if ids[k] != ids[k - 1]:
+            continue
+        off = al.offsets_mm.get(int(ids[k]))
+        dt = float(enc.t[k] - enc.t[k - 1])
+        if off is None or dt <= 0 or dt > MAX_GAP_S:
+            continue
+        p0 = float(al.mm_per_px * enc.x[k - 1] + off)
+        p1 = float(al.mm_per_px * enc.x[k] + off)
+        out.append({"t": float(enc.t[k]), "lo_mm": min(p0, p1), "hi_mm": max(p0, p1),
+                    "pos_mm": 0.5 * (p0 + p1), "uncertainty_mm": abs(p1 - p0) / 2.0,
+                    "direction": float(np.sign(p1 - p0)), "count": float(pd[k])})
+    return out
+
+
+def pd_summary(events: list[dict[str, float]]) -> dict[str, Any] | None:
+    """Where the PD sensor fires, per direction of travel. Every detect bounds the trigger point
+    to a stretch of travel; where all the stretches overlap is where it must be, and that overlap
+    narrows with every pass (each falls at a different phase of Meteor's refresh). If they don't
+    all overlap — the sensor isn't repeatable to within a read, or it moved — the estimate falls
+    back to the average of the middles and says so."""
+    if not events:
+        return None
+    out: dict[str, Any] = {"n": len(events)}
+    for name, sign in (("forward", 1.0), ("backward", -1.0)):
+        sel = [e for e in events if e["direction"] == sign]
+        if not sel:
+            continue
+        lo = max(e["lo_mm"] for e in sel)
+        hi = min(e["hi_mm"] for e in sel)
+        mids = np.array([e["pos_mm"] for e in sel])
+        g: dict[str, Any] = {"n": len(sel), "mid_spread_mm": float(np.ptp(mids))}
+        if lo <= hi:
+            g.update(method="overlap", position_mm=0.5 * (lo + hi), uncertainty_mm=0.5 * (hi - lo),
+                     lo_mm=lo, hi_mm=hi)
+        else:
+            se = float(mids.std(ddof=1) / math.sqrt(mids.size)) if mids.size > 1 else None
+            g.update(method="average (the detects don't all overlap)",
+                     position_mm=float(mids.mean()), uncertainty_mm=se,
+                     inconsistent_by_mm=float(lo - hi))
+        out[name] = g
+    return out
+
+
 # ---------------------------------------------------------------------------------- report
 def error_by_position(al: Alignment, bin_mm: float = POSITION_BIN_MM) -> list[dict[str, Any]]:
     """Median residual per position bin, per direction of the last move: the shape of any belt or
@@ -642,6 +699,9 @@ def compare(enc: EncoderSeries, gan: GantrySeries, *, scale: float | None = None
     if encoder_cfg and al.scale_fitted:
         out["meteor_ratio"] = meteor_ratio_suggestion(al.mm_per_px, *encoder_cfg)
     out["passes"] = [p.__dict__ for p in ps[:500]]
+    ev = pd_events(enc, al)
+    out["pd"] = pd_summary(ev)
+    out["pd_events"] = ev[:500]
     t0 = float(min(enc.t[0], gan.t[0]))
     i = _decimate(al.n)
     out["residual_series"] = [{"t": float(al.t[k] - t0), "pos_mm": float(al.pos[k]),

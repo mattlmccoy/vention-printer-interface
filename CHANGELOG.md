@@ -3,6 +3,22 @@
 Notable changes to the Vention Printer Interface. Versions follow semantic versioning; each entry
 corresponds to a tagged merge to `main`.
 
+## v0.39.0 — 2026-12-10
+
+### Added
+- **Print → Placement in the cylinder: Meteor's Image X worked out from the machine's geometry instead of retyped for every print.**
+  - **Image X** (`ImagePositions`) is how far Meteor travels after the product-detect sensor fires before the page starts. VPI computes it as the PD-to-cylinder-edge distance (measured once) plus where this job's part sits in the cylinder. It is scaled by the encoder calibration, so the real travel is right even when an encoder pixel isn't exactly 25.4/720 mm.
+  - **Part position.** Each job's part position is saved per job and defaults to centred. A diagram shows the part in the round bore, and a part that pokes outside it is flagged.
+  - **Automatic placement.** With "set Meteor's Image X at print start" on, print start sets Image X through the Remote API and reads it back. The start is refused (before any run opens) if Meteor won't take it (for example, its Setup window is open), reports another value, or the part doesn't fit. Works whether VPI drives Meteor or it prints from the hot folder. "Set Meteor's Image X now…" does the same by hand, after an in-page confirmation. Every change is logged, and the run records what was set.
+  - **Calibrate the PD-to-edge distance** (once) in one of four ways:
+    - from a print you have: the Image X it used and how far into the cylinder its image landed;
+    - corrected after a test print: where it was meant to start and where it did;
+    - by jogging the nozzle line over the cylinder's leading edge, using the PD sensor's measured position;
+    - by typing the number in.
+- **Runs → Encoder vs gantry: where the product-detect sensor fires.**
+  - **How it's measured.** Each detect Meteor counts is located between the encoder positions read before and after it. The overlap of all the detects in a run gives the trigger position and its uncertainty: about ± 0.04 mm from 30 detects in simulation. If the detects don't all overlap, the report says so (the sensor may have moved).
+  - **Using it.** "Use as the PD position" saves the result for the jog method.
+
 ## v0.38.2 — 2026-12-10
 
 ### Added

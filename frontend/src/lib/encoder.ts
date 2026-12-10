@@ -71,6 +71,12 @@ export interface EncoderReport {
   gantry_speed_series?: { t: number; v: number }[];
   encoder_series?: { t: number; v: number; a: number }[];
   calibration: EncoderCalibration | null;
+  pd?: { n: number; forward?: PdGroup; backward?: PdGroup } | null;
+}
+
+export interface PdGroup {
+  n: number; method: string; position_mm: number; uncertainty_mm: number | null;
+  lo_mm?: number; hi_mm?: number; mid_spread_mm: number; inconsistent_by_mm?: number;
 }
 
 /** Why a run has no encoder report, in the operator's words. */

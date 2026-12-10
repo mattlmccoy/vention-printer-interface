@@ -77,6 +77,7 @@ from vention_printer_interface.api.calibration_history_routes import (
     register_calibration_history_routes,
 )
 from vention_printer_interface.api.meteor_routes import build_meteor_router
+from vention_printer_interface.api.placement_routes import build_placement_router
 from vention_printer_interface.api.remote_routes import build_remote_router
 from vention_printer_interface.api.uvc_routes import register_uvc_routes
 from vention_printer_interface.build_info import operator_build
@@ -2027,6 +2028,9 @@ def create_app(
                 "or start anyway if you know it's right.",
             )
         feed_mm = _check_feed_budget(plan, body.accept_feed_risk)
+        # Automatic placement: put this job's image where its part sits in the cylinder (sets and
+        # reads back Meteor's Image X). Refuses the start if it can't, before any run is opened.
+        placed = apply_placement_for_print()
         # Open the auto-log run BEFORE starting so the print's own start event lands in it.
         opened = False
         if app.state.auto_log and rec().active is None:
@@ -2040,6 +2044,7 @@ def create_app(
                     "device": ctrl().snapshot()["device"],
                     "limits": ctrl().limits.to_dict(),
                     "print_settings": plan.to_dict(),
+                    **({"placement": placed} if placed else {}),
                     # Link the run to the selected job so Runs is a print-history page (its card can
                     # show the job preview). Absent for a manual print with no job selected.
                     **(
@@ -2266,6 +2271,23 @@ def create_app(
             safety_fn=lambda: getattr(app.state, "meteor_safety", None),
         )
     )
+
+    # Image placement: where the selected job prints in the build cylinder (Meteor's Image X).
+    def _encoder_scale_ppm() -> float:
+        c = encoder_cal.load(root / ".calibrations")
+        return float(c["scale_ppm"]) if c and isinstance(c.get("scale_ppm"), (int, float)) else 0.0
+
+    placement_router, apply_placement_for_print = build_placement_router(
+        folder_fn=lambda: root / ".calibrations",
+        job_fn=lambda: app.state.job,
+        meteor_fn=lambda: app.state.meteor,
+        scale_ppm_fn=_encoder_scale_ppm,
+        snapshot_fn=lambda: ctrl().snapshot(),
+        printing_fn=lambda: printer().state in (PrintState.RUNNING, PrintState.PAUSED),
+        run_report_fn=lambda run: _encoder_report(run),
+        event_fn=ev,
+    )
+    app.include_router(placement_router)
 
     @app.post("/api/jobs/select")
     def select_job(body: JobSelectBody) -> dict[str, Any]:

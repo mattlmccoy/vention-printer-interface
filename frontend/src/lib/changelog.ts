@@ -11,6 +11,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.39.0",
+    date: "2026-12-09",
+    changes: [
+      "Placement in the cylinder (Print): Meteor's Image X is worked out from the measured PD-to-cylinder-edge distance plus where the job's part sits (centred by default), corrected for the encoder scale, and set and read back at print start. Runs' encoder report now shows where the product-detect sensor fires.",
+    ],
+  },
+  {
     version: "0.38.2",
     date: "2026-12-10",
     changes: [

@@ -2,6 +2,7 @@
  *  guard). Method + path per call are locked by api.test.ts so a Save can never silently 405. */
 
 import type { NozzleCheckResult } from "./nozzle_check.ts";
+import type { GeometryBody, PlacementStatus } from "./placement.ts";
 import type { EncoderCalibration, EncoderLive, EncoderReport, SweepPlanInfo, SweepSnapshot, SweepStatus } from "./encoder.ts";
 import type { MeteorOutputs, OutputRule } from "./outputs.ts";
 import type { NozzleUsage } from "./nozzle_coverage.ts";
@@ -446,6 +447,12 @@ export const api = {
   meteorWatchdog: (enabled: boolean, timeout_s: number) => req<MeteorHealth>("PUT", "/api/meteor/watchdog", { enabled, timeout_s }),
   meteorRediscover: () => req<MeteorHealth>("POST", "/api/meteor/health/rediscover"),
   meteorSwaths: () => req<MeteorSwaths>("GET", "/api/meteor/swaths"),
+  placement: () => req<PlacementStatus>("GET", "/api/placement"),
+  placementJob: (part_x_mm: number | null) => req<PlacementStatus>("PUT", "/api/placement/job", { part_x_mm }),
+  placementSettings: (body: { auto?: boolean; cylinder_diameter_mm?: number }) => req<PlacementStatus>("PUT", "/api/placement/settings", body),
+  placementGeometry: (body: GeometryBody) => req<PlacementStatus>("POST", "/api/placement/geometry", body),
+  placementPd: (run: string) => req<PlacementStatus>("POST", "/api/placement/pd", { run }),
+  placementApply: () => req<PlacementStatus>("POST", "/api/placement/apply"),
   meteorEncoder: () => req<EncoderLive>("GET", "/api/meteor/encoder"),
   analysisEncoder: (run: string) => req<EncoderReport>("GET", `/api/analysis/${encodeURIComponent(run)}/encoder`),
   encoderCalibration: () => req<{ calibration: EncoderCalibration | null; history: (Partial<EncoderCalibration> & { action: string })[]; nominal_mm_per_px: number }>("GET", "/api/encoder/calibration"),
