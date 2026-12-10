@@ -3,6 +3,11 @@
 Notable changes to the Vention Printer Interface. Versions follow semantic versioning; each entry
 corresponds to a tagged merge to `main`.
 
+## v0.38.1 — 2026-12-09
+
+### Fixed
+- **Update and folder banners no longer cover the tabs.** They floated (`position: fixed`) over the page, placed for a 40 px top bar when it is 56 px, so they covered the top bar and the Meteor tab bar. They are now a full-width row above the console that pushes the page down, and dismissing one gives the space back. Every page still fits the window (checked at 1024×768).
+
 ## v0.38.0 — 2026-12-09
 
 ### Changed

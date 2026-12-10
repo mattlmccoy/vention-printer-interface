@@ -11,6 +11,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.38.1",
+    date: "2026-12-09",
+    changes: [
+      "The update banner (and the folders banner) is now a row above the console instead of floating over the top bar and the Meteor tabs.",
+    ],
+  },
+  {
     version: "0.38.0",
     date: "2026-12-09",
     changes: [
