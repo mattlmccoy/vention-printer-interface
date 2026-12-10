@@ -75,6 +75,7 @@ def service(plan: Any, *, pos: float | None = 120.0, moving: bool = False, ref: 
     c = FakeClient()
     svc = MeteorService(c, snapshot_fn=lambda: {"telemetry": tel},  # type: ignore[arg-type]
                         plan_fn=lambda: plan, job_fn=lambda: job)
+    svc.park_settle_s = 0.0  # these snapshots never change: refuse at once
     return svc, c
 
 
@@ -168,7 +169,8 @@ def test_two_pass_software_pd_print_end_to_end(tmp_path: Any) -> None:
         rc.start(plan)
         assert wait(lambda: rc.snapshot()["state"] in ("done", "fault"), timeout=60), \
             rc.snapshot()
-        assert rc.snapshot()["state"] == "done", rc.snapshot()
+        snap = rc.snapshot()
+        assert snap["state"] == "done", (snap.get("reason"), snap.get("step"))
     finally:
         c.stop()
     # every pass fired from the park, stopped: 2 layers x 2 passes
@@ -177,3 +179,23 @@ def test_two_pass_software_pd_print_end_to_end(tmp_path: Any) -> None:
     # all four pages queued; each pass confirmed its own page
     assert meteor.added["firstpage"] == 1 and meteor.added["lastpage"] == 4
     assert sorted(set(meteor.docs)) == [0, 1, 2, 3]
+
+
+def test_park_check_waits_for_telemetry_to_catch_up() -> None:
+    """The snapshot right after the move can still show the old position (one poll behind):
+    the check waits for it rather than refusing a correctly parked printhead."""
+    plan = meteor_plan(meteor_trigger="force_pd", pd_park_mm=120.0)
+    reads = {"n": 0}
+
+    def snap() -> dict[str, Any]:
+        reads["n"] += 1
+        pos = 118.0 if reads["n"] < 3 else 120.0  # two stale reads, then arrived
+        return {"telemetry": {"positions": {"3": pos}, "referenced": {"3": True},
+                              "motion_complete": {"3": True}}}
+
+    c = FakeClient()
+    svc = MeteorService(c, snapshot_fn=snap, plan_fn=lambda: plan,  # type: ignore[arg-type]
+                        job_fn=lambda: None)
+    svc.park_settle_s = 1.0
+    out = svc.run_step(trigger_step(120.0))
+    assert c.force_pds == 1 and out["park_mm"] == 120.0 and reads["n"] >= 3

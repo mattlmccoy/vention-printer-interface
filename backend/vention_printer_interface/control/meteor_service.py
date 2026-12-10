@@ -52,6 +52,7 @@ SPIT_TOLERANCE_MM = 2.0
 # A software product detect fires only with the printhead stopped this close to its park: the
 # image is counted from there, so this bounds how far a pass can land from where it should.
 PARK_TOL_MM = 0.25
+PARK_SETTLE_S = 2.0  # telemetry can trail the move by a poll: wait this long before refusing
 METEOR_APPS = ("MetIndustrial.exe", "MetPrint.exe")
 DEFAULT_APP_DIR = Path(r"C:\Program Files\Meteor Inkjet\Meteor\DFE\MetPrint")
 LOCAL_HOSTS = ("localhost", "127.0.0.1", "::1")
@@ -108,6 +109,7 @@ class MeteorService:
         self.adapter = RemoteApiMeteorAdapter(client, path_map=path_map)
         self._snapshot_fn, self._plan_fn, self._job_fn = snapshot_fn, plan_fn, job_fn
         self.tolerance_mm = tolerance_mm
+        self.park_settle_s = PARK_SETTLE_S  # how long a software PD waits for telemetry to settle
         self._lock = threading.Lock()  # serializes spits (manual vs scheduled)
         # Page loads fire several requests at once; without this each opened its own uplink
         # (seen live: 4 connects in one instant, MetIndustrial kept one).
@@ -394,22 +396,34 @@ class MeteorService:
             return {}
         raise MeteorError(step.kind, "unknown Meteor step kind")
 
-    def _check_park(self, park_mm: float) -> dict[str, Any]:
-        """The printhead must be referenced, stopped and within PARK_TOL_MM of the park before a
-        software product detect. Returns what it found (gantry mm, encoder px) for the run."""
+    def _park_problem(self, park_mm: float) -> tuple[str | None, float | None]:
+        """(why the printhead doesn't count as parked, its position) — None when it does."""
         tel = (self._snapshot_fn() or {}).get("telemetry") or {}
         pos = (tel.get("positions") or {}).get(str(PRINTHEAD))
         if (tel.get("referenced") or {}).get(str(PRINTHEAD)) is not True or not isinstance(
                 pos, int | float):
-            raise MeteorError("meteor_trigger", "printhead position unknown or not referenced — "
-                                                "a software PD needs a known park position")
+            return ("printhead position unknown or not referenced — a software PD needs a known "
+                    "park position"), None
         if (tel.get("motion_complete") or {}).get(str(PRINTHEAD)) is False:
-            raise MeteorError("meteor_trigger", "printhead still moving at the PD park")
+            return "printhead still moving at the PD park", float(pos)
         if abs(float(pos) - park_mm) > PARK_TOL_MM:
-            raise MeteorError("meteor_trigger",
-                              f"printhead at {float(pos):.2f} mm, not at the PD park "
-                              f"{park_mm:.2f} mm (± {PARK_TOL_MM} mm) — not firing")
-        out: dict[str, Any] = {"park_mm": float(pos)}
+            return (f"printhead at {float(pos):.2f} mm, not at the PD park {park_mm:.2f} mm "
+                    f"(± {PARK_TOL_MM} mm) — not firing"), float(pos)
+        return None, float(pos)
+
+    def _check_park(self, park_mm: float) -> dict[str, Any]:
+        """The printhead must be referenced, stopped and within PARK_TOL_MM of the park before a
+        software product detect. Telemetry can trail the move by a poll, so this re-reads for up
+        to ``park_settle_s`` before refusing. Returns what it found (gantry mm, encoder px)."""
+        deadline = time.monotonic() + self.park_settle_s
+        while True:
+            why, pos = self._park_problem(park_mm)
+            if why is None or time.monotonic() >= deadline:
+                break
+            time.sleep(0.05)
+        if why is not None or pos is None:
+            raise MeteorError("meteor_trigger", why or "printhead position unknown")
+        out: dict[str, Any] = {"park_mm": pos}
         try:
             enc = self.client.encoder()
             out["park_encoder_px"] = _num(_field(enc, "scanningabsxcount"))
