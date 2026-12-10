@@ -18,6 +18,13 @@ export const CHANGELOG: Release[] = [
     ],
   },
   {
+    version: "0.38.3",
+    date: "2026-12-10",
+    changes: [
+      "E-STOP no longer runs off the right edge on narrower windows: the top bar now tightens and hides the wordmark first, and E-STOP stays fully visible down to 800 px.",
+    ],
+  },
+  {
     version: "0.38.2",
     date: "2026-12-10",
     changes: [

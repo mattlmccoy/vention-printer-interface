@@ -19,6 +19,11 @@ corresponds to a tagged merge to `main`.
   - **How it's measured.** Each detect Meteor counts is located between the encoder positions read before and after it. The overlap of all the detects in a run gives the trigger position and its uncertainty: about ± 0.04 mm from 30 detects in simulation. If the detects don't all overlap, the report says so (the sensor may have moved).
   - **Using it.** "Use as the PD position" saves the result for the jog method.
 
+## v0.38.3 — 2026-12-10
+
+### Fixed
+- **E-STOP is always on screen.** The top bar is one row, and with 9 tabs it needs about 1650 px, so on narrower windows the E-STOP button ran off the right edge (at 1280 px it sat entirely off-screen and had shrunk to 54 px). E-STOP and the icon buttons now never shrink. Below 1700 px the bar tightens its spacing and drops the "MachineMotion 2" and "Build" labels. Below 1400 px it hides the wordmark. The connection pill then shortens its label (full text on hover), and the tabs scroll sideways only as a last resort. Checked from 800 to 1920 px: E-STOP is fully visible and 130 px wide at every width.
+
 ## v0.38.2 — 2026-12-10
 
 ### Added

@@ -67,6 +67,24 @@ details > .body { margin-top: 12px; }
 .arm.on { border-color: var(--accent); background: var(--warn-bg); color: var(--accent); }
 .arm svg { width: 15px; height: 15px; }
 .estop { width: 130px; height: 40px; border: 0; border-radius: var(--radius); background: var(--err-btn); color: var(--danger-ink); font: 700 14px var(--font-mono); letter-spacing: .14em; cursor: pointer; box-shadow: inset 0 -3px 0 var(--bg-deep); }
+/* The top bar must never push E-STOP off-screen (9 tabs need ~1650 px): the right-hand controls never
+   shrink; the wordmark gives way first, then the connection pill, then the tabs (scroll, last resort). */
+.top > .iconbtn, .top > .estop { flex: none; }
+.top > .wordmark { flex: 0 10000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.top > .pill { flex: 0 1000 auto; min-width: 0; overflow: hidden; }
+.top > .tabs { flex: 0 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+@media (max-width: 1700px) {
+  .top { gap: 12px; padding: 0 16px; }
+  .top .tabs { gap: 8px; }
+  .tabs .bt { padding: 0 8px; }
+  .wordmark .sub, .tabgroup .tglabel { display: none; }
+}
+@media (max-width: 1400px) { .top > .wordmark { display: none; } }
+@media (max-width: 1100px) {
+  .top { gap: 8px; }
+  .tabs .bt { padding: 0 6px; }
+}
+.top > .pill .pl { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .banner { display: flex; align-items: center; gap: 18px; padding: 10px 24px; font-size: 14px; border-bottom: 1px solid var(--line); min-height: 0; flex-wrap: wrap; }
 .banner.err { background: var(--err-bg); color: var(--err); border-bottom-color: var(--err); }
 .banner.warn { background: var(--warn-bg); color: var(--warn); }
