@@ -4,6 +4,7 @@
 import type { CalibrationSummary } from "./calibration_history.ts";
 import type { Drive, Health, RemoteStatus } from "./api.ts";
 import { SETTINGS_ITEMS, type SettingsKey } from "./settings_groups.ts";
+import { labPc, localOperator, operatorBehind, type RelayInfo } from "./update.ts";
 
 export type Tone = "ok" | "warn" | "neutral";
 export interface RowStatus { text: string; tone: Tone }
@@ -14,6 +15,8 @@ export interface SettingsSources {
   calibrations?: CalibrationSummary[] | null;
   drives?: Drive[] | null;
   health?: Pick<Health, "version" | "build"> | null;
+  /** Set when the operator is a `vpi-serve --relay`: then `health` is the lab PC's. */
+  relay?: RelayInfo | null;
   siteVersion: string;
   siteBuild: string;
 }
@@ -55,13 +58,17 @@ export function rowStatus(key: SettingsKey, s: SettingsSources): RowStatus {
         : s.remote.state === "error" ? { text: "Error", tone: "warn" }
         : s.remote.state === "starting" ? { text: "Starting", tone: "neutral" } : { text: "Off", tone: "neutral" };
     case "update": {
-      const h = s.health;
-      if (!h?.version) return describe(key);
+      // This computer's operator (the relay itself when relaying); the lab PC only as an indicator.
+      const hv = { version: s.health?.version ?? null, build: s.health?.build ?? null, platform: null };
+      const h = localOperator(hv, s.relay ?? null);
+      const lab = labPc(hv, s.relay ?? null);
+      const labNote = lab && operatorBehind(lab.version, s.siteVersion) ? ` · lab PC ${lab.version} needs updating` : "";
+      if (!h.version) return describe(key);
       const same = h.version === s.siteVersion && (!h.build || !s.siteBuild || h.build === s.siteBuild);
-      if (same) return { text: `${h.version} · up to date`, tone: "ok" };
+      if (same) return { text: `${h.version} · up to date${labNote}`, tone: labNote ? "warn" : "ok" };
       return h.version === s.siteVersion
-        ? { text: `${h.version} · different build`, tone: "warn" }
-        : { text: `Operator ${h.version} · console ${s.siteVersion}`, tone: "warn" };
+        ? { text: `${h.version} · different build${labNote}`, tone: "warn" }
+        : { text: `Operator ${h.version} · console ${s.siteVersion}${labNote}`, tone: "warn" };
     }
     default:
       return describe(key);

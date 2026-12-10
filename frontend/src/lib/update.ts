@@ -42,12 +42,14 @@ export function detectOs(userAgent: string): Os {
 
 /** The install one-liner for an OS — re-running it updates the checkout, rebuilds, and restarts the
  *  always-on operator service (idempotent; see install.sh / install.ps1). */
-export function updateCommand(os: Os): { label: string; command: string } {
+export function updateCommand(os: Os, relayLink?: string | null): { label: string; command: string } {
   if (os === "windows") {
     return { label: "Windows (PowerShell)", command: `irm ${REPO}/install.ps1 | iex` };
   }
   const label = os === "mac" ? "macOS" : os === "linux" ? "Linux" : "macOS / Linux";
-  return { label, command: `curl -fsSL ${REPO}/install.sh | bash` };
+  // The installer regenerates the service; without VPI_RELAY_LINK a relay computer loses --relay.
+  const env = relayLink ? `VPI_RELAY_LINK="${relayLink}" ` : "";
+  return { label, command: `curl -fsSL ${REPO}/install.sh | ${env}bash` };
 }
 
 /** The OPERATOR's OS, from /api/health `platform` (Python platform.platform(), e.g.
@@ -117,29 +119,21 @@ export function mismatchAdvice(i: { siteVersion: string; opVersion: string | nul
 }
 
 /** /relay/status from a `vpi-serve --relay` operator; null when the operator is not a relay. */
-export type RelayInfo = { relay: true; version?: string | null; platform?: string | null };
+export type RelayInfo = {
+  relay: true; version?: string | null; build?: string | null; platform?: string | null; link_file?: string | null;
+};
 
-export type UpdateTarget = { where: string; version: string | null; label: string; command: string };
+export type OpInfo = { version: string | null; build: string | null; platform: string | null };
 
-/** Which machines need updating, each with ITS OWN OS's command. Through a relay, /api/health is
- *  forwarded, so it describes the lab PC; the relay's own version/OS come from /relay/status
- *  (older relays don't report a version, so only the lab PC is checked then). */
-export function updateTargets(i: {
-  siteVersion: string;
-  health: { version: string | null; platform: string | null };
-  relay: RelayInfo | null;
-  fallbackOs: Os;
-}): UpdateTarget[] {
-  const out: UpdateTarget[] = [];
-  const add = (where: string, version: string | null, platform: string | null) => {
-    if (!operatorBehind(version, i.siteVersion)) return;
-    out.push({ where, version, ...inPlaceUpdateCommand(osFromPlatform(platform) ?? i.fallbackOs) });
-  };
-  if (!i.relay) {
-    add("the operator machine", i.health.version, i.health.platform);
-    return out;
-  }
-  add("the lab PC", i.health.version, i.health.platform);
-  add("this computer (relay)", i.relay.version ?? null, i.relay.platform ?? null);
-  return out;
+/** The operator ON THIS COMPUTER — what "console vs operator" compares. Through a relay /api/health
+ *  is forwarded to the lab PC, so the relay's own /relay/status is used instead (unknown for older
+ *  relays that don't report it: never the lab PC's numbers). */
+export function localOperator(health: OpInfo, relay: RelayInfo | null): OpInfo {
+  if (!relay) return health;
+  return { version: relay.version ?? null, build: relay.build ?? null, platform: relay.platform ?? null };
+}
+
+/** The lab PC behind a relay (its forwarded /api/health), or null when this computer is not a relay. */
+export function labPc(health: OpInfo, relay: RelayInfo | null): OpInfo | null {
+  return relay ? health : null;
 }

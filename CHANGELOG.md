@@ -3,6 +3,12 @@
 Notable changes to the Vention Printer Interface. Versions follow semantic versioning; each entry
 corresponds to a tagged merge to `main`.
 
+## v0.37.1 — 2026-12-09
+
+### Fixed
+- **"Console vs operator" means this computer again on a relay.** Through `vpi-serve --relay`, `/api/health` is forwarded to the lab PC, so the status-bar badge, its popover, Settings → Update and the update banner compared the console against the lab PC (a Mac that had updated still showed `op v0.34.0 ≠`). They now compare against the operator on this computer: the relay reports its own version, commit and OS at `/relay/status`. The lab PC shows only as an indicator: a banner line "The lab PC (server) is on vX and needs updating", a "lab PC" row in Settings → Update (whose Windows command is the one to run on the PC), and "· lab PC X needs updating" on the Settings row.
+- **The macOS full-install command keeps relay mode.** On a relay computer it passes `VPI_RELAY_LINK="<link file>"` to the installer, which regenerates the background service; without it the service came back as a plain local operator that no longer reached the lab PC.
+
 ## v0.37.0 — 2026-12-09
 
 ### Added

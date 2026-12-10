@@ -32,6 +32,7 @@ from fastapi.responses import JSONResponse, Response, StreamingResponse
 from starlette.background import BackgroundTask
 
 from vention_printer_interface import __version__
+from vention_printer_interface.build_info import operator_build
 from vention_printer_interface.remote_access import COOKIE
 
 log = logging.getLogger(__name__)
@@ -159,7 +160,7 @@ class LabLink:
         # version/platform are THIS computer's: /api/health is forwarded, so it is the lab PC's.
         return {"relay": True, "link_file": str(self.link_file), "url": self.url,
                 "logged_in": self.logged_in, "last_error": self.last_error,
-                "version": __version__, "platform": platform.platform()}
+                "version": __version__, "build": operator_build(), "platform": platform.platform()}
 
 
 def create_relay_app(link: LabLink, site_origin: str | None = None) -> FastAPI:

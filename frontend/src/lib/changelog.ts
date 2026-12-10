@@ -11,6 +11,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.37.1",
+    date: "2026-12-09",
+    changes: [
+      "On a relay computer, the version badge, update banner and Settings → Update compare the console with the operator on THIS computer again (not the lab PC behind it). The lab PC shows as a separate \"needs updating\" indicator.",
+      "On a relay Mac, Settings → Update's full-install command keeps relay mode (it passes the relay link to the installer).",
+    ],
+  },
+  {
     version: "0.37.0",
     date: "2026-12-09",
     changes: [
