@@ -4,6 +4,8 @@ import { ago, axisPct, headLabel, tempBars } from "../../lib/meteorHealth.ts";
 import { Toggle } from "../Toggle.tsx";
 import { ConfirmButton, Field, NumIn, Result, useAction } from "./ui.tsx";
 import { useTabActive } from "./tabActive.ts";
+import { healthFigures } from "../../lib/meteor_figures.ts";
+import { KeyFigures } from "./KeyFigures.tsx";
 
 const clock = (t: number) => new Date(t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 
@@ -21,25 +23,12 @@ export function HealthPanel() {
     return () => clearInterval(t);
   }, [active]);
 
-  if (!h) return <div className="mtr-card"><div className="mtr-empty">{err ?? "Reading the heads…"}</div></div>;
+  if (!h) return <><KeyFigures figs={healthFigures(null)} /><div className="mtr-card"><div className="mtr-empty">{err ?? "Reading the heads…"}</div></div></>;
 
-  const first = h.heads[0] ?? null;
-  const real = h.events.filter((e) => e.kind === "error");
-  const today = real.filter((e) => new Date(e.t * 1000).toDateString() === new Date(h.now * 1000).toDateString());
   return (
     <>
-      <div className="mtr-strip">
-        <div className="mtr-stat"><span className="k">Head temperature</span>
-          <span className="v">{first?.temp_c != null ? `${first.temp_c.toFixed(1)} °C` : "—"}<small>{first ? headLabel(first.key) : h.discovered ? "no heads answered" : "finding heads…"}</small></span></div>
-        <div className="mtr-stat"><span className="k">Heads</span>
-          <span className="v">{h.heads.length}<small>read every {h.temp_period_s} s</small></span></div>
-        <div className="mtr-stat"><span className="k">Power watchdog</span>
-          <span className="v" style={{ color: h.watchdog.armed ? "var(--live)" : undefined }}>{h.watchdog.armed ? "armed" : "off"}<small>{h.watchdog.armed ? `${h.watchdog.timeout_s} s · renewed ${ago(h.now, h.watchdog.last_renewal)}` : "not armed"}</small></span></div>
-        <div className="mtr-stat"><span className="k">Errors today</span>
-          <span className="v" style={{ color: today.length ? "var(--warn)" : undefined }}>{today.length}<small>{today.filter((e) => e.paused).length} paused the print</small></span></div>
-        {h.reachable === false && <div className="mtr-stat"><span className="k">Meteor</span><span className="v" style={{ color: "var(--err)" }}>unreachable<small>{h.error}</small></span></div>}
-      </div>
-
+      <KeyFigures figs={healthFigures(h)} />
+      {h.reachable === false && <div className="mtr-alert"><b>Meteor unreachable</b><span>{h.error}</span></div>}
       <div className="mtr-grid">
         <div className="mtr-col">
           <TempCard h={h} />

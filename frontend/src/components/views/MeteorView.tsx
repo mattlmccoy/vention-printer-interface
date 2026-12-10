@@ -6,11 +6,16 @@ import type { StatusPayload } from "../../lib/telemetry.ts";
 import { MuteCard } from "../meteor/MuteCard.tsx";
 import { OutputsCard } from "../meteor/OutputsCard.tsx";
 import { mutedSummary } from "../../lib/mute.ts";
-import { PrintheadLivePanel } from "../meteor/PrintheadLivePanel.tsx";
+import { LiveTab } from "../meteor/LiveTab.tsx";
+import { KeyFigures } from "../meteor/KeyFigures.tsx";
+import { useTabActive } from "../meteor/tabActive.ts";
+import { EncoderSweepCard } from "../encoder/EncoderSweepCard.tsx";
+import { nozzleFigures, operateFigures, setupFigures } from "../../lib/meteor_figures.ts";
+import type { EncoderLive } from "../../lib/encoder.ts";
+import type { NozzleUsage } from "../../lib/nozzle_coverage.ts";
 import { NozzleCoveragePanel } from "../meteor/NozzleCoveragePanel.tsx";
 import { HealthPanel } from "../meteor/HealthPanel.tsx";
 import { NozzleControls } from "../meteor/NozzleControls.tsx";
-import { SwathsPanel } from "../meteor/SwathsPanel.tsx";
 import { ConfirmButton, Field, NumIn, Result, useAction } from "../meteor/ui.tsx";
 import { Toggle } from "../Toggle.tsx";
 import { CopyCmd } from "../UpdatePanel.tsx";
@@ -18,9 +23,11 @@ import { osFromPlatform, type Os } from "../../lib/update.ts";
 import type { Call } from "./types.ts";
 import { TabActive } from "../meteor/tabActive.ts";
 
-type Tab = "live" | "operate" | "health" | "swaths" | "nozzles" | "tune" | "setup";
+// 5 tabs grouped by job (was 7): Live = Printhead live + Live swaths; Nozzles = Nozzle coverage +
+// Voltages & nozzles; Setup = Waveforms & setup + the encoder calibration (from Live swaths).
+type Tab = "live" | "operate" | "health" | "nozzles" | "setup";
 type Nested = Record<string, Record<string, string>>;
-const TABS: Array<[Tab, string]> = [["live", "Printhead live"], ["operate", "Operate"], ["health", "Head health"], ["swaths", "Live swaths"], ["nozzles", "Nozzle coverage"], ["tune", "Voltages & nozzles"], ["setup", "Waveforms & setup"]];
+const TABS: Array<[Tab, string]> = [["live", "Live"], ["operate", "Operate"], ["health", "Health"], ["nozzles", "Nozzles"], ["setup", "Setup"]];
 /** The lab PC: runs MetIndustrial (Remote API on 5555/5556) and the MachineMotion link. */
 const LAB_PC = "143.215.240.116";
 const clock = (t: number) => new Date(t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
@@ -62,7 +69,7 @@ export function MeteorView({ status, gates, base = "" }: { status: StatusPayload
   const loadCal = () => api.meteorCalibration().then(setCal).catch(() => setCal(null));
   useEffect(() => { loadTel(); loadOv(); loadCfg(); }, [gates.reachable]);
   useEffect(() => { api.health().then((h) => setOpOs(osFromPlatform(h.platform ?? null))).catch(() => {}); }, []);
-  useEffect(() => { if ((tab === "tune" || tab === "setup") && cal == null) loadCal(); }, [tab]);
+  useEffect(() => { if ((tab === "nozzles" || tab === "setup") && cal == null) loadCal(); }, [tab]);
   useEffect(() => {
     const a = setInterval(loadTel, 1500);
     const b = setInterval(loadOv, 5000);
@@ -111,7 +118,8 @@ export function MeteorView({ status, gates, base = "" }: { status: StatusPayload
       <StatusStrip tel={tel} ov={ov} busy={busy} onRefresh={() => { loadTel(); loadOv(); loadCfg(); }} />
       {mutedSummary(safety) && <div className="lock" role="status" style={{ color: "var(--warn)", marginTop: 0 }}>{mutedSummary(safety)} Unmute in Operate › Mute.</div>}
 
-      {pane("operate", (
+      {pane("operate", (<>
+        <KeyFigures figs={operateFigures({ tel, ov, safety })} />
         <div className="mtr-grid">
           <div className="mtr-card">
             <h3>Clear nozzles</h3>
@@ -136,31 +144,60 @@ export function MeteorView({ status, gates, base = "" }: { status: StatusPayload
             <OutputsCard busy={busy} />
           </div>
         </div>
-      ))}
+      </>))}
 
-      {pane("live", <PrintheadLivePanel status={status} />)}
+      {pane("live", <LiveTab status={status} />)}
 
       {pane("health", <HealthPanel />)}
 
-      {pane("swaths", <SwathsPanel />)}
+      {pane("nozzles", <NozzlesTab base={base} cal={cal} cfg={cfg} busy={busy} onSaved={setCal} />)}
 
-      {pane("nozzles", <NozzleCoveragePanel base={base} />)}
-
-      {pane("tune", (
+      {pane("setup", (<>
+        <SetupFigures cfg={cfg} tel={tel} />
         <div className="mtr-grid">
-          <VoltageCard cal={cal} cfg={cfg} busy={busy} onSaved={setCal} />
-          <MissingNozzlesCard cal={cal} busy={busy} onSaved={setCal} />
+          <div className="mtr-col">
+            <WaveformCard cfg={cfg} busy={busy} onSaved={setCfg} canRestart={Boolean(tel?.local && tel?.app)} />
+            <EncoderSweepCard />
+          </div>
+          <div className="mtr-col">
+            <SystemCard cfg={cfg} cal={cal} />
+          </div>
         </div>
-      ))}
-
-      {pane("setup", (
-        <div className="mtr-grid">
-          <WaveformCard cfg={cfg} busy={busy} onSaved={setCfg} canRestart={Boolean(tel?.local && tel?.app)} />
-          <SystemCard cfg={cfg} cal={cal} />
-        </div>
-      ))}
+      </>))}
     </div>
   );
+}
+
+/** Nozzles: coverage of a job (main) beside Meteor's missing-nozzle list and head voltages (side). */
+function NozzlesTab({ base, cal, cfg, busy, onSaved }: {
+  base: string; cal: MeteorCalibration | null; cfg: MeteorCfg | null; busy: boolean; onSaved: (c: MeteorCalibration) => void;
+}) {
+  const [usage, setUsage] = useState<NozzleUsage | null>(null);
+  return (<>
+    <KeyFigures figs={nozzleFigures({ cal, headType: cfg?.head_type ?? null, usage })} />
+    <div className="mtr-grid">
+      <div className="mtr-col"><NozzleCoveragePanel base={base} onUsage={setUsage} /></div>
+      <div className="mtr-col">
+        <MissingNozzlesCard cal={cal} busy={busy} onSaved={onSaved} />
+        <VoltageCard cal={cal} cfg={cfg} busy={busy} onSaved={onSaved} />
+      </div>
+    </div>
+  </>);
+}
+
+/** Setup's figures need the encoder calibration; read it every 5 s while the tab is shown. */
+function SetupFigures({ cfg, tel }: { cfg: MeteorCfg | null; tel: MeteorTelemetry | null }) {
+  const [enc, setEnc] = useState<EncoderLive | null>(null);
+  const active = useTabActive();
+  useEffect(() => {
+    if (!active) return;  // hidden Meteor tab: keep the last data, don't poll
+    let live = true;
+    const load = () => api.meteorEncoder().then((r) => { if (live) setEnc(r); }).catch(() => { if (live) setEnc(null); });
+    load();
+    const t = setInterval(load, 5000);
+    return () => { live = false; clearInterval(t); };
+  }, [active]);
+  return <KeyFigures figs={setupFigures({ cfg, tel, encoder: enc })} />;
 }
 
 function StatusStrip({ tel, ov, busy, onRefresh }: { tel: MeteorTelemetry | null; ov: MeteorOverview | null; busy: boolean; onRefresh: () => void }) {
@@ -314,7 +351,7 @@ function VoltageCard({ cal, cfg, busy, onSaved }: { cal: MeteorCalibration | nul
   return (
     <div className="mtr-card">
       <h3>Head voltages</h3>
-      <p className="sub">Live — Meteor applies and saves these to its config.{cfg?.force_immediate_voltage_update === "1" ? " Takes effect mid-print." : " Mid-print changes need “live voltage updates” (Waveforms & setup)."}</p>
+      <p className="sub">Live — Meteor applies and saves these to its config.{cfg?.force_immediate_voltage_update === "1" ? " Takes effect mid-print." : " Mid-print changes need “live voltage updates” (Setup)."}</p>
       {cal == null ? <div className="mtr-empty">Loading from Meteor…</div> : heads.length === 0 ? <div className="mtr-empty">Meteor reported no voltages.</div> : (
         <div style={{ display: "grid", gap: 14 }}>
           {heads.map(({ plane, head }) => {

@@ -3,6 +3,13 @@
 Notable changes to the Vention Printer Interface. Versions follow semantic versioning; each entry
 corresponds to a tagged merge to `main`.
 
+## v0.38.0 — 2026-12-09
+
+### Changed
+- **Meteor is 5 tabs grouped by job, with the same layout on every tab.** Live (was Printhead live + Live swaths), Operate, Health, Nozzles (was Nozzle coverage + Voltages & nozzles) and Setup (was Waveforms & setup, plus the encoder calibration sweep, which moved from Live swaths). Every tab is: the Meteor status strip, then four key figures, then a main column (what you watch or do) and a side column (settings, rules, history), which stack into one column beside the dock.
+- **Four key figures per tab, from real readings** (`lib/meteor_figures.ts`): Live — layer, swaths, fire frequency, encoder fit; Operate — at spittoon, last spit, queue, muted; Health — head temperature, heads, power watchdog, errors today; Nozzles — missing nozzles, head voltage, nozzles used and missing nozzles under the part (once a job is analysed); Setup — waveforms, live voltage updates, encoder calibration, spit/tickle frequency. Unknown values show "—" with the reason, never a healthy-looking number.
+- Nothing was removed: the same 71 controls before and after (counted on the live page). "Swath details" is now a fold inside "Swaths this layer". Live reads each Meteor source once (the two old tabs polled swaths separately).
+
 ## v0.37.3 — 2026-12-09
 
 ### Fixed

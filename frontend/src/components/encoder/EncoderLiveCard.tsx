@@ -6,14 +6,18 @@ import { useTabActive } from "../meteor/tabActive.ts";
 
 const LVL = { ok: "var(--live)", warn: "var(--warn)", err: "var(--err)" } as const;
 
-/** Meteor › Live swaths: the encoder now, the gantry beside it, and how far apart they are.
+/** Meteor › Live: the encoder now, the gantry beside it, and how far apart they are.
  *  Polled once a second while the tab is open; reads only. */
-export function EncoderLiveCard() {
-  const [d, setD] = useState<EncoderLive | null>(null);
-  const [err, setErr] = useState<string | null>(null);
+export function EncoderLiveCard({ data, err: errIn }: { data?: EncoderLive | null; err?: string | null } = {}) {
+  const [own, setD] = useState<EncoderLive | null>(null);
+  const [ownErr, setErr] = useState<string | null>(null);
+  // A parent that already polls the encoder (Meteor › Live) passes it in; then this card doesn't poll.
+  const fed = data !== undefined;
+  const d = fed ? data : own;
+  const err = fed ? (errIn ?? null) : ownErr;
   const active = useTabActive();
   useEffect(() => {
-    if (!active) return;  // hidden Meteor tab: keep the last data, don't poll
+    if (!active || fed) return;  // hidden Meteor tab, or fed by the parent: don't poll
     let live = true;
     const load = () => api.meteorEncoder()
       .then((r) => { if (live) { setD(r); setErr(null); } })
@@ -21,7 +25,7 @@ export function EncoderLiveCard() {
     load();
     const t = setInterval(load, 1000);
     return () => { live = false; clearInterval(t); };
-  }, [active]);
+  }, [active, fed]);
 
   if (!d) return <div className="mtr-card"><h3>Encoder vs gantry</h3><div className="mtr-empty">{err ?? "Reading…"}</div></div>;
   if (d.state === "off") return <div className="mtr-card"><h3>Encoder vs gantry</h3><div className="mtr-empty">{d.error}</div></div>;
