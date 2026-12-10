@@ -11,6 +11,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.37.0",
+    date: "2026-12-09",
+    changes: [
+      "Calibrate encoder vs gantry (Meteor › Live swaths): a sweep moves only the printhead gantry, with the recoater docked at home and checked before every move, and fits Meteor's encoder to MachineMotion. Its result can be saved as the calibration. Telemetry now records when positions were read, and the encoder report gives ± uncertainties for scale and backlash (from paired stops).",
+    ],
+  },
+  {
     version: "0.36.0",
     date: "2026-12-09",
     changes: [

@@ -250,3 +250,29 @@ def test_api_live(api: tuple[TestClient, Path]) -> None:
     r = c.get("/api/meteor/encoder").json()
     assert r["state"] in ("waiting", "sampling", "stopped")  # not connected until something asks
     assert np.isfinite(r["period_s"])
+
+
+# ------------------------------------------------------------------------------ position timing
+def test_telemetry_stamps_when_the_position_was_read() -> None:
+    import time as _time
+
+    from vention_printer_interface.device.printer import PrinterDevice
+    from vention_printer_interface.device.simulated import SimulatedTransport
+
+    t0 = _time.time_ns()
+    tel = PrinterDevice(SimulatedTransport(realtime=False), heater_io=None).read_telemetry()
+    assert tel.pos_timestamp_ns is not None
+    assert t0 <= tel.pos_timestamp_ns <= tel.host_timestamp_ns  # read before the poll ended
+
+
+def test_gantry_rows_prefer_the_position_time() -> None:
+    from vention_printer_interface.analysis.encoder_compare import gantry_from_rows
+
+    gan = gantry_from_rows([
+        {"host_timestamp_ns": "2000000000", "pos_timestamp_ns": "1900000000", "pos_3": "1"},
+        {"host_timestamp_ns": "3000000000", "pos_timestamp_ns": "", "pos_3": "2"},  # old runs
+    ])
+    assert gan.t.tolist() == [1.9, 3.0]
+    assert gantry_from_snapshot({"telemetry": {
+        "host_timestamp_ns": 20, "pos_timestamp_ns": 19, "positions": {"3": 1.0},
+        "referenced": {"3": True}}})[0] == 19  # type: ignore[index]

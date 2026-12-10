@@ -97,6 +97,16 @@ from vention_printer_interface.control.backlash_routine import BacklashRoutine
 from vention_printer_interface.control.capture_gate import capture_settled
 from vention_printer_interface.control.controller import REFERENCE_MATCH_TOL_MM, Controller
 from vention_printer_interface.control.encoder_sampler import EncoderSampler, gantry_from_snapshot
+from vention_printer_interface.control.encoder_sweep import DOCK_TOL_MM as SWEEP_DOCK_TOL_MM
+from vention_printer_interface.control.encoder_sweep import MIN_SPAN_MM as SWEEP_MIN_SPAN_MM
+from vention_printer_interface.control.encoder_sweep import PRINTHEAD as SWEEP_PRINTHEAD
+from vention_printer_interface.control.encoder_sweep import (
+    EncoderSweep,
+    SweepOps,
+    SweepPlan,
+)
+from vention_printer_interface.control.encoder_sweep import estimate_s as sweep_estimate_s
+from vention_printer_interface.control.encoder_sweep import preflight_problems as sweep_preflight
 from vention_printer_interface.control.events import EventLog
 from vention_printer_interface.control.feed_budget import (
     feed_budget,
@@ -472,8 +482,17 @@ class BacklashStartBody(BaseModel):
 
 
 class EncoderCalibrationBody(BaseModel):
-    source: Literal["run", "live"]
+    source: Literal["run", "live", "sweep"]
     run: str | None = None
+
+
+class EncoderSweepBody(BaseModel):
+    from_mm: float | None = None  # None -> printhead home + 20 mm
+    to_mm: float | None = None  # None -> printhead end - 20 mm
+    speeds: list[float] | None = Field(default=None, min_length=1, max_length=4)  # None -> plan
+    reps: int = Field(default=2, ge=1, le=5)
+    stops: int = Field(default=8, ge=0, le=20)
+    dwell_s: float = Field(default=0.5, ge=0.2, le=3.0)
 
 
 class BacklashApplyBody(BaseModel):
@@ -4146,6 +4165,13 @@ def create_app(
                 raise HTTPException(400, "run is required")
             res = _encoder_report(body.run)
             source = f"run {body.run}"
+        elif body.source == "sweep":
+            sweep = getattr(app.state, "encoder_sweep", None)
+            snap = sweep.snapshot() if sweep is not None else None
+            if snap is None or snap["state"] != "done" or not snap["result"]:
+                raise HTTPException(409, "no finished calibration sweep to use")
+            res = snap["result"]
+            source = f"sweep {snap['saved'] or ''}".strip()
         else:
             sampler = getattr(app.state, "encoder_sampler", None)
             if sampler is None:
@@ -4163,6 +4189,137 @@ def create_app(
         ev("encoder_calibration_save", {k: record[k] for k in
                                          ("mm_per_px", "scale_ppm", "lag_ms", "source")})
         return {"calibration": record}
+
+    def _sweep_busy() -> list[str]:
+        busy: list[str] = []
+        if printer().state in (PrintState.RUNNING, PrintState.PAUSED):
+            busy.append("a print is running")
+        bl = backlash_routine()
+        if bl is not None and bl.snapshot()["state"] == "running":
+            busy.append("a backlash calibration is running")
+        sw = getattr(app.state, "encoder_sweep", None)
+        if sw is not None and sw.running:
+            busy.append("a sweep is already running")
+        return busy
+
+    def _sweep_plan(body: EncoderSweepBody) -> SweepPlan:
+        plan = app.state.print_settings
+        lim = ctrl().limits
+        a = float(body.from_mm) if body.from_mm is not None else plan.printhead_home_mm + 20.0
+        b = float(body.to_mm) if body.to_mm is not None else plan.printhead_end_mm - 20.0
+        for v in (a, b):
+            if abs(lim.clamp_position(SWEEP_PRINTHEAD, v) - v) > 1e-6:
+                raise HTTPException(400, f"{v:g} mm is outside the printhead gantry's limits")
+        if abs(b - a) < SWEEP_MIN_SPAN_MM:
+            raise HTTPException(
+                400, f"sweep at least {SWEEP_MIN_SPAN_MM:g} mm (asked {abs(b - a):g})")
+        raw = body.speeds or [plan.printing.printhead_speed, plan.printing.printhead_speed / 2]
+        speeds = []
+        for v in raw:
+            if v <= 0:
+                raise HTTPException(400, "speeds must be positive")
+            c = lim.clamp_speed(SWEEP_PRINTHEAD, float(v))
+            if abs(c - v) > 1e-6:
+                raise HTTPException(400, f"{v:g} mm/s is over the printhead gantry's limit ({c:g})")
+            speeds.append(c)
+        return SweepPlan(from_mm=a, to_mm=b, speeds=tuple(speeds), reps=body.reps, stops=body.stops,
+                         dwell_s=body.dwell_s, accel=plan.printing.printhead_accel,
+                         restore_speed=plan.printing.printhead_speed,
+                         restore_accel=plan.printing.printhead_accel)
+
+    def _sweep_problems() -> list[str]:
+        sampler = getattr(app.state, "encoder_sampler", None)
+        return sweep_preflight(
+            ctrl().snapshot(), dock_mm=app.state.print_settings.recoater_home_mm,
+            sampler_state=sampler.state if sampler is not None else None, busy=_sweep_busy())
+
+    @app.get("/api/encoder/sweep")
+    def encoder_sweep_status() -> dict[str, Any]:
+        """The calibration sweep: what it would do (defaults), whether it may start now and why
+        not, and the current or last sweep's progress and result."""
+        sw = getattr(app.state, "encoder_sweep", None)
+        try:
+            defaults = dataclasses.asdict(_sweep_plan(EncoderSweepBody()))
+        except HTTPException as exc:
+            defaults = {"error": exc.detail}
+        snap = ctrl().snapshot()
+        pos = ((snap.get("telemetry") or {}).get("positions") or {}).get(str(SWEEP_PRINTHEAD))
+        if "error" not in defaults:
+            plan = _sweep_plan(EncoderSweepBody())
+            defaults["est_s"] = sweep_estimate_s(plan, None if pos is None else float(pos))
+        out = sw.snapshot() if sw is not None else None
+        if out is not None and out.get("result"):
+            out["result"] = {**out["result"], "run": None,
+                             "calibration": encoder_cal.load(root / ".calibrations")}
+        return {"problems": _sweep_problems(), "dock_mm": app.state.print_settings.recoater_home_mm,
+                "dock_tol_mm": SWEEP_DOCK_TOL_MM, "defaults": defaults, "sweep": out}
+
+    @app.post("/api/encoder/sweep")
+    def encoder_sweep_start(body: EncoderSweepBody) -> dict[str, Any]:
+        """Start the calibration sweep: moves the printhead gantry (axis 3) only, with the recoater
+        docked at home for the whole sweep."""
+        problems = _sweep_problems()
+        if problems:
+            raise HTTPException(409, "cannot sweep: " + "; ".join(problems))
+        plan = _sweep_plan(body)
+        sampler = app.state.encoder_sampler
+        cal_dir = root / ".calibrations" / "encoder_sweeps"
+
+        def analyze(data: Any) -> dict[str, Any]:
+            enc, gan = data
+            return compare_encoder(enc, gan, encoder_cfg=_encoder_cfg())
+
+        def save(data: Any, result: dict[str, Any]) -> str | None:
+            enc, gan = data
+            name = time.strftime("%Y%m%d_%H%M%S")
+            d = cal_dir / name
+            d.mkdir(parents=True, exist_ok=True)
+            with (d / "encoder.csv").open("w", newline="") as fh:
+                w = csv.writer(fh)
+                w.writerow(["host_timestamp_ns", "x_px", "freq_hz", "pd_count"])
+                for t, x, f, pd in zip(enc.t, enc.x, enc.freq, enc.pd, strict=True):
+                    w.writerow([int(round(t * 1e9)), *("" if v != v else v for v in (x, f, pd))])
+            with (d / "gantry.csv").open("w", newline="") as fh:
+                w = csv.writer(fh)
+                w.writerow(["host_timestamp_ns", "pos_3", "vspeed_3"])
+                for t, p, sp in zip(gan.t, gan.pos, gan.speed, strict=True):
+                    w.writerow([int(round(t * 1e9)), *("" if v != v else v for v in (p, sp))])
+            (d / "report.json").write_text(json.dumps(
+                {"plan": dataclasses.asdict(plan), "summary": result.get("summary"),
+                 "status": result.get("status")}, indent=2, default=str))
+            return name
+
+        def finished(snap: dict[str, Any]) -> None:
+            res = snap.get("result") or {}
+            ev("encoder_sweep_end", {"state": snap["state"], "error": snap.get("error"),
+                                     "saved": snap.get("saved"),
+                                     "scale_ppm": (res.get("summary") or {}).get("scale_ppm")})
+
+        c = ctrl()
+        ops = SweepOps(
+            move_abs=c.move_absolute, settle=ControllerMover(c).settle,
+            set_speed=c.set_max_speed, set_accel=c.set_max_accel, snapshot=c.snapshot,
+            set_fast_poll=c.set_fast_poll,
+            fast_poll_after=lambda: rec().current_run_dir is not None,
+        )
+        sweep = EncoderSweep(ops, plan, dock_mm=app.state.print_settings.recoater_home_mm,
+                             begin_capture=sampler.begin_capture, end_capture=sampler.end_capture,
+                             analyze=analyze, on_done=save, on_finish=finished)
+        app.state.encoder_sweep = sweep
+        sweep.start_thread()
+        ev("encoder_sweep_start", {"from_mm": plan.from_mm, "to_mm": plan.to_mm,
+                                   "speeds": list(plan.speeds), "est_s": round(sweep.est_s)})
+        return sweep.snapshot()
+
+    @app.post("/api/encoder/sweep/cancel")
+    def encoder_sweep_cancel() -> dict[str, Any]:
+        sw = getattr(app.state, "encoder_sweep", None)
+        if sw is None or not sw.running:
+            raise HTTPException(409, "no sweep running")
+        sw.cancel()
+        ev("encoder_sweep_cancel", {})
+        out: dict[str, Any] = sw.snapshot()
+        return out
 
     @app.delete("/api/encoder/calibration")
     def encoder_calibration_clear() -> dict[str, Any]:

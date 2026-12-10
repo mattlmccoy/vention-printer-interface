@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { agreementLevel, fmtMs, fmtPpm, linePath, scaleSentence, statusText, yDomain, type EncoderSummary } from "./encoder.ts";
+import { agreementLevel, fmtDuration, fmtMs, fmtPpm, linePath, scaleSentence, statusText, yDomain, type EncoderSummary } from "./encoder.ts";
 
 const summary = (over: Partial<EncoderSummary> = {}): EncoderSummary => ({
   mm_per_px: -0.03528, scale_ppm: 0, scale_fitted: true, direction: "inverted", offsets_mm: { "0": 12.5 },
@@ -47,4 +47,11 @@ test("y domain includes zero, pads, and never collapses", () => {
   assert.ok(flat.yMax > flat.yMin);
   const tight = yDomain([0.01, 0.02], false, 0.1);
   assert.ok(tight.yMax - tight.yMin >= 0.2);
+});
+
+test("durations", () => {
+  assert.equal(fmtDuration(45.4), "45 s");
+  assert.equal(fmtDuration(150), "2 min 30 s");
+  assert.equal(fmtDuration(120), "2 min");
+  assert.equal(fmtDuration(null), "—");
 });

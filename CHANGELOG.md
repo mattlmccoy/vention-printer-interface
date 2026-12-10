@@ -3,6 +3,22 @@
 Notable changes to the Vention Printer Interface. Versions follow semantic versioning; each entry
 corresponds to a tagged merge to `main`.
 
+## v0.37.0 — 2026-12-09
+
+### Added
+- **Meteor → Live swaths → Calibrate encoder vs gantry: a calibration sweep.**
+  - **What moves.** The printhead gantry (axis 3) only: full passes at the print speed and at half of it, then stops at the same places in both directions. You can set the span, speeds, passes and stops; the defaults run printhead home + 20 mm to end − 20 mm in about 2½ minutes.
+  - **Before it starts** (`POST /api/encoder/sweep`): armed, both gantries referenced, the recoater docked at home (0 mm to the print routine's recoater home + 2 mm) and not moving, Meteor's encoder being read, and nothing else running. The card lists anything missing and asks for confirmation in the page.
+  - **During the sweep.** The recoater is checked again before every move, and the sweep stops if it has left home.
+  - **Afterwards.** The printhead speed and acceleration go back to the print plan's values. The raw data and the report are saved under `.calibrations/encoder_sweeps/<time>/`, and "Use this sweep as the calibration…" saves the result.
+  - **Cancel and STOP.** Cancel takes effect after the current move; STOP and E-STOP still stop the gantry at once.
+
+### Changed
+- **Telemetry now records when the positions were read** (`pos_timestamp_ns`, a new last column in `telemetry.csv`). `host_timestamp_ns` is taken at the end of the poll, whose length depends on how many axes are moving. The encoder fit uses the new time, which removed a speed-dependent bias in the scale and backlash.
+- **The encoder report gives an uncertainty for scale and backlash.**
+  - **Scale:** ± one standard error, widened for correlated samples.
+  - **Backlash:** measured from stops at the same position in both directions (the sweep's stepped passes), so error along the axis can't pass for backlash. It shows "none measurable" unless it is beyond both two standard errors and the gantry's 0.1 mm readout.
+
 ## v0.36.0 — 2026-12-09
 
 ### Added

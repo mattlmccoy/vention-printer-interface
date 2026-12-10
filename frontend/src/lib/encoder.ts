@@ -50,6 +50,8 @@ export interface EncoderSummary {
   offsets_mm: Record<string, number>; lag_ms: number; lag_fitted: boolean; backlash_fitted: boolean;
   rms_mm: number; p95_mm: number; max_mm: number; pairs: number; trimmed: number; span_mm: number;
   error_over_span_mm: number; backlash_mm: number | null;
+  scale_se_ppm?: number | null; backlash_se_mm?: number | null; backlash_significant?: boolean;
+  backlash_method?: string | null;
   speed_rms_mm_s?: number; speed_bias_mm_s?: number; peak_speed_mm_s?: number;
   peak_accel_mm_s2?: number; smoothing_s?: number;
 }
@@ -132,4 +134,29 @@ export function yDomain(values: number[], includeZero = true, minHalf = 0): { yM
   if (hi === lo) { hi += 1; lo -= 1; }
   const pad = (hi - lo) * 0.1;
   return { yMin: lo - pad, yMax: hi + pad };
+}
+
+export interface SweepPlanInfo {
+  from_mm: number; to_mm: number; speeds: number[]; reps: number; stops: number; dwell_s: number;
+  accel: number; restore_speed: number; restore_accel: number; est_s?: number; error?: string;
+}
+
+export interface SweepSnapshot {
+  state: "idle" | "running" | "analyzing" | "done" | "cancelled" | "error";
+  progress: { done: number; total: number };
+  leg: { kind: "start" | "pass" | "step"; speed: number; target_mm: number; dwell_s: number } | null;
+  plan: SweepPlanInfo; est_s: number; started_at: number | null; ended_at: number | null;
+  error: string | null; result: EncoderReport | null; saved: string | null;
+}
+
+export interface SweepStatus {
+  problems: string[]; dock_mm: number; dock_tol_mm: number; defaults: SweepPlanInfo;
+  sweep: SweepSnapshot | null;
+}
+
+/** "2 min 30 s" / "45 s". */
+export function fmtDuration(s: number | null | undefined): string {
+  if (s == null || !Number.isFinite(s)) return "—";
+  const t = Math.max(0, Math.round(s));
+  return t >= 60 ? `${Math.floor(t / 60)} min${t % 60 ? ` ${t % 60} s` : ""}` : `${t} s`;
 }
