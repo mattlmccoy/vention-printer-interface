@@ -84,6 +84,13 @@ def from_test(pd_to_edge_mm: float, commanded_part_x_mm: float, measured_part_x_
     return pd_to_edge_mm + (commanded_part_x_mm - measured_part_x_mm)
 
 
+def edge_from_reference(park_mm: float, image_x_mm: float, measured_part_x_mm: float,
+                        scale_ppm: float = 0.0) -> float:
+    """The cylinder edge's gantry position from a software-PD print: fired at ``park_mm`` with
+    Image X ``image_x_mm``, its image landed ``measured_part_x_mm`` inside the cylinder."""
+    return park_mm + image_x_mm * (1.0 + scale_ppm * 1e-6) - measured_part_x_mm
+
+
 def from_jog(edge_gantry_mm: float, pd_gantry_mm: float) -> float:
     """pd_to_edge from positions: the gantry position with the nozzle line over the cylinder's
     leading edge, minus the gantry position where the PD sensor fires (measured from a run)."""
@@ -126,16 +133,23 @@ def _write(p: Path, data: dict[str, Any]) -> None:
     tmp.replace(p)
 
 
+def _num_or_none(v: Any) -> float | None:
+    return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+
+
 def load_geometry(folder: Path) -> dict[str, Any]:
-    """{pd_to_edge_mm | None, cylinder_diameter_mm, pd_gantry_mm | None, source, saved_at}."""
+    """{pd_to_edge_mm, edge_gantry_mm, pd_gantry_mm (each None until known), cylinder_diameter_mm,
+    sources, saved_at}. ``edge_gantry_mm``: the gantry position with the nozzle line over the
+    cylinder's leading edge — what a software PD needs. ``pd_to_edge_mm``: travel from the PD
+    sensor's trigger to there — what the sensor needs. Either follows from the other once the PD
+    sensor's gantry position is known (see ``resolve``)."""
     d = _read(folder / GEOMETRY_FILE) or {}
     return {
-        "pd_to_edge_mm": d.get("pd_to_edge_mm") if isinstance(d.get("pd_to_edge_mm"), (int, float))
-        else None,
+        "pd_to_edge_mm": _num_or_none(d.get("pd_to_edge_mm")),
+        "edge_gantry_mm": _num_or_none(d.get("edge_gantry_mm")),
         "cylinder_diameter_mm": float(d.get("cylinder_diameter_mm") or
                                       DEFAULT_CYLINDER_DIAMETER_MM),
-        "pd_gantry_mm": d.get("pd_gantry_mm") if isinstance(d.get("pd_gantry_mm"), (int, float))
-        else None,
+        "pd_gantry_mm": _num_or_none(d.get("pd_gantry_mm")),
         "pd_gantry_source": d.get("pd_gantry_source"),
         "source": d.get("source"), "saved_at": d.get("saved_at"),
     }
@@ -179,14 +193,49 @@ def save_placement(folder: Path, data: dict[str, Any]) -> dict[str, Any]:
 
 
 # ---------------------------------------------------------------------------------- the plan
+def resolve(geometry: dict[str, Any]) -> dict[str, Any]:
+    """Fill in whichever of edge_gantry / pd_to_edge follows from the other and the PD sensor's
+    gantry position. A measured value always wins over a derived one."""
+    g = dict(geometry)
+    pd, edge, d = g.get("pd_gantry_mm"), g.get("edge_gantry_mm"), g.get("pd_to_edge_mm")
+    g["edge_derived"] = g["pd_to_edge_derived"] = False
+    if edge is None and pd is not None and d is not None:
+        g["edge_gantry_mm"], g["edge_derived"] = float(pd) + float(d), True
+    if d is None and pd is not None and edge is not None:
+        g["pd_to_edge_mm"], g["pd_to_edge_derived"] = float(edge) - float(pd), True
+    return g
+
+
+def trigger_mode(meteor_control: bool, meteor_trigger: str, park_mm: float) -> dict[str, Any]:
+    """Where the image is counted from: VPI's software PD at the park, or the PD sensor."""
+    if meteor_control and meteor_trigger == "force_pd":
+        return {"mode": "software", "park_mm": park_mm}
+    return {"mode": "sensor"}
+
+
+def runup_warning(runup_mm: float, speed_mm_s: float, accel_mm_s2: float) -> str | None:
+    """Encoder-clocked jetting keeps drops in place while the gantry speeds up, but drop placement
+    is most even at cruise: flag an image that starts before the gantry reaches full speed."""
+    need = speed_mm_s ** 2 / (2 * accel_mm_s2) if accel_mm_s2 > 0 else 0.0
+    if runup_mm < need:
+        return (f"the image starts {runup_mm:.1f} mm after the park, before the gantry reaches "
+                f"{speed_mm_s:g} mm/s ({need:.1f} mm) — park further back for even drops")
+    return None
+
+
 def plan_for_job(geometry: dict[str, Any], placement: dict[str, Any], *, job_folder: str | None,
-                 bbox_x_mm: float | None, bbox_y_mm: float | None, scale_ppm: float
-                 ) -> dict[str, Any]:
+                 bbox_x_mm: float | None, bbox_y_mm: float | None, scale_ppm: float,
+                 trigger: dict[str, Any] | None = None, speed_mm_s: float = 0.0,
+                 accel_mm_s2: float = 0.0) -> dict[str, Any]:
     """Everything the UI and print start need for one job: its part position, whether it fits,
-    and the Image X to send — or why it can't be computed yet."""
+    and the Image X to send — or why it can't be computed yet. ``trigger``: from
+    ``trigger_mode`` (default: the PD sensor)."""
+    trig = trigger or {"mode": "sensor"}
+    geometry = resolve(geometry)
     dia = float(geometry["cylinder_diameter_mm"])
     out: dict[str, Any] = {"job": job_folder, "cylinder_diameter_mm": dia, "bbox_x_mm": bbox_x_mm,
-                           "bbox_y_mm": bbox_y_mm, "scale_ppm": scale_ppm, "problems": []}
+                           "bbox_y_mm": bbox_y_mm, "scale_ppm": scale_ppm, "problems": [],
+                           "warnings": [], "trigger": trig}
     if job_folder is None:
         out["problems"].append("no job selected")
         return out
@@ -198,8 +247,24 @@ def plan_for_job(geometry: dict[str, Any], placement: dict[str, Any], *, job_fol
     part_x = saved if saved is not None else default
     out.update(default_part_x_mm=default, part_x_mm=part_x, centred=saved is None)
     out["fit_problems"] = fit_problems(dia, bbox_x_mm, bbox_y_mm or 0.0, part_x)
-    if geometry.get("pd_to_edge_mm") is None:
-        out["problems"].append("the PD-to-cylinder-edge distance isn't measured yet")
-        return out
-    out["image_x"] = image_x(float(geometry["pd_to_edge_mm"]), part_x, scale_ppm)
+    if trig["mode"] == "software":
+        edge = geometry.get("edge_gantry_mm")
+        if edge is None:
+            out["problems"].append("the cylinder edge's gantry position isn't measured yet")
+            return out
+        origin_to_edge = float(edge) - float(trig["park_mm"])
+        if origin_to_edge + part_x <= 0:
+            out["problems"].append(f"the PD park ({trig['park_mm']:g} mm) is past where the image "
+                                   "starts — park before the cylinder")
+            return out
+        w = runup_warning(origin_to_edge + part_x, speed_mm_s, accel_mm_s2)
+        if w:
+            out["warnings"].append(w)
+    else:
+        if geometry.get("pd_to_edge_mm") is None:
+            out["problems"].append("the PD-to-cylinder-edge distance isn't measured yet")
+            return out
+        origin_to_edge = float(geometry["pd_to_edge_mm"])
+    out["origin_to_edge_mm"] = origin_to_edge
+    out["image_x"] = image_x(origin_to_edge, part_x, scale_ppm)
     return out

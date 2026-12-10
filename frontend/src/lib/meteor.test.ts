@@ -60,12 +60,26 @@ test("compile mirror: meteor off adds nothing; on matches the backend sequence",
   }
 });
 
-test("compile mirror: purge position is honoured without meteor too; multipass refused under meteor", () => {
+test("compile mirror: purge position is honoured without meteor too; multipass allowed under meteor", () => {
   const p = { ...DEFAULT_PLAN, purge_dwell_s: 1, purge_position_mm: 12 };
   const purge = compilePrint(p).find((s) => s.label === "nozzle purge")!;
   assert.equal(compilePrint(p)[purge.index - 2].value, 12);
-  assert.ok(validate(meteorPlan({ n_jet_passes: 2 })).some((r) => r.includes("n_jet_passes")));
+  assert.deepEqual(validate(meteorPlan({ n_jet_passes: 2 })), []);
   assert.deepEqual(validate(meteorPlan()), []);
+});
+
+test("compile mirror: a software PD parks at one place before every pass", () => {
+  const p = meteorPlan({ meteor_trigger: "force_pd", pd_park_mm: 120, n_jet_passes: 2 });
+  const steps = compilePrint(p);
+  const trig = steps.filter((s) => s.kind === "meteor_trigger");
+  assert.ok(trig.length >= 2);
+  for (const t of trig) {
+    assert.equal(t.value, 120);
+    assert.equal(steps[t.index - 2].label, "PD park");
+    assert.equal(steps[t.index - 2].value, 120);
+  }
+  assert.ok(validate(meteorPlan({ meteor_trigger: "force_pd", pd_park_mm: 950 })).some((r) => r.includes("software-PD park")));
+  assert.ok(compilePrint(meteorPlan({ n_jet_passes: 2 })).filter((s) => s.kind === "meteor_trigger").every((t) => t.value === null));
 });
 
 test("meteor log messages are stripped of their prefix", () => {

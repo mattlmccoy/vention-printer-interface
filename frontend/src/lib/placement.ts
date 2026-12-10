@@ -2,20 +2,25 @@
 
 export interface PlacementGeometry {
   pd_to_edge_mm: number | null; cylinder_diameter_mm: number; pd_gantry_mm: number | null;
+  edge_gantry_mm: number | null; edge_derived?: boolean; pd_to_edge_derived?: boolean;
   pd_gantry_source: string | null; source: string | null; saved_at: number | null;
 }
 
 export interface PlacementPlan {
   job: string | null; cylinder_diameter_mm: number; bbox_x_mm: number | null; bbox_y_mm: number | null;
-  scale_ppm: number; problems: string[];
+  scale_ppm: number; problems: string[]; warnings?: string[];
+  trigger?: PlacementTrigger; origin_to_edge_mm?: number;
   default_part_x_mm?: number; part_x_mm?: number; centred?: boolean; fit_problems?: string[];
   image_x?: { true_mm: number; meteor_mm: number; scale_ppm: number };
 }
+
+export type PlacementTrigger = { mode: "software"; park_mm: number } | { mode: "sensor" };
 
 export interface PlacementStatus {
   geometry: PlacementGeometry;
   history: { changes: Record<string, unknown>; result: PlacementGeometry }[];
   auto: boolean;
+  trigger: PlacementTrigger;
   plan: PlacementPlan;
   meteor: { x_mm?: number; y?: string; error?: string };
   scale_ppm: number;
@@ -24,6 +29,7 @@ export interface PlacementStatus {
 
 export type GeometryBody =
   | { method: "manual"; pd_to_edge_mm: number }
+  | { method: "manual"; edge_gantry_mm: number }
   | { method: "reference"; measured_part_x_mm: number; image_x_mm?: number }
   | { method: "test"; commanded_part_x_mm: number; measured_part_x_mm: number }
   | { method: "jog" };

@@ -12,6 +12,7 @@ import socket
 import threading
 import time
 from pathlib import Path
+from typing import Any
 
 import pytest
 from PIL import Image
@@ -269,12 +270,11 @@ def test_error_echoes_dropped_and_benign_errors_flagged(
     assert is_benign_error(real) and not is_benign_error("head 1 over temperature")
 
 
-def test_adapter_refuses_a_two_stroke_job_until_it_can_queue_every_stroke(
+def test_adapter_queues_every_stroke_of_a_two_stroke_job(
     client: MeteorClient, fake: FakeMetPrint, tmp_path: Path
 ) -> None:
-    """Meteor control queues one page per layer (print_settings forces n_jet_passes 1), so a job
-    with pages_per_layer 2 would print page k as layer k. Refuse loudly; MetPrint hot-folder mode
-    prints it right."""
+    """A job with pages_per_layer 2 queues both strokes of every layer (pages 1..4 for 2 layers)
+    and confirms layer k pass p as document (k-1)*2 + p."""
     d = tmp_path / "20261209_000000_T2"
     d.mkdir()
     (d / "job_info.json").write_text(
@@ -286,8 +286,23 @@ def test_adapter_refuses_a_two_stroke_job_until_it_can_queue_every_stroke(
         Image.new("L", (40, 10), 255).save(d / f"T2_Page{n}_Clr1.tif", compression="tiff_lzw")
     job = load_job(d)
     a = RemoteApiMeteorAdapter(client, temp_range_c=(35.0, 45.0))
-    st = a.status(job)
-    assert not st.ready and "2 pages per layer" in st.detail
-    with pytest.raises(MeteorError):
-        a.arm(job)
-    assert not any(m["cmd"] == "AddPrintJobReq" for m in fake.received)
+    assert "pages per layer" not in a.status(job).detail
+    a.arm(job)
+    add = next(m for m in fake.received if m["cmd"] == "AddPrintJobReq")
+    assert add["firstpage"] == 1 and add["lastpage"] == 4
+    assert add["filename"].endswith("T2_Page1_Clr1.tif")
+    asked: list[int] = []
+    orig = client.doc_state
+
+    def doc_state(jobid: str, doc: int) -> dict[str, Any]:
+        asked.append(doc)
+        return {"docState": "Printed"}
+
+    client.doc_state = doc_state  # type: ignore[method-assign]
+    try:
+        a.confirm_layer(1, timeout=1, pass_no=0)
+        a.confirm_layer(1, timeout=1, pass_no=1)
+        a.confirm_layer(2, timeout=1, pass_no=1)
+    finally:
+        client.doc_state = orig  # type: ignore[method-assign]
+    assert asked == [0, 1, 3]

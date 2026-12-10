@@ -49,6 +49,9 @@ log = logging.getLogger(__name__)
 
 DEFAULT_MANUAL_SPIT_COUNT = 200
 SPIT_TOLERANCE_MM = 2.0
+# A software product detect fires only with the printhead stopped this close to its park: the
+# image is counted from there, so this bounds how far a pass can land from where it should.
+PARK_TOL_MM = 0.25
 METEOR_APPS = ("MetIndustrial.exe", "MetPrint.exe")
 DEFAULT_APP_DIR = Path(r"C:\Program Files\Meteor Inkjet\Meteor\DFE\MetPrint")
 LOCAL_HOSTS = ("localhost", "127.0.0.1", "::1")
@@ -343,6 +346,14 @@ class MeteorService:
             job = self._job_fn()
             if job is None:
                 raise MeteorError("meteor_arm", "no sliced job selected")
+            m = max(1, int(job.pages_per_layer))
+            if plan.n_jet_passes != m:
+                raise MeteorError(
+                    "meteor_arm",
+                    f"job {job.name} has {m} page{'s' if m > 1 else ''} per layer (one per jet "
+                    f"pass) but the plan makes {plan.n_jet_passes} jet pass"
+                    f"{'es' if plan.n_jet_passes > 1 else ''} — set jet passes to {m}",
+                )
             if job.layer_count < plan.printing.n_layers:
                 raise MeteorError(
                     "meteor_arm",
@@ -367,16 +378,44 @@ class MeteorService:
                     self.queue_spit(pending)  # not over the spittoon here: keep it for later
                     out["spit_deferred"] = str(exc)
             self.adapter.trigger = plan.meteor_trigger
+            if plan.meteor_trigger == "force_pd" and step.value is not None:
+                # The image is counted from where the PD fires: refuse unless the printhead is
+                # stopped at the park position, and log the encoder there for the run record.
+                out.update(self._check_park(float(step.value)))
             self.adapter.fire_layer(layer)
             return out
         if step.kind == "meteor_confirm":
-            rec_c = self.adapter.confirm_layer(layer, timeout=float(step.value or 30.0))
+            rec_c = self.adapter.confirm_layer(layer, timeout=float(step.value or 30.0),
+                                               pass_no=int(step.pass_no or 0))
             self._record_swaths(layer)
             return {"doc_state": rec_c.state, "waited_s": round(rec_c.waited_s, 3)}
         if step.kind == "meteor_end":
             self.adapter.end_job()
             return {}
         raise MeteorError(step.kind, "unknown Meteor step kind")
+
+    def _check_park(self, park_mm: float) -> dict[str, Any]:
+        """The printhead must be referenced, stopped and within PARK_TOL_MM of the park before a
+        software product detect. Returns what it found (gantry mm, encoder px) for the run."""
+        tel = (self._snapshot_fn() or {}).get("telemetry") or {}
+        pos = (tel.get("positions") or {}).get(str(PRINTHEAD))
+        if (tel.get("referenced") or {}).get(str(PRINTHEAD)) is not True or not isinstance(
+                pos, int | float):
+            raise MeteorError("meteor_trigger", "printhead position unknown or not referenced — "
+                                                "a software PD needs a known park position")
+        if (tel.get("motion_complete") or {}).get(str(PRINTHEAD)) is False:
+            raise MeteorError("meteor_trigger", "printhead still moving at the PD park")
+        if abs(float(pos) - park_mm) > PARK_TOL_MM:
+            raise MeteorError("meteor_trigger",
+                              f"printhead at {float(pos):.2f} mm, not at the PD park "
+                              f"{park_mm:.2f} mm (± {PARK_TOL_MM} mm) — not firing")
+        out: dict[str, Any] = {"park_mm": float(pos)}
+        try:
+            enc = self.client.encoder()
+            out["park_encoder_px"] = _num(_field(enc, "scanningabsxcount"))
+        except Exception:  # noqa: BLE001 - the audit reading must never stop the print
+            pass
+        return out
 
     def _record_swaths(self, layer: int) -> None:
         jobid = self.adapter.jobid

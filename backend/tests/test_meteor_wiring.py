@@ -95,8 +95,14 @@ def test_spit_every_n_layers_follows_the_purge_schedule() -> None:
 
 
 def test_meteor_validation_and_bounds() -> None:
-    assert any("n_jet_passes" in r for r in meteor_plan(n_jet_passes=2).validate())
+    # multipass is fine under Meteor control now (the job's pages per layer must match; checked
+    # when the job is armed)
+    assert meteor_plan(n_jet_passes=2).validate() == []
     assert meteor_plan().validate() == []
+    # a software PD counts the image from the park, so the park must be before the scan end
+    bad = meteor_plan(meteor_trigger="force_pd", pd_park_mm=950.0, printhead_end_mm=900.0)
+    assert any("software-PD park" in r for r in bad.validate())
+    assert meteor_plan(meteor_trigger="force_pd", pd_park_mm=120.0).validate() == []
     b = PrintSettings.bounded(
         {"meteor_control": True, "spit_count": 99999, "meteor_trigger": "bogus",
          "spit_settle_s": -1, "meteor_confirm_timeout_s": 5000},

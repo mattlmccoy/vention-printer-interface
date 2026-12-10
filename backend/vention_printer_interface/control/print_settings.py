@@ -180,6 +180,9 @@ class PrintSettings:
     # spittoon), trigger each pass, and CONFIRM the page printed before the next recoat.
     meteor_control: bool = False
     meteor_trigger: str = "external"  # "external" | "force_pd"
+    # force_pd: where the printhead parks, stopped, for every software product detect, so every
+    # pass starts counting from the same known position. None = the printhead start.
+    pd_park_mm: float | None = None
     spit_count: int = 0  # fires per nozzle at each purge window; 0 = no spit
     spit_settle_s: float = 0.2  # hold over the spittoon after a spit (a spit takes count/freq s)
     meteor_confirm_timeout_s: float = 30.0  # page must report Printed within this, else FAULT
@@ -289,13 +292,14 @@ class PrintSettings:
                 reasons.append(f"{label}={value} outside axis {axis} travel [{lo}, {hi}]")
         if self.total_layers == 0:
             reasons.append("no layers to print")
-        if self.meteor_control and self.n_jet_passes != 1:
-            reasons.append(
-                "Meteor control queues one page per printing layer, so n_jet_passes must be 1 "
-                f"(got {self.n_jet_passes}); multipass pages are the per-layer-jet-pages spec"
-            )
         if self.meteor_control and self.meteor_trigger not in METEOR_TRIGGERS:
             reasons.append(f"meteor_trigger must be one of {METEOR_TRIGGERS}")
+        if self.meteor_control and self.meteor_trigger == "force_pd":
+            park = pd_park_position(self)
+            if park >= self.printhead_end_mm:
+                reasons.append(
+                    f"the software-PD park ({park:g} mm) must be before the end of the jet pass "
+                    f"({self.printhead_end_mm:g} mm): the image is counted from there")
         return reasons
 
     def to_dict(self) -> dict[str, Any]:
@@ -342,6 +346,12 @@ class PrintSettings:
             int(spits)
             if isinstance(spits, int | float) and not isinstance(spits, bool)
             else base.spit_count
+        )
+        park_raw = d.get("pd_park_mm", base.pd_park_mm)
+        park = (
+            limits.clamp_position(PRINTHEAD, float(park_raw))
+            if isinstance(park_raw, int | float) and not isinstance(park_raw, bool)
+            else None
         )
         p_pos_raw = d.get("purge_position_mm", base.purge_position_mm)
         # None keeps the printhead_start_mm fallback; a set value is clamped like other positions.
@@ -409,6 +419,7 @@ class PrintSettings:
             purge_position_mm=p_pos,
             meteor_control=bool(d.get("meteor_control", base.meteor_control)),
             meteor_trigger=trig,
+            pd_park_mm=park,
             spit_count=int(_clamp(spits, 0, MAX_SPIT_COUNT)),
             spit_settle_s=_clamp(num("spit_settle_s", base.spit_settle_s), 0.0, 30.0),
             meteor_confirm_timeout_s=_clamp(
@@ -460,6 +471,15 @@ class Step:
     # For printing-phase capture marks: the 1-based PRINTING layer index (excludes precoats). The
     # `layer` above is the absolute layer_no; the CAD slice + layer labels key off this. Else None.
     print_layer: int | None = None
+    # Meteor trigger/confirm: which jet pass of the layer (0-based). A job with m pages per layer
+    # prints page (print_layer - 1) * m + pass_no + 1 on this pass.
+    pass_no: int | None = None
+
+
+def pd_park_position(plan: PrintSettings) -> float:
+    """Where the printhead parks for a software product detect: pd_park_mm, else the printhead
+    start."""
+    return plan.pd_park_mm if plan.pd_park_mm is not None else plan.printhead_start_mm
 
 
 def purge_position(plan: PrintSettings) -> float:
@@ -509,8 +529,10 @@ def compile_print(plan: PrintSettings, feed_start_mm: float | None = None) -> tu
         value: float | None = None,
         label: str = "",
         print_layer: int | None = None,
+        pass_no: int | None = None,
     ) -> None:
-        out.append(Step(len(out), phase, layer, kind, axis, value, label, height, print_layer))
+        out.append(Step(len(out), phase, layer, kind, axis, value, label, height, print_layer,
+                        pass_no))
 
     # --- SETUP (primed start): home GANTRIES ONLY, then an initial safe profile. No piston home,
     # no home_all, no feed pre-position move (the pistons are already at the primed bed). Each phase
@@ -719,18 +741,25 @@ def compile_print(plan: PrintSettings, feed_start_mm: float | None = None) -> tu
                         add(name, layer_no, "dwell", value=plan.purge_dwell_s,
                             label="nozzle purge")
                 if plan.meteor_control:
-                    # Arm this layer's page while the carriage is still parked: with force_pd the
-                    # product detect fires now and printing starts PD-Xoffset ENCODER px later, so
+                    park: float | None = None
+                    if plan.meteor_trigger == "force_pd":
+                        # Software PD: park at ONE known position for every pass, so the image is
+                        # always counted from the same place (the executor checks it's there).
+                        park = pd_park_position(plan)
+                        add(name, layer_no, "move_abs", PRINTHEAD, park, "PD park")
+                        add(name, layer_no, "wait")
+                    # Arm this pass's page while the carriage is still parked: with force_pd the
+                    # product detect fires now and printing starts Image X ENCODER px later, so
                     # network latency cannot move the image.
-                    add(name, layer_no, "meteor_trigger", label="trigger page",
-                        print_layer=print_layer)
+                    add(name, layer_no, "meteor_trigger", PRINTHEAD if park is not None else None,
+                        park, "trigger page", print_layer=print_layer, pass_no=pass_no)
                 add(name, layer_no, "move_abs", PRINTHEAD, plan.printhead_end_mm)
                 add(name, layer_no, "wait")
                 if plan.meteor_control:
                     # Handshake: the page must report Printed, else FAULT before the next recoat
                     # (a missed trigger stops here instead of shifting every later page).
                     add(name, layer_no, "meteor_confirm", value=plan.meteor_confirm_timeout_s,
-                        label="confirm page printed", print_layer=print_layer)
+                        label="confirm page printed", print_layer=print_layer, pass_no=pass_no)
                 last = pass_no == plan.n_jet_passes - 1
                 back = plan.printhead_home_mm if last else plan.printhead_multipass_return_mm
                 add(name, layer_no, "move_abs", PRINTHEAD, back)

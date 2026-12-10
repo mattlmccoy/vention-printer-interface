@@ -74,13 +74,8 @@ class LayerConfirm:
 
 
 # Meteor control queues one page per printing layer (print_settings forces n_jet_passes 1), so a
-# job whose layers carry m > 1 jet-stroke pages would print page k as layer k. Refused until every
-# stroke is queued.
-_TWO_STROKE_REFUSAL = (
-    "this job has {m} pages per layer (one per jet stroke); Meteor control prints one page per "
-    "layer, so it would print the strokes as separate layers. Print it in MetPrint hot-folder "
-    "mode with {m} jet passes"
-)
+# job whose layers carry m > 1 jet-stroke pages queues all m pages per layer and prints one per jet
+# pass, so the print needs exactly m jet passes (checked when the job is armed).
 
 
 @dataclass
@@ -94,6 +89,7 @@ class RemoteApiMeteorAdapter:
     name: str = "remote_api"
     jobid: str | None = None
     armed_job: str | None = None
+    pages_per_layer: int = 1  # of the armed job
     confirms: list[LayerConfirm] = field(default_factory=list)
     # Job paths on this machine -> the Meteor PC's, for an operator that isn't on the Meteor PC.
     path_map: tuple[str, str] | None = None
@@ -123,16 +119,6 @@ class RemoteApiMeteorAdapter:
                 "no job selected — select the sliced job Meteor will fire",
             )
         ready, expected = len(job.pages), job.layer_count
-        if job.pages_per_layer > 1:
-            return MeteorStatus(
-                self.name,
-                True,
-                False,
-                job.name,
-                ready,
-                expected,
-                _TWO_STROKE_REFUSAL.format(m=job.pages_per_layer),
-            )
         if not job.complete:
             return MeteorStatus(
                 self.name,
@@ -180,20 +166,22 @@ class RemoteApiMeteorAdapter:
 
     # ---------------------------------------------------------------- job control
     def arm(self, job: JobInfo, first_layer: int = 1) -> str:
-        """Queue pages first_layer..N of ``job`` as one job set and start the queue."""
-        if job.pages_per_layer > 1:
-            raise MeteorError("arm", _TWO_STROKE_REFUSAL.format(m=job.pages_per_layer))
+        """Queue layers first_layer..N of ``job`` as one job set and start the queue. A job with m
+        pages per layer (one per jet stroke) queues all of them: page (k-1)*m+1 .. k*m for layer k,
+        printed one per jet pass."""
         if not job.complete:
             raise MeteorError("arm", f"job incomplete: missing {job.missing_pages}")
         jobid = f"{job.name}-{datetime.now():%Y%m%d-%H%M%S}"  # MetPrint keeps ids 100 days
+        m = max(1, int(job.pages_per_layer))
         self.client.add_job(
             jobid,
-            self.meteor_path(str(job.pages[first_layer - 1])),
+            self.meteor_path(str(job.pages[first_layer - 1])),  # stroke 1 of first_layer
             1,
             jobname=job.name,
-            firstpage=first_layer,
-            lastpage=job.layer_count,
+            firstpage=(first_layer - 1) * m + 1,
+            lastpage=job.layer_count * m,
         )
+        self.pages_per_layer = m
         self.client.start()
         self.jobid, self.armed_job = jobid, job.name
         self.confirms.clear()
@@ -222,15 +210,18 @@ class RemoteApiMeteorAdapter:
         if self.spitter is not None:
             self.spitter.note_layer()
 
-    def confirm_layer(self, layer: int, timeout: float | None = None) -> LayerConfirm:
-        """Block until page ``layer`` reports Printed; raise if it never starts (missed PD)."""
+    def confirm_layer(self, layer: int, timeout: float | None = None, pass_no: int = 0
+                      ) -> LayerConfirm:
+        """Block until ``layer``'s page for jet pass ``pass_no`` reports Printed; raise if it never
+        starts (missed PD). With m pages per layer that is document (layer-1)*m + pass_no."""
         if self.jobid is None:
             raise MeteorError("confirm_layer", "no job armed")
         t0 = time.monotonic()
         deadline = t0 + (timeout or self.confirm_timeout_s)
         state = ""
         while time.monotonic() < deadline:
-            state = str(self.client.doc_state(self.jobid, layer - 1).get("docState", ""))
+            doc = (layer - 1) * self.pages_per_layer + pass_no
+            state = str(self.client.doc_state(self.jobid, doc).get("docState", ""))
             if state == DocState.Printed:
                 rec = LayerConfirm(layer, state, time.monotonic() - t0)
                 self.confirms.append(rec)
@@ -240,7 +231,8 @@ class RemoteApiMeteorAdapter:
             if state in (DocState.JobIdNotFound, DocState.DocIdOutOfRange):
                 break
             time.sleep(0.1)
-        raise MeteorError("confirm_layer", f"layer {layer} not printed (last state {state!r})")
+        what = f"layer {layer}" + (f" pass {pass_no + 1}" if self.pages_per_layer > 1 else "")
+        raise MeteorError("confirm_layer", f"{what} not printed (last state {state!r})")
 
     def spit_if_due(self, layer: int | None = None) -> SpitRecord | None:
         return self.spitter.spit_if_due(layer) if self.spitter else None
