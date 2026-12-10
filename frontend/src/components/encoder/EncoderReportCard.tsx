@@ -105,6 +105,19 @@ export function EncoderReportBody({ report: r, what, save: doSave, reload }: {
         </p>
       )}
 
+      {r.pd?.forward && (
+        <div className="sub enc-sec" style={{ textTransform: "none", letterSpacing: 0 }}>
+          Product detect fired at <b>{r.pd.forward.position_mm.toFixed(2)} mm</b> on the gantry
+          {r.pd.forward.uncertainty_mm != null ? ` ± ${r.pd.forward.uncertainty_mm.toFixed(3)} mm` : ""} ({r.pd.forward.n} detects
+          {r.pd.forward.method === "overlap" ? ", all consistent" : ` — not all consistent, by ${r.pd.forward.inconsistent_by_mm?.toFixed(2)} mm: the sensor may have moved`}).
+          {what === "run" && r.run && (
+            <button type="button" className="cta sm" style={{ marginLeft: 10 }} disabled={busy}
+              onClick={() => { setBusy(true); api.placementPd(r.run).then(() => setMsg("Saved as the PD sensor position for placement.")).catch((e: unknown) => setMsg(String(e))).finally(() => setBusy(false)); }}>
+              Use as the PD position</button>
+          )}
+        </div>
+      )}
+
       {passes.length > 0 && (
         <>
           <button type="button" className="cta sm" style={{ marginTop: 10 }} onClick={() => setShowPasses((v) => !v)}>{showPasses ? "Hide" : "Show"} {passes.length} passes</button>

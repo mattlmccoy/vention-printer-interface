@@ -1197,7 +1197,7 @@ wheels = [
 
 [[package]]
 name = "vention-printer-interface"
-version = "0.38.3"
+version = "0.39.0"
 source = { editable = "." }
 dependencies = [
     { name = "ezdxf" },

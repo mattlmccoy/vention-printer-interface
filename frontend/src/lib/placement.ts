@@ -1,0 +1,54 @@
+/** Image placement: where the selected job prints in the build cylinder (Meteor's Image X). */
+
+export interface PlacementGeometry {
+  pd_to_edge_mm: number | null; cylinder_diameter_mm: number; pd_gantry_mm: number | null;
+  pd_gantry_source: string | null; source: string | null; saved_at: number | null;
+}
+
+export interface PlacementPlan {
+  job: string | null; cylinder_diameter_mm: number; bbox_x_mm: number | null; bbox_y_mm: number | null;
+  scale_ppm: number; problems: string[];
+  default_part_x_mm?: number; part_x_mm?: number; centred?: boolean; fit_problems?: string[];
+  image_x?: { true_mm: number; meteor_mm: number; scale_ppm: number };
+}
+
+export interface PlacementStatus {
+  geometry: PlacementGeometry;
+  history: { changes: Record<string, unknown>; result: PlacementGeometry }[];
+  auto: boolean;
+  plan: PlacementPlan;
+  meteor: { x_mm?: number; y?: string; error?: string };
+  scale_ppm: number;
+  applied?: { before_mm: number; after_mm: number; part_x_mm: number };
+}
+
+export type GeometryBody =
+  | { method: "manual"; pd_to_edge_mm: number }
+  | { method: "reference"; measured_part_x_mm: number; image_x_mm?: number }
+  | { method: "test"; commanded_part_x_mm: number; measured_part_x_mm: number }
+  | { method: "jog" };
+
+/** The cylinder seen from above, scan running left to right: the bore, the part's footprint
+ *  (centred across the scan), and the leading edge where the distances start. */
+export function diagram(dia: number, bx: number, by: number, partX: number, size = 220) {
+  const pad = 14;
+  const s = (size - 2 * pad) / dia;
+  const r = (dia / 2) * s;
+  const cx = pad + r, cy = pad + r;
+  return {
+    size, circle: { cx, cy, r },
+    part: { x: pad + partX * s, y: cy - (by / 2) * s, w: bx * s, h: by * s },
+    edgeX: pad,
+  };
+}
+
+/** Image X shown as Meteor will hold it (two decimals, the way it stores it). */
+export const fmtImageX = (v: number | null | undefined) => (v == null || !Number.isFinite(v) ? "—" : `${v.toFixed(2)} mm`);
+
+/** Whether Meteor already holds the Image X this job needs (to Meteor's 0.01 mm). */
+export function meteorMatches(st: PlacementStatus): boolean | null {
+  const want = st.plan.image_x?.meteor_mm;
+  const have = st.meteor.x_mm;
+  if (want == null || have == null) return null;
+  return Math.abs(Math.round(want * 100) / 100 - have) < 0.005;
+}

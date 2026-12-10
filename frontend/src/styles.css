@@ -922,6 +922,11 @@ button.small { height: 34px; padding: 0 12px; border: 1px solid var(--line-contr
 .enc-grid .mtr-stat .v small { white-space: normal; }
 .enc-note { margin: -4px 0 10px; font-size: 13px; color: var(--muted); }
 .enc-charts { display: grid; gap: 6px; margin-top: 4px; }
+.plc-grid { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 18px; align-items: start; }
+@media (max-width: 720px) { .plc-grid { grid-template-columns: 1fr; } }
+.plc-cal { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 10px; }
+.plc-cal > summary { cursor: pointer; font-size: 13px; color: var(--fg); }
+.plc-dia { width: 80px; height: 28px; padding: 0 8px; border: 1px solid var(--line-control); border-radius: var(--radius); background: var(--panel); color: var(--fg-strong); font: 13px var(--font-mono); }
 .enc-form { display: flex; flex-wrap: wrap; gap: 10px 18px; margin: 4px 0 12px; }
 .enc-form label { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
 .enc-form input { width: 92px; height: 30px; padding: 0 8px; border: 1px solid var(--line-control); border-radius: var(--radius); background: var(--panel); color: var(--fg-strong); font: 13px var(--font-mono); }

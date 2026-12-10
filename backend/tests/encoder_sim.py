@@ -24,6 +24,7 @@ class Sim:
 
 
 def trapezoid_moves(points: list[float], v: float, acc: float, dwell: float, t0: float,
+                    jitter: np.ndarray | None = None,
                     dt: float = 0.001) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """True time, position and speed for moves between ``points`` with a trapezoidal profile."""
     ts, ps, vs = [], [], []
@@ -39,7 +40,8 @@ def trapezoid_moves(points: list[float], v: float, acc: float, dwell: float, t0:
         else:
             vm = v
             tc = (d - acc * ta * ta) / v
-        tt = np.arange(0, 2 * ta + tc + dwell, dt)
+        extra = float(jitter[len(ts)]) if jitter is not None else 0.0
+        tt = np.arange(0, 2 * ta + tc + dwell + extra, dt)
         pos = np.where(tt < ta, 0.5 * acc * tt ** 2,
                        np.where(tt < ta + tc, 0.5 * acc * ta ** 2 + vm * (tt - ta),
                                 np.where(tt < 2 * ta + tc,
@@ -61,10 +63,14 @@ def simulate(*, scale_ppm: float = 0.0, lag_s: float = 0.0, offset_mm: float = 1
              belt_error_mm: float = 0.0, belt_period_mm: float = 200.0,
              backlash_mm: float = 0.0, passes: int = 8, span: tuple[float, float] = (50, 850),
              speed: float = 100.0, acc: float = 500.0, seed: int = 1, freq: bool = True,
-             points: list[float] | None = None) -> Sim:
+             points: list[float] | None = None, pd_at_mm: float | None = None,
+             phase_jitter: bool = False) -> Sim:
     rng = np.random.default_rng(seed)
     pts = points or [span[0]] + [span[1] if i % 2 == 0 else span[0] for i in range(passes)]
-    t, pos, v = trapezoid_moves(pts, speed, acc, dwell=0.5, t0=1_790_000_000.0)
+    # phase_jitter: each move starts at a random point of Meteor's refresh cycle, as on a real
+    # machine (a uniform extra dwell of up to 0.25 s)
+    jit = np.random.default_rng(seed + 99).uniform(0, 0.25, len(pts)) if phase_jitter else None
+    t, pos, v = trapezoid_moves(pts, speed, acc, dwell=0.5, t0=1_790_000_000.0, jitter=jit)
     mm_per_px = NOMINAL_MM_PER_PX * (1 + scale_ppm * 1e-6) * (-1 if inverted else 1)
     # what MachineMotion reports: true position + periodic belt error + direction backlash, 0.1 mm
     sgn = np.sign(v)
@@ -92,7 +98,13 @@ def simulate(*, scale_ppm: float = 0.0, lag_s: float = 0.0, offset_mm: float = 1
         f = np.convolve(vpx, np.ones(k) / k, mode="full")[: vpx.size]
     else:
         f = np.full(vpx.shape, np.nan)
-    enc = EncoderSeries(poll, ex.astype(float), f, np.zeros_like(poll))
+    # product detect: a sensor at pd_at_mm counts each forward crossing; Meteor reports the count
+    # from the same status snapshot as the position, so it is cached the same way
+    pdc = np.zeros_like(poll)
+    if pd_at_mm is not None:
+        cross = t[1:][(pos[:-1] < pd_at_mm) & (pos[1:] >= pd_at_mm)]
+        pdc = np.searchsorted(cross, upd_t, side="right").astype(float)[j]
+    enc = EncoderSeries(poll, ex.astype(float), f, pdc)
     # the gantry poll: sampled at its true time, stamped lag_s later, quantised to 0.1 mm
     gt = np.arange(t[0], t[-1], gantry_poll_s)
     gt = gt + rng.uniform(0, 0.03, gt.size)
