@@ -3,6 +3,14 @@
 Notable changes to the Vention Printer Interface. Versions follow semantic versioning; each entry
 corresponds to a tagged merge to `main`.
 
+## v0.41.1 — 2026-12-10
+
+### Fixed
+- **A print with Meteor control off no longer starts without a warning.** When the Remote API is connected but Meteor control is off, VPI only moves the gantry and never queues the job in MetIndustrial, so nothing jets. The switch is in the collapsed "speeds and positions" drawer, which made this easy to miss. Now:
+  - the Start card shows a warning with a **Turn on Meteor control** button;
+  - the start confirmation repeats the warning;
+  - the Meteor status line in "job → motion" turns amber.
+
 ## v0.41.0 — 2026-12-10
 
 ### Added

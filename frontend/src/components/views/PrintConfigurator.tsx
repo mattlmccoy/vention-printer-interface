@@ -10,6 +10,7 @@ import { NumberField } from "../NumberField.tsx";
 import { Toggle } from "../Toggle.tsx";
 import { LAYER_HEIGHTS_MM, snapLayerHeightMm } from "../../lib/layer_height.ts";
 import { loadOverviewTimelapse, saveOverviewTimelapse } from "../../lib/timelapse_settings.ts";
+import { meteorOffWarning } from "../../lib/meteor.ts";
 import type { Call } from "./types.ts";
 
 const BUDGET_LINE_CLASS: Record<BudgetTone, string> = { ok: "okline", warn: "warnline", bad: "errline" };
@@ -89,6 +90,7 @@ export function PrintConfigurator({ status, gates, call, onStarted }: {
   const post = plan && plan.postcoat_enabled ? plan.postcoat.layer_thickness_mm * plan.postcoat.n_layers : 0;
   const mismatch = job && plan && plan.printing.n_layers !== job.layer_count;
   const LAYER_HEIGHTS = LAYER_HEIGHTS_MM;
+  const meteorOff = plan ? meteorOffWarning(meteor, plan.meteor_control) : null;
 
   const start = async () => {
     if (!plan) return;
@@ -104,7 +106,9 @@ export function PrintConfigurator({ status, gates, call, onStarted }: {
     const primeOk = ps?.state === "ready";
     const primeRisk = primeOk ? "" : `\n\n⚠ Primed bed: ${ps?.reason ?? "the operator didn't report it"}. Start anyway?`;
     const risk = powder.tone === "ok" ? "" : "\n\n⚠ The powder budget isn't confirmed. Start anyway? A short feed stops the print safely when the powder runs out.";
-    if (!window.confirm(`Start ${job ? job.name : "the manual print"} on the machine?\n\n${heat}\n${layers} layers · ${total.toFixed(1)} mm · ~${fmtSecs(estimateDurationS(plan, minWait))}\npowder · ${powder.text}${risk}${primeRisk}`)) return;
+    const off = meteorOffWarning(meteor, plan.meteor_control);
+    const offRisk = off ? `\n\n⚠ ${off}` : "";
+    if (!window.confirm(`Start ${job ? job.name : "the manual print"} on the machine?\n\n${heat}\n${layers} layers · ${total.toFixed(1)} mm · ~${fmtSecs(estimateDurationS(plan, minWait))}\npowder · ${powder.text}${risk}${primeRisk}${offRisk}`)) return;
     await call("start", () => api.printStart({ single_step: single, name: name || job?.name || "print", accept_feed_risk: powder.tone !== "ok", accept_prime_risk: !primeOk }).then(onStarted).finally(refreshPrime));
   };
 
@@ -167,7 +171,7 @@ export function PrintConfigurator({ status, gates, call, onStarted }: {
                 <span data-tip="Part bounding-box footprint on the bed (X × Y, mm).">footprint</span><span>{cleanNum(job.bbox_mm.x)} × {cleanNum(job.bbox_mm.y)} mm</span>
                 <span data-tip="What THIS print is set to run: printing layers × layer height. Flagged if it differs from the job.">print_settings</span><span className={mismatch ? "warnv" : ""}>{plan.printing.n_layers} × {cleanNum(plan.printing.layer_thickness_mm)} mm{mismatch ? " ≠ job" : ""}</span>
                 <span data-tip="Whether Meteor can fire this job: via the Remote API (connected + complete job) or, without it, whether the layers are staged in the hot folder.">{meteor?.remote_api ? "Meteor (Remote API)" : "MetPrint firing"}</span>{meteor
-                  ? <span className={meteor.ready ? "okv" : "warnv"} data-tip={meteor.detail}>{meteor.ready
+                  ? <span className={meteor.ready && !meteorOff ? "okv" : "warnv"} data-tip={meteor.detail}>{meteor.ready
                       ? (meteor.remote_api ? `ready · ${meteor.layers_expected} layers · ${plan.meteor_control ? "operator-controlled" : "meteor control off"}` : `ready · ${meteor.layers_expected} layers in the hot folder`)
                       : `not ready · ${meteor.detail}`}</span>
                   : <span className="warnv">firing status unavailable</span>}
@@ -213,6 +217,12 @@ export function PrintConfigurator({ status, gates, call, onStarted }: {
                   <div className={flow.startMode === "blocked" ? "errline" : "warnline"} style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
                     <span>{flow.startMode === "blocked" ? "⚠ " : ""}{flow.steps[1].note}</span>
                     <button className="cta sm" onClick={async () => { if (dirty) await save(); window.location.hash = "priming"; }}>{prime?.state === "none" ? "Prime the bed →" : "Re-prime →"}</button>
+                  </div>
+                )}
+                {!running && meteorOff && (
+                  <div className="warnline" data-testid="meteor-off-warning" style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+                    <span>⚠ {meteorOff}</span>
+                    <button className="cta sm" onClick={() => edit({ meteor_control: true })}>Turn on Meteor control</button>
                   </div>
                 )}
                 <div className="actions one tight">

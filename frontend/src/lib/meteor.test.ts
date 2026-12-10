@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { compilePrint, DEFAULT_PLAN, PRINTHEAD, validate, type PrintSettings } from "./print_settings.ts";
-import { cleanFires, cleanMeteorMessage, headTargets, formatMissing, formatVoltages, parseMissing, parseVoltages, spitDurationS, spitMode, voltageLabels } from "./meteor.ts";
+import { cleanFires, cleanMeteorMessage, headTargets, formatMissing, formatVoltages, meteorOffWarning, parseMissing, parseVoltages, spitDurationS, spitMode, voltageLabels } from "./meteor.ts";
 
 test("spit button mode follows the print state", () => {
   assert.equal(spitMode(null, false), "idle");
@@ -91,4 +91,11 @@ test("head targets and clean fires", () => {
   const t = headTargets([{ pcc: 1, hdc: 1, used: true }, { pcc: 1, hdc: 2, used: false }]);
   assert.deepEqual(t.map((x) => x.label), ["All heads", "HDC 1:1"]);
   assert.equal(cleanFires(3, 9000), 27000);
+});
+
+test("meteor-off warning only when the Remote API is up and the print won't drive it", () => {
+  assert.match(meteorOffWarning({ remote_api: true }, false) ?? "", /Meteor control is off/);
+  assert.equal(meteorOffWarning({ remote_api: true }, true), null);
+  assert.equal(meteorOffWarning({ remote_api: false }, false), null);
+  assert.equal(meteorOffWarning(null, false), null);
 });
