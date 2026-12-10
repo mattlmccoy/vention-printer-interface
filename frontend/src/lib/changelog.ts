@@ -11,6 +11,15 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.39.1",
+    date: "2026-12-10",
+    changes: [
+      "\"Up to date\" now checks the latest release on GitHub, so a page a computer serves itself (like the lab PC's) can no longer call an old version up to date. Settings → Update shows the latest version on GitHub.",
+      "The Meteor page now fills the width like the other pages.",
+      "Meteor's Refresh and Restart buttons are full size again.",
+    ],
+  },
+  {
     version: "0.39.0",
     date: "2026-12-09",
     changes: [

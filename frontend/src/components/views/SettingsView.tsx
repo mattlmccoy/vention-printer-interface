@@ -26,6 +26,7 @@ import { UpdatePanel } from "../UpdatePanel.tsx";
 import { SettingsHome, SettingsSideNav } from "../SettingsList.tsx";
 import { SETTINGS_ITEMS, type SettingsKey } from "../../lib/settings_groups.ts";
 import { rowStatus, settingsNext, type SettingsSources } from "../../lib/settings_status.ts";
+import { useLatestRelease } from "../useLatestRelease.ts";
 
 const SITE_VERSION = typeof __APP_VERSION__ === "string" ? __APP_VERSION__ : "0.0.0";
 const BUILD_ID = typeof __BUILD_ID__ === "string" ? __BUILD_ID__ : "";
@@ -654,7 +655,8 @@ export function SettingsView({ status, gates, call, base, onOpenQuickStart }: {
     });
     return () => { live = false; };
   }, []);
-  const sources: SettingsSources = { ...src, plan, siteVersion: SITE_VERSION, siteBuild: BUILD_ID };
+  const latest = useLatestRelease();
+  const sources: SettingsSources = { ...src, plan, siteVersion: SITE_VERSION, siteBuild: BUILD_ID, latest };
   const openSection = (k: SettingsKey) => { setSel(k); setOpen(true); };
   const ok = gates.controllable && !gates.printActive;
   const pistonLock = !gates.controllable

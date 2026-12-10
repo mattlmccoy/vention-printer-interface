@@ -32,6 +32,23 @@ export function operatorBehind(operatorVersion: string | null | undefined, siteV
   return cmp(op, site) < 0;
 }
 
+/** Where the latest released version is published: the backend __init__.py on main (raw.githubusercontent
+ *  sends Access-Control-Allow-Origin: * and caches 5 min). */
+export const LATEST_VERSION_URL = `${REPO}/backend/vention_printer_interface/__init__.py`;
+
+/** `__version__ = "x.y.z"` from that file's text; null when absent or not a dotted version. */
+export function versionFromInitPy(text: string): string | null {
+  const m = /^__version__\s*=\s*["']([^"']+)["']/m.exec(text);
+  return m && parse(m[1]) ? m[1] : null;
+}
+
+/** The version to compare against: this console's baked version or GitHub's latest, whichever is
+ *  newer. A page an operator serves itself (e.g. the lab PC's own) is never behind itself, so
+ *  without GitHub it would always read "up to date". Unknown GitHub → the console's version. */
+export function newestVersion(consoleVersion: string, latest: string | null | undefined): string {
+  return latest && operatorBehind(consoleVersion, latest) ? latest : consoleVersion;
+}
+
 export function detectOs(userAgent: string): Os {
   const ua = userAgent.toLowerCase();
   if (ua.includes("mac")) return "mac";

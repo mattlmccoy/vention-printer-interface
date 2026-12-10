@@ -4,7 +4,7 @@
 import type { CalibrationSummary } from "./calibration_history.ts";
 import type { Drive, Health, RemoteStatus } from "./api.ts";
 import { SETTINGS_ITEMS, type SettingsKey } from "./settings_groups.ts";
-import { labPc, localOperator, operatorBehind, type RelayInfo } from "./update.ts";
+import { labPc, localOperator, newestVersion, operatorBehind, type RelayInfo } from "./update.ts";
 
 export type Tone = "ok" | "warn" | "neutral";
 export interface RowStatus { text: string; tone: Tone }
@@ -19,6 +19,8 @@ export interface SettingsSources {
   relay?: RelayInfo | null;
   siteVersion: string;
   siteBuild: string;
+  /** Latest release on GitHub (null/absent when unknown). */
+  latest?: string | null;
 }
 
 const describe = (key: SettingsKey): RowStatus => ({ text: SETTINGS_ITEMS.find((i) => i.key === key)!.sub, tone: "neutral" });
@@ -62,8 +64,10 @@ export function rowStatus(key: SettingsKey, s: SettingsSources): RowStatus {
       const hv = { version: s.health?.version ?? null, build: s.health?.build ?? null, platform: null };
       const h = localOperator(hv, s.relay ?? null);
       const lab = labPc(hv, s.relay ?? null);
-      const labNote = lab && operatorBehind(lab.version, s.siteVersion) ? ` · lab PC ${lab.version} needs updating` : "";
+      const target = newestVersion(s.siteVersion, s.latest);
+      const labNote = lab && operatorBehind(lab.version, target) ? ` · lab PC ${lab.version} needs updating` : "";
       if (!h.version) return describe(key);
+      if (target !== s.siteVersion && operatorBehind(h.version, target)) return { text: `${h.version} · GitHub has ${target}${labNote}`, tone: "warn" };
       const same = h.version === s.siteVersion && (!h.build || !s.siteBuild || h.build === s.siteBuild);
       if (same) return { text: `${h.version} · up to date${labNote}`, tone: labNote ? "warn" : "ok" };
       return h.version === s.siteVersion
