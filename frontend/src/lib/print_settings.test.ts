@@ -248,3 +248,12 @@ test("return-pass jetting: out with page 1, back with page 2, home once", () => 
   assert.ok(validate({ ...p, n_jet_passes: 3 }).some((r) => r.includes("even")));
   assert.ok(validate({ ...p, meteor_control: false }).some((r) => r.includes("Meteor control")));
 });
+
+// Paper mode runs only the printing layers, so the layer count and thickness say so (screenshot review 2026-12-10).
+test("paper mode counts only the printing layers", () => {
+  const p = { ...DEFAULT_PLAN, paper_mode: true, postcoat_enabled: true,
+    thin_precoat: { ...DEFAULT_PLAN.thin_precoat, n_layers: 2 }, printing: { ...DEFAULT_PLAN.printing, n_layers: 4, layer_thickness_mm: 0.1 },
+    postcoat: { ...DEFAULT_PLAN.postcoat, n_layers: 1 } };
+  assert.equal(totalLayers(p), 4);
+  assert.equal(totalLayers({ ...p, paper_mode: false }), 7);
+});

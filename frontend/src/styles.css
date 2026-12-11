@@ -828,7 +828,7 @@ button.small { height: 34px; padding: 0 12px; border: 1px solid var(--line-contr
 .mtr-legend i.loaded { border: 1px dashed var(--warn); background: var(--warn-bg); }
 .mtr-legend i.waiting { background: var(--bg-deep); border: 1px solid var(--line); }
 
-.mtr-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+.mtr-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
 .mtr-row:first-of-type { border-top: 0; padding-top: 0; }
 .mtr-row > .l { flex: 1; min-width: 0; }
 .mtr-row > .l b { display: block; font-size: 14px; color: var(--fg-strong); font-weight: 500; }
