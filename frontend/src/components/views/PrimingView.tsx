@@ -35,9 +35,6 @@ const MOVE_SUB: Record<string, string> = {
 const LEVEL_STEP = WALKTHROUGH_STEPS.findIndex((w) => w.id === "level");
 const OPEN_FEED_STEP = WALKTHROUGH_STEPS.findIndex((w) => w.id === "open-feed");
 const AXIS_NAME: Record<number, string> = { 1: "build", 2: "feed", 4: "recoater" };
-const PRIME_LABEL: Record<string, string> = {
-  ready: "for this plan", other_plan: "other plan", used: "used", none: "not captured", unverified: "unverified",
-};
 
 export function PrimingView({ status, gates, call, onJob, onPrint }: { status: StatusPayload | null; gates: Gates; call: Call; onJob: () => void; onPrint: () => void }) {
   const { p, s, invalid, edit, setEdit, save, setParam } = usePriming(call);
@@ -101,6 +98,8 @@ export function PrimingView({ status, gates, call, onJob, onPrint }: { status: S
   });
   const barPct = (mm: number | null) => (mm == null ? 0 : Math.min(100, (100 * mm) / FEED_TRAVEL_MM));
   const line = primingStatusLine(r, gates.connected);
+  // The state cell only when it says something: plain "ready" stays out of the crowded strip.
+  const showState = line.text !== "ready" || line.actions.length > 0;
   const capture = () => call("capture primed", () => api.primedCapture().then((x) => { setPrimed(x.primed); setPrimeStatus(x.status ?? null); }));
   const runPriming = () => {
     if (window.confirm("Run the full priming routine automatically? It positions the pistons, PAUSES for you to load powder, then levels. Pistons are never homed.")) call("run priming", api.primingRun);
@@ -159,10 +158,9 @@ export function PrimingView({ status, gates, call, onJob, onPrint }: { status: S
     <div className="pr-mv" key={title}><span className="no">{no}</span><div className="l"><b>{title}</b><span>{sub}</span></div><span /><span className="go">{btn}</span></div>
   );
 
-  const stat = (k: string, c: { value: string; sub: string; tone: string }) => (
-    <div className="mtr-stat"><span className="k">{k}</span><span className={`v ${c.tone === "warn" ? "warnv" : ""}`}>{c.value}<small>{c.sub}</small></span></div>
+  const stat = (k: string, c: { value: string; sub: string; tone: string; tip: string }) => (
+    <div className="mtr-stat" title={c.tip || undefined}><span className="k">{k}</span><span className={`v ${c.tone === "warn" ? "warnv" : ""}`}>{c.value}<small>{c.sub}</small></span></div>
   );
-  const primeTone = primeStatus?.state === "ready" ? "good" : primeStatus ? "warnv" : "";
 
   return (
     <div className="view fixed-page priming-view">
@@ -178,26 +176,21 @@ export function PrimingView({ status, gates, call, onJob, onPrint }: { status: S
       </div>
 
       {/* 1. live strip */}
-      <div className="mtr-strip pr-strip">
+      <div className={`mtr-strip pr-strip${showState ? "" : " no-state"}`}>
         <div className="mtr-stat pr-powder" data-tip="Feed powder needed vs. the powder column in the feed piston now (its depth below flush). Before the thick precoats the need includes their feed and your margin.">
           <span className="k">Feed powder</span>
           <div className="bar"><i className={`b-${budget.tone}`} style={{ width: `${barPct(budget.haveMm)}%` }} />{budget.needMm != null && <span className="need-mark" style={{ left: `${barPct(budget.needMm)}%` }} />}</div>
-          <span className={`v tone-${budget.tone}`}>{budget.haveMm != null ? `${fmtMmAuto(budget.haveMm, 1)} in the feed` : "not verified"}<small>{budget.haveMm != null && budget.needMm != null ? `│ need ${fmtMmAuto(budget.needMm, 1)} · ${afterPrecoats ? "the print" : "print + thick precoats + margin"}` : budget.text}</small></span>
+          <span className={`v tone-${budget.tone}`} title={budget.text}>{budget.haveMm != null ? `${fmtMmAuto(budget.haveMm, 1)} in the feed` : "not verified"}<small>{budget.needMm != null ? `│ need ${fmtMmAuto(budget.needMm, 1)}` : "need unknown"}</small></span>
         </div>
         {stat("Feed piston", axisCell(posOf(2), refOf(2)))}
         {stat("Build piston", axisCell(posOf(1), refOf(1)))}
         {stat("Recoater", axisCell(posOf(4), refOf(4)))}
-        <div className="mtr-stat">
-          <span className="k">Primed bed</span>
-          <span className={`v ${primeTone}`}>{primeStatus ? PRIME_LABEL[primeStatus.state] ?? primeStatus.state : primed ? "captured" : "—"}
-            <small>{primed ? `feed ${fmt(primed.feed_mm)} · part ${fmt(primed.part_mm)}` : "nothing captured"}</small></span>
-        </div>
-        <div className={`mtr-actions pr-state tone-${line.tone}`} role="status">
+        {showState && <div className={`mtr-actions pr-state tone-${line.tone}`} role="status" title={line.tip}>
           <span className="txt">{line.text}</span>
           {line.actions.includes("resume") && <button className="small" disabled={!gates.connected} onClick={() => call("resume priming", api.printResume)}>Resume</button>}
           {line.actions.includes("capture") && <button className="small primary" disabled={!gates.controllable} onClick={() => { capture().then(() => go(WALKTHROUGH_STEPS.length - 1)); }}>Capture primed bed</button>}
           {line.actions.includes("abort") && <button className="small" disabled={!gates.connected} onClick={() => call("abort", api.printAbort)}>Abort</button>}
-        </div>
+        </div>}
       </div>
       {alert && (
         <div className="pr-alert" role="alert">
@@ -324,16 +317,6 @@ export function PrimingView({ status, gates, call, onJob, onPrint }: { status: S
             <PrimingFields s={s} edit={edit} setEdit={setEdit} ok={ok} save={save} />
             {invalid && <div className="lock">{p?.validation.join("; ")}</div>}
           </div>
-          {mode === "steps" && (
-            <div className="card">
-              <h3>Automatic routine <span>{p ? `${p.n_steps} steps` : ""}</span></h3>
-              <p className="pr-sub">Positions the pistons, pauses for you to pour powder, then runs the {target("n_thick_precoats") ?? "—"} thick precoats. Pistons are never homed.</p>
-              <div className="btnrow">
-                <button className="cta primary" disabled={!ok || invalid} onClick={runPriming}>Run priming…</button>
-                <button className="cta danger" disabled={!gates.connected} onClick={() => call("abort", api.printAbort)}>Abort</button>
-              </div>
-            </div>
-          )}
           <div className="card">
             <h3>Primed bed <span>what Print starts from</span></h3>
             {primed ? (

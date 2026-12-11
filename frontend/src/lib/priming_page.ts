@@ -57,7 +57,7 @@ export function primingBudget(i: {
     : { needMm, haveMm, tone: "bad", text: `${need} · only ${have} — open the cavity deeper` };
 }
 
-export interface StatusLine { tone: "ok" | "warn" | "idle"; text: string; actions: ("resume" | "abort" | "capture")[] }
+export interface StatusLine { tone: "ok" | "warn" | "idle"; text: string; tip?: string; actions: ("resume" | "abort" | "capture")[] }
 
 /** One fixed line for the machine/macro state (replaces the banners that came and went). */
 export function primingStatusLine(
@@ -77,7 +77,7 @@ export function primingStatusLine(
     if (p.state === "done") return { tone: "ok", text: "priming complete · capture the primed bed", actions: ["capture"] };
   }
   if (active) return { tone: "warn", text: `a ${p.macro ?? "print"} is running — priming moves are locked`, actions: ["abort"] };
-  return { tone: "idle", text: "ready · run each step, or Run priming for the whole routine", actions: [] };
+  return { tone: "idle", text: "ready", tip: "Run each step, or switch to Automatic to run the whole routine.", actions: [] };
 }
 
 // ---- redesign (2026-12-10): live strip cells, step-tile results, the powder alert, auto phases ----
@@ -86,10 +86,10 @@ export type Tone = "" | "ok" | "warn" | "bad";
 
 /** One piston/recoater cell of the live strip. A position is only trusted once the axis is homed
  *  (incremental drives read ~0 after power-on), and an unknown reading is a dash, never 0. */
-export function axisCell(pos: number | null | undefined, referenced: boolean | null | undefined): { value: string; sub: string; tone: Tone } {
-  if (pos == null) return { value: "—", sub: "no reading", tone: "warn" };
-  if (referenced !== true) return { value: fmtMmAuto(pos), sub: "not homed — position not trusted", tone: "warn" };
-  return { value: fmtMmAuto(pos), sub: "homed", tone: "" };
+export function axisCell(pos: number | null | undefined, referenced: boolean | null | undefined): { value: string; sub: string; tone: Tone; tip: string } {
+  if (pos == null) return { value: "—", sub: "no reading", tone: "warn", tip: "The controller isn't reporting this axis." };
+  if (referenced !== true) return { value: fmtMmAuto(pos), sub: "not homed", tone: "warn", tip: "Not homed since power-on: the position isn't trusted until the axis is homed." };
+  return { value: fmtMmAuto(pos), sub: "homed", tone: "", tip: "" };
 }
 
 /** The full-width alert: only when the feed is VERIFIED short (homed and not enough). An

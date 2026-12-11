@@ -88,9 +88,10 @@ const REAL = JSON.parse(readFileSync(new URL("./fixtures/priming_20261210.json",
 const RS: Record<string, number> = REAL.priming.settings;
 
 test("axisCell shows the position and whether it is homed; unknown is a dash, never 0", () => {
-  assert.deepEqual(axisCell(12.345, true), { value: "12.35 mm", sub: "homed", tone: "" });
-  assert.deepEqual(axisCell(0, false), { value: "0 mm", sub: "not homed — position not trusted", tone: "warn" });
-  assert.deepEqual(axisCell(null, null), { value: "—", sub: "no reading", tone: "warn" });
+  // Short status for the crowded strip (2026-12-10 spacing pass); the why goes in the tooltip.
+  assert.deepEqual(axisCell(12.345, true), { value: "12.35 mm", sub: "homed", tone: "", tip: "" });
+  assert.deepEqual(axisCell(0, false), { value: "0 mm", sub: "not homed", tone: "warn", tip: "Not homed since power-on: the position isn't trusted until the axis is homed." });
+  assert.deepEqual(axisCell(null, null), { value: "—", sub: "no reading", tone: "warn", tip: "The controller isn't reporting this axis." });
 });
 
 test("powderAlert speaks only when the feed is verified short, and points at Open feed cavity", () => {
@@ -139,9 +140,9 @@ test("autoPhases lists the automatic routine in compile_priming_setup order from
   ]);
 });
 
-test("the idle status line names the Run priming button without pointing 'below' (it now sits beside the step)", () => {
+test("the idle status line is one word; the how-to moves to its tooltip (spacing pass)", () => {
   assert.deepEqual(primingStatusLine({ state: "idle", macro: null, reason: "", step_index: 0, n_steps: 0 }, true),
-    { tone: "idle", text: "ready · run each step, or Run priming for the whole routine", actions: [] });
+    { tone: "idle", text: "ready", tip: "Run each step, or switch to Automatic to run the whole routine.", actions: [] });
 });
 
 test("powderAlert after the thick precoats names only the print's need (the budget then excludes precoats + margin)", () => {
