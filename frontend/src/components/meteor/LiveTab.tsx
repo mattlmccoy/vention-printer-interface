@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { api, type MeteorHealth, type MeteorSafety, type MeteorSwaths } from "../../lib/api.ts";
 import type { EncoderLive } from "../../lib/encoder.ts";
 import { liveFigures } from "../../lib/meteor_figures.ts";
@@ -15,10 +15,10 @@ const toneColor = { ok: "var(--live)", warn: "var(--warn)", err: "var(--err)", "
 const clock = (t: number) => new Date(t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 const px = (v: number | null) => (v == null ? "—" : Math.round(v).toLocaleString());
 
-/** Meteor › Live: what the head is printing now and how it is — the former "Printhead live" and
- *  "Live swaths" tabs on one page. Each source is read once here and shared by the cards (the two
+/** Meteor › Printing: what the head is printing now and how it is — the former "Printhead live" and
+ *  "Live swaths" tabs on one page; `children` (the job queue) go in the side column above the events. Each source is read once here and shared by the cards (the two
  *  tabs used to poll swaths separately). Reads only; nothing here changes the machine. */
-export function LiveTab({ status }: { status: StatusPayload | null }) {
+export function LiveTab({ status, children }: { status: StatusPayload | null; children?: ReactNode }) {
   const [health, setHealth] = useState<MeteorHealth | null>(null);
   const [safety, setSafety] = useState<MeteorSafety | null>(null);
   const [swaths, setSwaths] = useState<MeteorSwaths | null>(null);
@@ -59,6 +59,7 @@ export function LiveTab({ status }: { status: StatusPayload | null }) {
         <div className="mtr-col">
           <EncoderLiveCard data={enc} err={encErr} />
           <HeadHealthCard health={health} safety={safety} swaths={swaths} />
+          {children}
           <JobEventsCard d={swaths} />
         </div>
       </div>
@@ -170,7 +171,7 @@ function HeadHealthCard({ health, safety, swaths }: { health: MeteorHealth | nul
           <span key={`v${c.key}`} className="v" style={{ color: toneColor[c.tone] }}>{c.value}</span>,
         ])}
       </div>
-      <p className="sub" style={{ marginTop: 12 }}>Temperatures, error rules and the watchdog are set in Health; mutes in Operate › Mute.</p>
+      <p className="sub" style={{ marginTop: 12 }}>Temperatures, error rules and the watchdog are set in Heads; mutes in Nozzles › Mute.</p>
     </div>
   );
 }
