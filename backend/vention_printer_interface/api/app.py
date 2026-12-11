@@ -2050,6 +2050,8 @@ def create_app(
         # reads back Meteor's Image X). Refuses the start if it can't, before any run is opened.
         placed = apply_placement_for_print()
         heads = _meteor_head_config()
+        for w in (heads or {}).get("drive_warnings") or []:
+            log.warning("print starting with an over-limit head voltage: %s", w)
         # Open the auto-log run BEFORE starting so the print's own start event lands in it.
         opened = False
         if app.state.auto_log and rec().active is None:
@@ -2152,10 +2154,13 @@ def create_app(
         this only reports whether the selected job's RIP output is present + complete there, so the
         operator never sweeps the printhead over a bed that will receive no binder."""
         svc: MeteorService | None = app.state.meteor
+        # Head voltages saved in Meteor's cfg that take an ASIC past its drive limit.
+        heads = _meteor_head_config()
+        drive = {"drive_warnings": (heads or {}).get("drive_warnings") or []}
         if svc is not None:
-            return {**svc.status(app.state.job).to_dict(), "remote_api": True}
+            return {**svc.status(app.state.job).to_dict(), "remote_api": True, **drive}
         adapter = HotFolderMeteorAdapter(list(jobs.roots))
-        return {**adapter.status(app.state.job).to_dict(), "remote_api": False}
+        return {**adapter.status(app.state.job).to_dict(), "remote_api": False, **drive}
 
     def meteor_svc() -> MeteorService:
         svc: MeteorService | None = app.state.meteor

@@ -94,6 +94,7 @@ export function PrintConfigurator({ status, gates, call, onStarted, ep }: {
   const mismatch = job && plan && plan.printing.n_layers !== job.layer_count;
   const LAYER_HEIGHTS = LAYER_HEIGHTS_MM;
   const meteorOff = plan ? meteorOffWarning(meteor, plan.meteor_control) : null;
+  const driveWarnings = meteor?.drive_warnings ?? [];
 
   const start = async () => {
     if (!plan) return;
@@ -110,7 +111,7 @@ export function PrintConfigurator({ status, gates, call, onStarted, ep }: {
     const primeRisk = primeOk ? "" : `\n\n⚠ Primed bed: ${ps?.reason ?? "the operator didn't report it"}. Start anyway?`;
     const risk = powder.tone === "ok" ? "" : "\n\n⚠ The powder budget isn't confirmed. Start anyway? A short feed stops the print safely when the powder runs out.";
     const off = meteorOffWarning(meteor, plan.meteor_control);
-    const offRisk = off ? `\n\n⚠ ${off}` : "";
+    const offRisk = (off ? `\n\n⚠ ${off}` : "") + driveWarnings.map((w) => `\n\n⚠ Head voltage: ${w}`).join("");
     // Paper mode: only the printhead moves over paper — no heater, powder or primed bed to confirm.
     const summary = plan.paper_mode
       ? `PAPER MODE — only the printhead moves\n${plan.printing.n_layers} printing layers · ~${fmtSecs(estimateDurationS(plan, minWait))}${offRisk}`
@@ -241,6 +242,11 @@ export function PrintConfigurator({ status, gates, call, onStarted, ep }: {
                     <button className="cta sm" onClick={async () => { if (dirty) await save(); window.location.hash = "priming"; }}>{prime?.state === "none" ? "Prime the bed →" : "Re-prime →"}</button>
                   </div>
                 )}
+                {!running && driveWarnings.map((w) => (
+                  <div key={w} className="errline" data-testid="drive-voltage-warning" data-tip="Each ASIC's drive voltage is the head voltage plus its row offset and trim. The Xaar Aquinox manual says it must never exceed 29 V. Lower it on the Meteor page (Waveforms) or in MetIndustrial Setup, then save.">
+                    ⚠ Head voltage: {w}
+                  </div>
+                ))}
                 {!running && meteorOff && (
                   <div className="warnline" data-testid="meteor-off-warning" style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
                     <span>⚠ {meteorOff}</span>

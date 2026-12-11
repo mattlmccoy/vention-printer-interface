@@ -189,3 +189,69 @@ def test_cfg_run_snapshot_records_waveform_palette_and_voltages(cfg_path: Path) 
     assert hd["channel_voltages"] == [26.813, 27.063, 27.75, 27.563]
     wf21.unlink()
     assert MeteorCfg.load(cfg_path).run_snapshot()["head_drivers"][0]["palette"] is None
+
+
+# The lab head's real offsets and trims (Test-Xaar-2002.cfg, HDC 1:1): row 1 runs +2.125 V offset
+# and +0.25 V on ASIC 0, so Vi may be at most 29 - 2.375 = 26.625 V (shown as 26.6 V).
+LAB_TRIMS = """\
+HeadVoltageAdj           = 2.125,2,1.625,1.375
+VoltageTrim0             = 0.25,-0.188,0.063,-0.125
+VoltageTrim7             = -0.313,0.25,-0.063,0.125
+"""
+
+
+def _lab_head(cfg_path: Path, vi: float) -> Path:
+    text = cfg_path.read_text().replace(
+        "HeadVoltageAdj           = 0.813,1.063,1.75,1.563\n", LAB_TRIMS)
+    text = text.replace("[HeadDriver1:1]\nHeadVoltage              = 26",
+                        f"[HeadDriver1:1]\nHeadVoltage              = {vi:g}")
+    cfg_path.write_text(text, encoding="utf-8")
+    return cfg_path
+
+
+def test_drive_limit_counts_row_offset_and_asic_trim(cfg_path: Path) -> None:
+    c = MeteorCfg.load(_lab_head(cfg_path, 26))
+    rows = c.row_offsets(1, 1)
+    assert [(r["row"], r["voffset"], r["ptrim"]) for r in rows] == [
+        (1, 2.125, 0.25), (2, 2.0, 0.25), (3, 1.625, 0.063), (4, 1.375, 0.125)]
+    d = c.drive_check(1, 1, 26)
+    assert d["max_vdd2"] == 28.375 and d["row"] == 1 and d["limit_v"] == 29.0
+    assert d["max_head_voltage"] == 26.6 and d["over"] is False
+    assert c.summary()["drive_warnings"] == [] and c.summary()["drive_limit_v"] == 29.0
+    assert plan_edit(c, {"head_drivers": [{"pcc": 1, "hdc": 1, "head_voltage": 26.6}]})
+    with pytest.raises(CfgEditError, match=r"29\.38 V .*29 V limit per ASIC\. Use 26\.6 V or less"):
+        plan_edit(c, {"head_drivers": [{"pcc": 1, "hdc": 1, "head_voltage": 27}]})
+    # A head driver with no offsets or trims may go up to the limit itself.
+    assert MeteorCfg.load(cfg_path).drive_check(1, 2, 14)["max_head_voltage"] == 29.0
+
+
+def test_over_limit_cfg_is_flagged_in_summary_and_run_record(cfg_path: Path) -> None:
+    c = MeteorCfg.load(_lab_head(cfg_path, 27))
+    (w,) = c.summary()["drive_warnings"]
+    assert w.startswith("HDC 1:1 at 27 V drives row 1 at 29.38 V (row 1 offset +2.125 V + ASIC "
+                        "trim +0.25 V)")
+    snap = c.run_snapshot()
+    assert snap["drive_warnings"] == [w]
+    assert snap["head_drivers"][0]["max_drive_v"] == 29.375
+    assert snap["head_drivers"][0]["drive_limit_v"] == 29.0
+
+
+def test_status_and_live_voltages_respect_the_drive_limit(
+        tmp_path: Path, fake: FakeMetPrint, cfg_path: Path) -> None:
+    _lab_head(cfg_path, 27)
+    app = create_app(
+        backend="none", experiments_root=tmp_path / "exp", poll_interval_s=0.05,
+        meteor_client=MeteorClient("127.0.0.1", fake.up_port, fake.dn_port, default_timeout=3),
+        meteor_cfg=cfg_path,
+    )
+    with TestClient(app) as c:
+        (w,) = c.get("/api/meteor/status").json()["drive_warnings"]
+        assert "29.38 V" in w
+        hi = {"1": {"1": "27.0,2.125,2,1.625,1.375,0,0,0"}}
+        r = c.put("/api/meteor/calibration", json={"sections": {"HeadVoltages": hi}})
+        assert r.status_code == 400 and "26.6 V or less" in r.json()["detail"]
+        assert not sent(fake, "UpdateCalibrationReq")
+        # Lower offsets in the same live edit make 27 V fine: 27 + 1.5 + 0.25 = 28.75 V.
+        ok = {"1": {"1": "27.0,1.5,1.5,1.5,1.375,0,0,0"}}
+        r = c.put("/api/meteor/calibration", json={"sections": {"HeadVoltages": ok}})
+        assert r.status_code == 200, r.json()

@@ -83,8 +83,10 @@ export function meteorOffWarning(meteor: { remote_api?: boolean } | null | undef
 
 /** One line per head driver for a run: which waveform and voltages the heads printed with,
  *  e.g. "HDC 1:1 · GC44-Aquinox6-7LCB · 27 V (29.1 / 29 / 28.6 / 28.4)". The per-channel numbers
- *  are the head voltage plus each channel's trim. [] for runs recorded before this existed. */
-export function runHeadsLines(heads: Array<{ pcc: number; hdc: number; waveform: string | null; head_voltage: number | null; voltage_adj: Array<number | null> }> | null | undefined): string[] {
+ *  are the head voltage plus each channel's trim. A run whose highest ASIC drive voltage was
+ *  over the printhead's limit ends with "· ⚠ 29.4 V over the 29 V limit". [] for runs recorded
+ *  before this existed. */
+export function runHeadsLines(heads: Array<{ pcc: number; hdc: number; waveform: string | null; head_voltage: number | null; voltage_adj: Array<number | null>; max_drive_v?: number | null; drive_limit_v?: number | null }> | null | undefined): string[] {
   if (!heads) return [];
   const n = (v: number) => String(Math.round(v * 10) / 10);
   return heads.map((h) => {
@@ -92,6 +94,24 @@ export function runHeadsLines(heads: Array<{ pcc: number; hdc: number; waveform:
     const v = h.head_voltage;
     const adj = (h.voltage_adj ?? []).filter((a): a is number => typeof a === "number");
     const ch = v != null && adj.some((a) => a !== 0) ? ` (${adj.map((a) => n(v + a)).join(" / ")})` : "";
-    return `HDC ${h.pcc}:${h.hdc} · ${wf} · ${v != null ? `${n(v)} V` : "? V"}${ch}`;
+    const over = h.max_drive_v != null && h.drive_limit_v != null && h.max_drive_v > h.drive_limit_v + 1e-9
+      ? ` · ⚠ ${h.max_drive_v.toFixed(2)} V over the ${h.drive_limit_v} V limit` : "";
+    return `HDC ${h.pcc}:${h.hdc} · ${wf} · ${v != null ? `${n(v)} V` : "? V"}${ch}${over}`;
   });
+}
+
+/** Highest drive voltage (Vi) the Meteor page lets an HDC be set to: the head type's range,
+ *  capped so no ASIC (Vi + row offset + ASIC trim) goes past the printhead's limit. */
+export function headVoltageMax(rangeHi: number, drive: { max_head_voltage: number | null } | null | undefined): number {
+  const cap = drive?.max_head_voltage;
+  return cap != null && cap < rangeHi ? cap : rangeHi;
+}
+
+/** Why an HDC's voltage is capped below the head type's range, e.g. "max 26.6 V: row 1 runs
+ *  +2.125 V offset +0.25 V trim above it, and each ASIC is limited to 29 V". null if not capped. */
+export function headVoltageCapNote(rangeHi: number, drive: { limit_v: number | null; row: number | null; voffset: number; ptrim: number; max_head_voltage: number | null } | null | undefined): string | null {
+  if (!drive || drive.max_head_voltage == null || drive.limit_v == null || drive.max_head_voltage >= rangeHi) return null;
+  const sgn = (x: number) => `${x >= 0 ? "+" : ""}${x}`;
+  const trim = drive.ptrim ? ` ${sgn(drive.ptrim)} V trim` : "";
+  return `max ${drive.max_head_voltage} V: row ${drive.row} runs ${sgn(drive.voffset)} V offset${trim} above it, and each ASIC is limited to ${drive.limit_v} V`;
 }
