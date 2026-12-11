@@ -28,6 +28,7 @@ from vention_printer_interface.meteor_remote import MeteorError, Operate, Sig
 from vention_printer_interface.meteor_remote.cfg import (
     CfgEditError,
     MeteorCfg,
+    drive_message,
     plan_edit,
     resolve_cfg_path,
 )
@@ -394,6 +395,31 @@ def build_meteor_router(
         return {"ok": True, "result": res}
 
     # ---------------------------------------------------------------- live calibration
+    def check_live_voltages(hv: Any) -> None:
+        """Refuse live head voltages ("Vi,off1,off2,off3,off4,...") that would take an ASIC past
+        the head's drive limit, counting the ASIC trims saved in the cfg. Skipped when this PC
+        can't read Meteor's cfg (the limit depends on its head type)."""
+        if not isinstance(hv, dict):
+            return
+        try:
+            c = cfg()
+        except HTTPException:
+            return
+        for pcc, hdcs in hv.items():
+            if not isinstance(hdcs, dict):
+                continue
+            for hdc, raw in hdcs.items():
+                try:
+                    vals = [float(x) for x in str(raw).split(",") if x.strip()]
+                    p, h = int(pcc), int(hdc)
+                except ValueError:
+                    continue
+                if not vals:
+                    continue
+                drive = c.drive_check(p, h, vals[0], offsets=vals[1:5] or None)
+                if drive["over"]:
+                    raise HTTPException(400, drive_message(p, h, vals[0], drive))
+
     @r.put("/calibration")
     def put_calibration(body: CalibrationBody) -> dict[str, Any]:
         """UpdateCalibrationReq: live voltage trims / missing nozzles / positions. Meteor
@@ -401,6 +427,7 @@ def build_meteor_router(
         bad = sorted(set(body.sections) - set(CALIBRATION_KEYS))
         if bad or not body.sections:
             raise HTTPException(400, f"sections must be among {CALIBRATION_KEYS} (got {bad})")
+        check_live_voltages(body.sections.get("HeadVoltages"))
         guard(body, "change calibration")
         res = call(lambda: svc().client.update_calibration(**body.sections))
         event_fn("meteor_calibration", {"sections": sorted(body.sections)})

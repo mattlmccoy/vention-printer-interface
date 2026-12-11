@@ -3,6 +3,19 @@
 Notable changes to the Vention Printer Interface. Versions follow semantic versioning; each entry
 corresponds to a tagged merge to `main`.
 
+## v0.47.0 — 2026-12-11
+
+### Added
+- **Head drive-voltage limit (29 V per ASIC).** The Xaar Aquinox manual gives each ASIC's drive
+  voltage as head voltage + row offset (`HeadVoltageAdj`) + ASIC trim (`VoltageTrim0–7`), and says it
+  must never exceed 29 V. VPI now works this out from Meteor's cfg:
+  - Meteor › Waveforms caps each head's voltage at the highest safe value (e.g. 26.6 V for the lab
+    head: row 1 runs +2.125 V offset +0.25 V trim) and refuses a save above it.
+  - Live voltage changes (calibration) are refused when they'd go past the limit.
+  - The Print page shows a red warning, also in the start confirmation, when the saved voltage is
+    already over; the operator log notes it at print start.
+  - Runs marks a print whose heads ran over the limit.
+
 ## v0.46.0 — 2026-12-11
 
 ### Added

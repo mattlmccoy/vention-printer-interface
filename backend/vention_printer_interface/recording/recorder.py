@@ -437,7 +437,8 @@ def _heads_summary(heads: Any) -> list[dict[str, Any]] | None:
     """The per-head-driver part of a run's ``meteor_heads`` record, for the Runs list."""
     if not isinstance(heads, dict) or not isinstance(heads.get("head_drivers"), list):
         return None
-    keep = ("pcc", "hdc", "waveform", "head_voltage", "voltage_adj", "palette")
+    keep = ("pcc", "hdc", "waveform", "head_voltage", "voltage_adj", "palette", "max_drive_v",
+            "drive_limit_v")
     return [{k: d.get(k) for k in keep} for d in heads["head_drivers"] if isinstance(d, dict)]
 
 

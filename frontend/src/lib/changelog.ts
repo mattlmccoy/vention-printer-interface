@@ -11,6 +11,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.47.0",
+    date: "2026-12-11",
+    changes: [
+      "Head voltage limit: Meteor › Waveforms caps each head so no ASIC (voltage + row offset + trim) passes the Aquinox's 29 V maximum, live changes over it are refused, and Print and Runs warn when a saved voltage is over.",
+    ],
+  },
+  {
     version: "0.46.0",
     date: "2026-12-11",
     changes: [

@@ -13,6 +13,7 @@ Editing is deliberately narrow:
 
 from __future__ import annotations
 
+import math
 import os
 import re
 import shutil
@@ -31,6 +32,13 @@ MAX_WAVEFORM_SLOT = 40
 # Head-type voltage limits from the Meteor tech notes (KPEX_HeadVoltage valid range).
 VOLTAGE_RANGE = {"Xaar200X": (15.0, 30.0)}
 DEFAULT_VOLTAGE_RANGE = (0.0, 60.0)
+# Highest drive voltage any one ASIC may see. Xaar Aquinox User Manual (XA-068415-PU, tables 7-5
+# and 7-8, section "High Voltage Power - VDD2"): VDD2(row, asic) = Vi + VOffset(row) +
+# VPTrim(row, asic), and "at no time should the VDD2 voltage exceed" 29 V. In Meteor's cfg, Vi is
+# [HeadDriverP:H] HeadVoltage, VOffset is [HeadP:H] HeadVoltageAdj (one per row) and VPTrim is
+# [HeadP:H] VoltageTrim0..7 (one line per ASIC, one value per row).
+VDD2_MAX = {"Xaar200X": 29.0}
+_N_ASICS = 8
 
 
 def registry_cfg_path() -> Path | None:
@@ -108,14 +116,70 @@ class MeteorCfg:
             if not m:
                 continue
             pcc, hdc = int(m.group(1)), int(m.group(2))
+            v = _float(sec.get("HeadVoltage", default_v))
             out.append({
                 "pcc": pcc, "hdc": hdc,
                 "used": f"{pcc}:{hdc}" in planes,
                 "waveform_idx": int(float(sec.get("WaveformFileIdx", default_wf))),
                 "waveform_explicit": "WaveformFileIdx" in sec,
-                "head_voltage": _float(sec.get("HeadVoltage", default_v)),
+                "head_voltage": v,
+                "drive": self.drive_check(pcc, hdc, v),
             })
         return sorted(out, key=lambda d: (d["pcc"], d["hdc"]))
+
+    def _head_value(self, pcc: int, hdc: int, key: str) -> str | None:
+        return (self.get(f"Head{pcc}:{hdc}", key) or self.get(f"Head{pcc}:{hdc}:1", key)
+                or self.get("DefaultParameterValues", key))
+
+    def row_offsets(self, pcc: int, hdc: int) -> list[dict[str, Any]]:
+        """Per nozzle row, the voltage added on top of Vi: the row's VOffset (HeadVoltageAdj)
+        and its highest ASIC PTrim (VoltageTrim0..7). One entry per row named in the cfg."""
+        adj = _floats(self._head_value(pcc, hdc, "HeadVoltageAdj"))
+        trims = [_floats(self._head_value(pcc, hdc, f"VoltageTrim{i}")) for i in range(_N_ASICS)]
+        n_rows = max([len(adj), *(len(t) for t in trims)], default=0)
+        rows = []
+        for r in range(n_rows):
+            off = adj[r] if r < len(adj) else (adj[0] if len(adj) == 1 else 0.0)
+            row_trims = [t[r] for t in trims if r < len(t)]
+            ptrim = max(row_trims, default=0.0)
+            rows.append({"row": r + 1, "voffset": off, "ptrim": ptrim,
+                         "total": round(off + ptrim, 4)})
+        return rows
+
+    def drive_check(self, pcc: int, hdc: int, vi: float | None,
+                    offsets: list[float] | None = None) -> dict[str, Any]:
+        """The highest per-ASIC drive voltage (VDD2) a head driver reaches at Vi, against the
+        head type's limit. ``offsets`` replaces the cfg's per-row VOffsets (a live calibration
+        edit sends its own); the ASIC trims always come from the cfg."""
+        rows = self.row_offsets(pcc, hdc)
+        if offsets is not None:
+            by_row = {r["row"]: r for r in rows}
+            rows = [{"row": i + 1, "voffset": o,
+                     "ptrim": by_row.get(i + 1, {}).get("ptrim", 0.0),
+                     "total": round(o + by_row.get(i + 1, {}).get("ptrim", 0.0), 4)}
+                    for i, o in enumerate(offsets)]
+        limit = VDD2_MAX.get(self.head_type)
+        worst = max(rows, key=lambda r: r["total"], default=None)
+        extra = worst["total"] if worst else 0.0
+        max_vdd2 = round(vi + extra, 3) if vi is not None else None
+        return {
+            "limit_v": limit,
+            "max_vdd2": max_vdd2,
+            "row": worst["row"] if worst else None,
+            "voffset": worst["voffset"] if worst else 0.0,
+            "ptrim": worst["ptrim"] if worst else 0.0,
+            # Highest Vi that keeps every ASIC at or under the limit, rounded down to 0.05 V.
+            "max_head_voltage": (math.floor((limit - extra) * 20 + 1e-9) / 20
+                                 if limit is not None else None),
+            "over": bool(limit is not None and max_vdd2 is not None and max_vdd2 > limit + 1e-9),
+        }
+
+    def drive_warnings(self) -> list[str]:
+        """One line per printing head driver whose saved Vi takes an ASIC past its limit."""
+        drivers = self.head_drivers()
+        used = [d for d in drivers if d["used"]] or drivers
+        return [drive_message(d["pcc"], d["hdc"], d["head_voltage"], d["drive"])
+                for d in used if d["drive"]["over"]]
 
     def summary(self) -> dict[str, Any]:
         vr = VOLTAGE_RANGE.get(self.head_type, DEFAULT_VOLTAGE_RANGE)
@@ -143,6 +207,8 @@ class MeteorCfg:
             ],
             "head_drivers": self.head_drivers(),
             "voltage_range": list(vr),
+            "drive_limit_v": VDD2_MAX.get(self.head_type),
+            "drive_warnings": self.drive_warnings(),
         }
 
     def run_snapshot(self) -> dict[str, Any]:
@@ -176,6 +242,9 @@ class MeteorCfg:
                 "voltage_adj": adj,
                 "channel_voltages": [round(v + a, 3) for a in adj if a is not None]
                 if v is not None else [],
+                # Highest per-ASIC drive voltage (Vi + row offset + ASIC trim) and its limit.
+                "max_drive_v": d["drive"]["max_vdd2"],
+                "drive_limit_v": d["drive"]["limit_v"],
             })
         return {
             "cfg_path": str(self.path),
@@ -184,6 +253,8 @@ class MeteorCfg:
             "head_type": self.head_type,
             "tickle_freq_hz": _float(self.get("System", "TickleFreqHz")),
             "head_drivers": out,
+            "drive_warnings": [drive_message(d["pcc"], d["hdc"], d["head_voltage"], d["drive"])
+                               for d in used if d["drive"]["over"]],
         }
 
     # ------------------------------------------------------------------ editing
@@ -206,6 +277,23 @@ def _float(v: str | None) -> float | None:
         return float(v) if v is not None else None
     except ValueError:
         return None
+
+
+def _floats(v: str | None) -> list[float]:
+    """``"2.125,2,1.625"`` -> [2.125, 2.0, 1.625]; unreadable entries count as 0."""
+    if not v:
+        return []
+    return [_float(x.strip()) or 0.0 for x in v.split(",")]
+
+
+def drive_message(pcc: int, hdc: int, vi: float | None, drive: dict[str, Any]) -> str:
+    """Why a head voltage is too high, in the operator's terms."""
+    parts = f"row {drive['row']} offset {drive['voffset']:+g} V"
+    if drive["ptrim"]:
+        parts += f" + ASIC trim {drive['ptrim']:+g} V"
+    return (f"HDC {pcc}:{hdc} at {vi:g} V drives row {drive['row']} at {drive['max_vdd2']:.2f} V "
+            f"({parts}), over the printhead's {drive['limit_v']:g} V limit per ASIC. Use "
+            f"{drive['max_head_voltage']:g} V or less.")
 
 
 def _plane_heads(cfg: MeteorCfg) -> set[str]:
@@ -331,6 +419,9 @@ def plan_edit(cfg: MeteorCfg, body: dict[str, Any]) -> list[tuple[str, str, str]
             v = float(d["head_voltage"])
             if not lo <= v <= hi:
                 raise CfgEditError(f"head voltage {v} V outside {lo}–{hi} V for {ht}")
+            drive = cfg.drive_check(pcc, hdc, v)
+            if drive["over"]:
+                raise CfgEditError(drive_message(pcc, hdc, v, drive))
             changes.append((sec, "HeadVoltage", f"{v:g}"))
     if body.get("tickle_freq_hz") is not None:
         f = int(body["tickle_freq_hz"])

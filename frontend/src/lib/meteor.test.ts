@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { compilePrint, DEFAULT_PLAN, PRINTHEAD, validate, type PrintSettings } from "./print_settings.ts";
-import { cleanFires, cleanMeteorMessage, headTargets, formatMissing, formatVoltages, meteorOffWarning, parseMissing, parseVoltages, runHeadsLines, spitDurationS, spitMode, voltageLabels } from "./meteor.ts";
+import { cleanFires, cleanMeteorMessage, headTargets, formatMissing, formatVoltages, headVoltageCapNote, headVoltageMax, meteorOffWarning, parseMissing, parseVoltages, runHeadsLines, spitDurationS, spitMode, voltageLabels } from "./meteor.ts";
 
 test("spit button mode follows the print state", () => {
   assert.equal(spitMode(null, false), "idle");
@@ -106,4 +106,19 @@ test("a run's head line names the waveform and the per-channel voltages", () => 
     ["HDC 1:1 · GC44-Aquinox6-7LCB · 27 V (29.1 / 29 / 28.6 / 28.4)"]);
   assert.deepEqual(runHeadsLines([{ pcc: 1, hdc: 2, waveform: null, head_voltage: 21, voltage_adj: [0, 0] }]),
     ["HDC 1:2 · waveform ? · 21 V"]);
+  assert.deepEqual(runHeadsLines([{ pcc: 1, hdc: 1, waveform: "HL03-Aquinox6-7LCB-CONFIDENTIAL.txt", head_voltage: 27, voltage_adj: [0, 0], max_drive_v: 29.375, drive_limit_v: 29 }]),
+    ["HDC 1:1 · HL03-Aquinox6-7LCB · 27 V · ⚠ 29.38 V over the 29 V limit"]);
+  assert.deepEqual(runHeadsLines([{ pcc: 1, hdc: 1, waveform: null, head_voltage: 26, voltage_adj: [0], max_drive_v: 28.375, drive_limit_v: 29 }]),
+    ["HDC 1:1 · waveform ? · 26 V"]);
+});
+
+test("the Meteor page caps a head's voltage where an ASIC would pass its drive limit", () => {
+  const drive = { limit_v: 29, row: 1, voffset: 2.125, ptrim: 0.25, max_head_voltage: 26.6 };
+  assert.equal(headVoltageMax(30, drive), 26.6);
+  assert.equal(headVoltageMax(30, { max_head_voltage: 31 }), 30);
+  assert.equal(headVoltageMax(30, undefined), 30);
+  assert.equal(headVoltageCapNote(30, drive), "max 26.6 V: row 1 runs +2.125 V offset +0.25 V trim above it, and each ASIC is limited to 29 V");
+  assert.equal(headVoltageCapNote(30, { ...drive, ptrim: 0 }), "max 26.6 V: row 1 runs +2.125 V offset above it, and each ASIC is limited to 29 V");
+  assert.equal(headVoltageCapNote(30, { ...drive, max_head_voltage: 30 }), null);
+  assert.equal(headVoltageCapNote(30, null), null);
 });

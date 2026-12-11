@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { api, type MeteorCalibration, type MeteorCfg, type MeteorOverview, type MeteorSafety, type MeteorTelemetry } from "../../lib/api.ts";
-import { cleanMeteorMessage, formatMissing, formatVoltages, headTargets, parseMissing, parseVoltages, voltageLabels } from "../../lib/meteor.ts";
+import { api, type MeteorCalibration, type MeteorCfg, type MeteorCfgHdc, type MeteorOverview, type MeteorSafety, type MeteorTelemetry } from "../../lib/api.ts";
+import { cleanMeteorMessage, formatMissing, formatVoltages, headTargets, headVoltageCapNote, headVoltageMax, parseMissing, parseVoltages, voltageLabels } from "../../lib/meteor.ts";
 import type { Gates } from "../../lib/format.ts";
 import type { StatusPayload } from "../../lib/telemetry.ts";
 import { MuteCard } from "../meteor/MuteCard.tsx";
@@ -461,7 +461,10 @@ function WaveformCard({ cfg, busy, onSaved, canRestart }: { cfg: MeteorCfg | nul
     if (r.head_voltage != null && r.head_voltage !== d.head_voltage) out.head_voltage = r.head_voltage;
     return Object.keys(out).length > 2 ? [out] : [];
   });
-  const badV = Object.values(rows).some((r) => r.head_voltage != null && (r.head_voltage < lo || r.head_voltage > hi));
+  // Per HDC the ceiling is the head type's range, or lower where a row's offset + ASIC trim
+  // would take an ASIC past the printhead's drive limit (29 V for the Aquinox).
+  const vMax = (d: MeteorCfgHdc) => headVoltageMax(hi, d.drive);
+  const badV = used.some((d) => { const r = rows[`${d.pcc}:${d.hdc}`]; return r?.head_voltage != null && (r.head_voltage < lo || r.head_voltage > vMax(d)); });
   const save = (label: string, body: Parameters<typeof api.meteorSetConfig>[0]) =>
     run(label, () => api.meteorSetConfig(body).then((r) => { onSaved(r); setSaved(r.backup ?? ""); }), () => `${label} — saved to ${cfg.path.split(/[\\/]/).pop()}.`);
   const wfName = (i: number) => cfg.waveforms.find((w) => w.idx === i)?.name ?? `#${i}`;
@@ -483,16 +486,18 @@ function WaveformCard({ cfg, busy, onSaved, canRestart }: { cfg: MeteorCfg | nul
                     {cfg.waveforms.map((w) => <option key={w.idx} value={w.idx}>#{w.idx} · {w.name.replace(/\.txt$/, "")}</option>)}
                   </select>
                 </Field>
-                <Field label={`Drive voltage (${lo}–${hi} V)`}>
-                  <NumIn value={r.head_voltage} min={lo} max={hi} step={0.1} width={92} className={r.head_voltage !== d.head_voltage ? "dirty" : ""}
+                <Field label={`Drive voltage (${lo}–${vMax(d)} V)`}>
+                  <NumIn value={r.head_voltage} min={lo} max={vMax(d)} step={0.1} width={92} className={r.head_voltage !== d.head_voltage ? "dirty" : ""}
                     onChange={(v) => setRows({ ...rows, [k]: { ...r, head_voltage: v } })} />
                 </Field>
               </div>
+              {headVoltageCapNote(hi, d.drive) && <div className="mtr-note" style={{ marginTop: 6 }} data-testid="drive-cap-note">{headVoltageCapNote(hi, d.drive)}.</div>}
+              {d.drive?.over && <div className="mtr-why" style={{ marginTop: 6 }} data-testid="drive-over">Saved now at {d.head_voltage} V, row {d.drive.row} reaches {d.drive.max_vdd2?.toFixed(2)} V, over the {d.drive.limit_v} V limit. Lower it and save.</div>}
             </div>
           );
         })}
       </div>
-      {badV && <div className="mtr-why" style={{ marginTop: 10 }}>Drive voltage must be {lo}–{hi} V for {cfg.head_type}.</div>}
+      {badV && <div className="mtr-why" style={{ marginTop: 10 }}>Drive voltage must be {lo} V or more and at most the maximum shown for each HDC ({cfg.head_type}).</div>}
       <div className="mtr-btns">
         <ConfirmButton tone="primary" label="Save" yes="Save" disabled={busy || badV || changes.length === 0}
           confirm={`Write ${changes.map((c) => `HDC ${c.pcc}:${c.hdc}${c.waveform_idx ? ` → ${wfName(c.waveform_idx)}` : ""}${c.head_voltage != null ? ` ${c.head_voltage} V` : ""}`).join(", ")}?`}

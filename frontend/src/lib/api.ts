@@ -112,7 +112,9 @@ export interface OffloadPlanRow { run: string; at_dest: boolean }
 export interface OffloadJob { state: "idle" | "running" | "done" | "cancelled" | "error"; mode?: "copy" | "move"; dest?: string; progress?: { runs_done: number; runs_total: number; current: string; file_done: number; file_total: number }; files_copied?: number; files_skipped?: number; errors?: string[] }
 export interface TimingConfig { print_min_wait_s: number; print_poll_interval_s: number; defaults: { print_min_wait_s: number; print_poll_interval_s: number } }
 export interface Discovery { candidates: Array<{ backend: string; ip: string | null; label?: string; reachable: boolean }>; connected: { backend: string } }
-export interface MeteorStatus { backend: string; available: boolean; ready: boolean; job_name: string | null; layers_ready: number; layers_expected: number; detail: string; remote_api?: boolean }
+export interface MeteorStatus { backend: string; available: boolean; ready: boolean; job_name: string | null; layers_ready: number; layers_expected: number; detail: string; remote_api?: boolean;
+  /** Head voltages saved in Meteor's cfg that drive an ASIC past the printhead's limit. */
+  drive_warnings?: string[] }
 // Meteor Remote API control page — see backend control/meteor_service.py + api/meteor_routes.py.
 export interface MeteorSpitRec { t: number; layer: number | null; count: number; reason: string; position_mm: number }
 export interface MeteorTelemetry {
@@ -156,12 +158,15 @@ export interface MeteorSwaths {
   events: Array<{ t: number; jobid: string; state: string }>; now: number;
 }
 export interface MeteorCfgWaveform { idx: number; path: string; name: string; exists: boolean }
-export interface MeteorCfgHdc { pcc: number; hdc: number; used: boolean; waveform_idx: number; waveform_explicit: boolean; head_voltage: number | null }
+/** Highest per-ASIC drive voltage (Vi + row offset + ASIC trim) vs the printhead's limit. */
+export interface MeteorDrive { limit_v: number | null; max_vdd2: number | null; row: number | null; voffset: number; ptrim: number; max_head_voltage: number | null; over: boolean }
+export interface MeteorCfgHdc { pcc: number; hdc: number; used: boolean; waveform_idx: number; waveform_explicit: boolean; head_voltage: number | null; drive?: MeteorDrive }
 export interface MeteorCfg {
   path: string; modified: number; head_type: string; pcc_type: string | null; scanning: string | null;
   tickle_freq_hz: number | null; tickle_enabled: string | null; xdpi: number | null; bits_per_pixel: number | null;
   force_immediate_voltage_update: string | null; auto_spit: { active: string | null; seconds: number | null; count: number | null };
   plane_heads: string[]; waveforms: MeteorCfgWaveform[]; head_drivers: MeteorCfgHdc[]; voltage_range: [number, number];
+  drive_limit_v?: number | null; drive_warnings?: string[];
   editable?: boolean; backup?: string; restart_required?: boolean;
 }
 export interface MeteorCfgEdit {
@@ -213,7 +218,7 @@ export interface VisionDevicesResponse { devices: VisionDevice[]; camera_access:
 // GET/PUT /api/vision/roles body/response shape: a stable_id -> role ("overview"/"science") map.
 export interface RunMeta { run: string; complete: boolean; status?: string; size_bytes: number; name?: string; notes?: string; started_at?: string | number | null; layer_count?: number | null; duration_s?: number | null; capture_count?: number | null; job_folder?: string | null; job_name?: string | null; locations?: string[]; meteor_heads?: RunHeadDriver[] | null }
 // One head driver's setup as Meteor's cfg had it when the print started (runs from 0.42.0).
-export interface RunHeadDriver { pcc: number; hdc: number; waveform: string | null; head_voltage: number | null; voltage_adj: Array<number | null>; palette: number[] | null }
+export interface RunHeadDriver { pcc: number; hdc: number; waveform: string | null; head_voltage: number | null; voltage_adj: Array<number | null>; palette: number[] | null; max_drive_v?: number | null; drive_limit_v?: number | null }
 // Lane A dimensional analysis — GET/POST /api/analysis/{run}/dimensional (see backend
 // vention_printer_interface/analysis/dimensional.py DimensionalReport). Non-"ok" statuses are
 // honest 200 reports with features:{} and compensation:null — never fabricated metrics.
