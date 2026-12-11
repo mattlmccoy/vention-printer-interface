@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, type MeteorSafety } from "../../lib/api.ts";
-import { mutedParts } from "../../lib/mute.ts";
+import { mutedParts, muteLine } from "../../lib/mute.ts";
 import { Toggle } from "../Toggle.tsx";
 import { ConfirmButton, Result, useAction } from "./ui.tsx";
 import { useTabActive } from "./tabActive.ts";
@@ -36,7 +36,7 @@ export function MuteCard({ busy, onChanged }: { busy: boolean; onChanged?: () =>
   return (
     <div className="mtr-card">
       <h3>Mute</h3>
-      <p className="sub">A muted part prints blank, even mid-print, until you unmute it. Use it to stop a bad row pair from printing.</p>
+      <p className="sub">A muted part prints blank, even mid-print, until you unmute it. Heads fold up; open one to mute its rows.</p>
       {heads.map(([pcc, hdc, head]) => {
         const m = mutedParts(s, pcc, hdc, head);
         const row = (part: "rows12" | "rows34", label: string) => (
@@ -44,8 +44,8 @@ export function MuteCard({ busy, onChanged }: { busy: boolean; onChanged?: () =>
             confirm={confirm(!m[part])} onConfirm={() => mute(pcc, hdc, head, part, !m[part])} />
         );
         return (
-          <div className="mtr-sect" key={`${pcc}:${hdc}:${head}`}>
-            <div className="t">Head {head} · HDC {pcc}:{hdc} {(m.rows12 || m.rows34) && <span className="chip warn">muted</span>}</div>
+          <details className="mtr-fold" key={`${pcc}:${hdc}:${head}`} open={m.rows12 || m.rows34}>
+            <summary>Head {head} · HDC {pcc}:{hdc} — <span className={m.rows12 || m.rows34 ? "warn" : ""}>{muteLine(m)}</span></summary>
             <div className="mtr-row">
               {row("rows12", "rows 1–2")}
               {row("rows34", "rows 3–4")}
@@ -54,7 +54,7 @@ export function MuteCard({ busy, onChanged }: { busy: boolean; onChanged?: () =>
                   onConfirm={() => mute(pcc, hdc, head, "all", true)} />
               )}
             </div>
-          </div>
+          </details>
         );
       })}
       {anyMuted && (

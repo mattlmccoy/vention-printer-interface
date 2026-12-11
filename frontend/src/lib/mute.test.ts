@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mutedParts, mutedSummary } from "./mute.ts";
+import { mutedParts, mutedSummary, muteLine } from "./mute.ts";
 import type { MeteorSafety } from "./api.ts";
 
 const none: MeteorSafety = { estop_stops_head: false, muted: [], last_estop: null };
@@ -27,4 +27,12 @@ test("banner text names what prints blank", () => {
     mutedSummary({ ...none, muted: [{ pcc: 1, hdc: 1, whole_board: true, parts: [] }] }),
     "Printing blank: the whole of HDC 1:1 (set by E-STOP).",
   );
+});
+
+// Mute folds to one line per head (2026-12-11): the summary says what is muted.
+test("muteLine names what is muted on a head", () => {
+  assert.equal(muteLine({ rows12: false, rows34: false }), "nothing muted");
+  assert.equal(muteLine({ rows12: true, rows34: false }), "rows 1–2 muted");
+  assert.equal(muteLine({ rows12: false, rows34: true }), "rows 3–4 muted");
+  assert.equal(muteLine({ rows12: true, rows34: true }), "whole head muted");
 });

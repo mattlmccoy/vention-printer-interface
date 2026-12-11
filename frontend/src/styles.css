@@ -1037,3 +1037,9 @@ button.small { height: 34px; padding: 0 12px; border: 1px solid var(--line-contr
 .quick-actions button.small.danger { border-color: var(--err); color: var(--err); }
 .quick-actions button.small.warn { border-color: var(--warn); color: var(--warn); }
 .print-view > .quick-actions { padding: 8px 10px; margin: 16px 32px 0; }
+
+/* Mute folds per head (2026-12-11) */
+.mtr-fold { border-top: 1px solid var(--line); padding: 8px 0; }
+.mtr-fold summary { cursor: pointer; font: 12px var(--font-mono); color: var(--label); }
+.mtr-fold summary .warn { color: var(--warn); }
+.mtr-fold[open] summary { margin-bottom: 6px; }
