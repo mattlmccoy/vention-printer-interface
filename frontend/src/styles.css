@@ -1026,3 +1026,9 @@ button.small { height: 34px; padding: 0 12px; border: 1px solid var(--line-contr
 .plc-other { margin-top: 16px; border-top: 1px solid var(--line); padding-top: 10px; }
 .plc-other > summary { cursor: pointer; font: 12px var(--font-mono); color: var(--muted); }
 .plc-other .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+/* Quick actions strip (2026-12-10): same place, same four buttons on Print, Priming, Control, Meteor */
+.quick-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg-deep); }
+.quick-actions .k { font: 10.5px var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--faint); margin-right: 4px; }
+.quick-actions .from { margin-left: auto; font-size: 11.5px; color: var(--faint); }
+.print-view > .quick-actions { padding: 8px 10px; margin: 16px 32px 0; }

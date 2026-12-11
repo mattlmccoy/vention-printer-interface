@@ -8,6 +8,7 @@ import { autoPhases, axisCell, powderAlert, primingBudget, primingStatusLine, st
 import type { PrimeStatus } from "../../lib/print_flow.ts";
 import { PrimingFields, usePriming } from "../PrimingPanel.tsx";
 import type { Call } from "./types.ts";
+import { QuickActions } from "../QuickActions.tsx";
 
 /** Priming tab (layout: design/2026-12-10-priming/mockup.html). Top to bottom:
  *  1. a live strip — feed powder (have vs need), the three axes, the primed bed, the macro state
@@ -164,6 +165,7 @@ export function PrimingView({ status, gates, call, onJob, onPrint }: { status: S
 
   return (
     <div className="view fixed-page priming-view">
+      <QuickActions gates={gates} call={call} />
       <div className="pr-head">
         <h2>Priming</h2>
         <span className="pr-job">

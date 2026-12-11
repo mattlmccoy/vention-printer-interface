@@ -23,6 +23,7 @@ import { osFromPlatform, type Os } from "../../lib/update.ts";
 import type { Call } from "./types.ts";
 import { TabActive } from "../meteor/tabActive.ts";
 import { METEOR_TABS, meteorTab, type MeteorTab as Tab } from "../../lib/meteor_tabs.ts";
+import { QuickActions } from "../QuickActions.tsx";
 
 // 4 tabs around what the operator does (was Live / Operate / Health / Nozzles / Setup):
 // Printing = live printhead + job queue; Nozzles = clear nozzles, mute, coverage, missing nozzles;
@@ -35,7 +36,7 @@ const clock = (t: number) => new Date(t * 1000).toLocaleTimeString([], { hour: "
 /** Meteor control: printhead status, nozzle clearing (spit / clean), head + queue controls, live
  *  voltage trims and nozzle compensation, waveform/cfg setup. All through the operator
  *  (vpi-serve --meteor-host), which interlocks every spit and blocks risky actions mid-print. */
-export function MeteorView({ status, gates, base = "" }: { status: StatusPayload | null; gates: Gates; call: Call; base?: string }) {
+export function MeteorView({ status, gates, call, base = "" }: { status: StatusPayload | null; gates: Gates; call: Call; base?: string }) {
   const [tab, setTab] = useState<Tab>(() => meteorTab(null));
   // Tabs already opened stay mounted (hidden) so switching back doesn't reload them or lose their
   // state; their polling pauses while hidden (TabActive).
@@ -110,6 +111,7 @@ export function MeteorView({ status, gates, base = "" }: { status: StatusPayload
   const targets = headTargets(cfg?.head_drivers ?? []);
   return (
     <div className="mtr" ref={pageRef}>
+      <QuickActions gates={gates} call={call} />
       <div className="mtr-head">
         <h2>Meteor control</h2>
         {busy && <span className="chip warn">print in progress</span>}

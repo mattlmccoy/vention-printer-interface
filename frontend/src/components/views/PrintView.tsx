@@ -13,6 +13,7 @@ import { PlacementCard } from "../PlacementCard.tsx";
 import { parseCaptures, type Capture } from "../../lib/vision.ts";
 import { layerAccuracySummary, parseLayerAccuracy, type LayerAccuracy } from "../../lib/motion.ts";
 import type { Call } from "./types.ts";
+import { QuickActions } from "../QuickActions.tsx";
 
 const CMP_STAGES = ["pre_jet", "post_jet", "post_heat"] as const;
 const CMP_STAGE_LABEL: Record<string, string> = { pre_jet: "pre-jet", post_jet: "post-jet", post_heat: "post-heat" };
@@ -160,6 +161,7 @@ export function PrintView({ status, gates, call, base, onJob, onRuns, onMeteor }
 
   return (
     <div className="view print-view">
+      <QuickActions gates={gates} call={call} />
       {/* command strip — state, progress, primary actions (always) */}
       <div className="cmdbar">
         <span className={`state-pill ${stateCls}`}>{label}</span>

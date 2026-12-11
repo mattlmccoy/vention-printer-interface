@@ -4,6 +4,7 @@ import { JOG_STEPS } from "../../lib/console.ts";
 import { fmtAccel, fmtSecs, fmtSpeed, gantryJogLabels, tri, type Gates } from "../../lib/format.ts";
 import { AXIS_NAMES, GANTRY_HOME_SIDE, type AxisNo, type StatusPayload } from "../../lib/telemetry.ts";
 import type { Call } from "./types.ts";
+import { QuickActions } from "../QuickActions.tsx";
 
 const SW: Record<AxisNo, string> = { 1: "sw-part", 2: "sw-feed", 3: "sw-ph", 4: "sw-rc" };
 
@@ -57,6 +58,7 @@ export function ControlView({ status, gates, call, gantryStep, pistonStep, setGa
   const stepper = (v: number, set: (s: number) => void) => <div className="stepper" style={{ marginBottom: 8 }}>step {JOG_STEPS.map((s) => <button key={s} className={s === v ? "on" : ""} onClick={() => set(s)}>{s} mm</button>)}</div>;
   return (
     <div className="view fixed-page control-view">
+      <QuickActions gates={gates} call={call} />
       <div className="sec-h">axes</div>
       {/* 2×2 banner layout: gantries on top (printhead left, recoater right), pistons below
           (feed left, build right) — printhead TL, recoater TR, feed BL, build BR. */}

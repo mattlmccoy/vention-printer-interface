@@ -3,6 +3,26 @@
 Notable changes to the Vention Printer Interface. Versions follow semantic versioning; each entry
 corresponds to a tagged merge to `main`.
 
+## v0.45.0 — 2026-12-10
+
+### Changed
+- **Meteor is 4 tabs around what you do: Printing, Nozzles, Heads, Setup.** Printing is the default.
+  - **Printing:** live printing, plus the job queue.
+  - **Nozzles:** clear nozzles (spit / clean / auto-spit), mute, coverage and missing nozzles.
+  - **Heads:** health, plus head power and tickle.
+  - **Setup:** waveforms, head voltages, encoder vs gantry, system, outputs.
+  - The same 104 controls before and after. Old tab names map to the new ones (`meteorTab`).
+- **Placement in the cylinder:**
+  - The one-time calibration moved from Print to **Settings › Calibration › Placement in the cylinder**. It is written as plain steps: jog the nozzle line over the cylinder's front edge, press "That's the edge", and optionally check on paper and correct. "Correct after a test" and "Type it in" are under "Other ways".
+  - Print shows one line ("centred · 19.5 mm in · Meteor matches"), with the per-job controls folded under "change for this job".
+  - The Settings row shows "Calibrated · 355 mm" or "Not calibrated".
+
+### Added
+- **Quick actions on Print, Priming, Control and Meteor:** Spit ×N, Clean T s, Park at spittoon, Home printhead.
+  - Spit and clean park the head first and go through the normal spittoon interlock.
+  - The strip is locked during a print.
+  - The count and clean time are the values the Meteor › Nozzles card last used (remembered in this browser).
+
 ## v0.44.0 — 2026-12-10
 
 ### Added

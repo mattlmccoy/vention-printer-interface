@@ -11,6 +11,15 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.45.0",
+    date: "2026-12-10",
+    changes: [
+      "Meteor is 4 tabs: Printing, Nozzles, Heads, Setup.",
+      "Placement calibration moved to Settings › Calibration (plain steps); Print shows one placement line.",
+      "Quick actions (spit, clean, park at spittoon, home printhead) on Print, Priming, Control and Meteor.",
+    ],
+  },
+  {
     version: "0.44.0",
     date: "2026-12-10",
     changes: [
