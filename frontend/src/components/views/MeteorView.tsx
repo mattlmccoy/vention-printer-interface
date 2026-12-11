@@ -186,7 +186,7 @@ function NozzlesTab({ base, cal, cfg, busy, onSaved, figs, onMuted, clear, ep }:
   return (<>
     <KeyFigures figs={[...figs, ...nozzleFigures({ cal, headType: cfg?.head_type ?? null, usage })]} />
     <Board key={ep.epoch} page="meteor-nozzles" editing={ep.editing}
-      defaults={[["clear", "missing"], ["mute", "coverage"]]}
+      defaults={[["clear", "coverage"], ["mute", "missing"]]}  /* ~1,520 │ 1,300 px with Mute folded */
       items={{
         clear,
         missing: <MissingNozzlesCard cal={cal} busy={busy} onSaved={onSaved} />,

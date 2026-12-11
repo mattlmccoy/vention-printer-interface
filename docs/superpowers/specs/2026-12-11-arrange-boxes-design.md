@@ -28,7 +28,7 @@ looks, page by page.
 | Page | Columns | Default (left │ right) |
 |---|---|---|
 | Meteor › Printing | 2 | Now printing, Swaths, Queue, Job events │ Encoder vs gantry, Head health |
-| Meteor › Nozzles | 2 | Clear nozzles, Missing nozzles │ Mute (folded), Nozzle coverage |
+| Meteor › Nozzles | 2 | Clear nozzles, Nozzle coverage │ Mute (folded), Missing nozzles — *changed from the mockup after measuring: folded Mute is still 1,149 px (16 heads + the E-STOP option), so this split is ~1,520 │ 1,300 px vs 880 │ 1,940* |
 | Meteor › Heads | 2 | Heads, PrintEngine errors │ Printhead, Temperature, Rules, Head-power watchdog |
 | Meteor › Setup | 2 | Waveforms, Encoder vs gantry calibration, System │ Head voltages, Outputs |
 | Print (configure) | 2 | Powder stack │ Job → motion, Start |
