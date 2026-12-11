@@ -4,6 +4,13 @@
 // "cameras" is an auxiliary view (live/science imagery + calibration), appended last.
 export const VIEWS = ["control", "meteor", "job", "priming", "print", "runs", "analysis", "cameras", "settings"] as const;
 export type View = (typeof VIEWS)[number];
+/** The build sequence, in the order the BUILD tab group shows it. */
+export const BUILD_SEQUENCE = ["job", "priming", "print"] as const satisfies readonly View[];
+/** The page a build page's "next" button goes to, or null at the end (or off the sequence). */
+export function buildNext(v: View): View | null {
+  const i = (BUILD_SEQUENCE as readonly View[]).indexOf(v);
+  return i >= 0 && i < BUILD_SEQUENCE.length - 1 ? BUILD_SEQUENCE[i + 1] : null;
+}
 export const JOG_STEPS = [0.1, 1, 5, 10, 100] as const;
 export interface ModuleSize { w: number; h: number }
 export interface ConsoleState {

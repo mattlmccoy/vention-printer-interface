@@ -127,6 +127,9 @@ class MeteorService:
         # Called with (cad_layer, MetIndustrialSwathDetailsAck) after each confirmed layer, so
         # the run keeps Meteor's swath list for the print check. Never faults the print.
         self.swath_sink: Callable[[int, dict[str, Any]], None] | None = None
+        # Jobs MetIndustrial refused swath details for (not a scanning job): it logs every refusal,
+        # so ask once per job and reuse the answer — per confirmed page and per Live tab poll.
+        self._swath_refused: dict[str, dict[str, Any]] = {}
 
     # ------------------------------------------------------------------ connection
     @property
@@ -433,12 +436,22 @@ class MeteorService:
             pass
         return out
 
+    def _swath_details(self, jobid: str) -> dict[str, Any]:
+        """MetIndustrialSwathDetailsReq, asked at most once per job that Meteor refuses."""
+        if jobid in self._swath_refused:
+            return self._swath_refused[jobid]
+        sd = self.client.swath_details(jobid)
+        result = sd.get("result")
+        if result not in (None, "Success"):
+            self._swath_refused[jobid] = sd
+        return sd
+
     def _record_swaths(self, layer: int) -> None:
         jobid = self.adapter.jobid
         if self.swath_sink is None or not jobid:
             return
         try:
-            self.swath_sink(layer, self.client.swath_details(jobid))
+            self.swath_sink(layer, self._swath_details(jobid))
         except Exception as exc:  # noqa: BLE001 - bookkeeping must never fault a print
             log.warning("could not record swaths for layer %s: %s", layer, exc)
 
@@ -523,7 +536,7 @@ class MeteorService:
             "swaths": [], "swaths_required": None, "swath_result": None,
         }
         if jobid:
-            sd = self.client.swath_details(jobid)
+            sd = self._swath_details(jobid)
             out["swath_result"] = sd.get("result")
             out["swaths"] = [normalize_swath(i, s) for i, s in enumerate(sd.get("swaths") or [])
                              if isinstance(s, dict)]

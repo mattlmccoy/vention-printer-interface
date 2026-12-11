@@ -11,6 +11,15 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.42.1",
+    date: "2026-12-10",
+    changes: [
+      "Jog buttons show their step (\"◀ 10 mm\") instead of \"home\", and the real Home button now says \"⌂ Home\".",
+      "After choosing a job, Next goes to Priming (it skipped straight to Print).",
+      "Fewer harmless MetIndustrial error lines during a Meteor-controlled print (swath details are asked once per job; a finished job isn't deleted twice).",
+    ],
+  },
+  {
     version: "0.42.0",
     date: "2026-12-09",
     changes: [

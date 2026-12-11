@@ -224,7 +224,7 @@ function Piston({ axis, name, field, status, ok, call, plan, onPlan }: {
       <div className="jog" style={{ marginTop: 8 }}>
         <button disabled={!ok} onClick={() => jog(-1)}>▲ UP</button>
         <button disabled={!ok} onClick={() => jog(1)}>▼ DOWN</button>
-        <button className="home" disabled={!ok} data-tip={`home the ${name} piston — EJECTS POWDER (drives it fully up / flush)`} onClick={home}>⌂</button>
+        <button className="home" disabled={!ok} data-tip={`home the ${name} piston — EJECTS POWDER (drives it fully up / flush)`} onClick={home}>⌂ Home</button>
       </div>
       <div className="actions" style={{ marginTop: 10 }}>
         <button className="cta primary" disabled={!ok || typeof pos !== "number" || unref} onClick={setMax}>

@@ -3,6 +3,15 @@
 Notable changes to the Vention Printer Interface. Versions follow semantic versioning; each entry
 corresponds to a tagged merge to `main`.
 
+## v0.42.1 — 2026-12-10
+
+### Fixed
+- **Only the Home button says Home.** The gantry jog buttons were labelled "◀ home" / "home ▶", which read as Home but only jog one step toward the home end. They now show the step ("◀ 10 mm" / "10 mm ▶"), with the arrows still pointing at each axis's real home side. The real Home button, an unlabelled ⌂, now reads "⌂ Home" on Control and Settings, and Priming's recoater jog uses the same labels.
+- **Job → Priming → Print, in that order.** The Job page's next button ("Configure → prime → start on Print →") went straight to Print, skipping Priming. It is now "Next: prime the bed →" and opens Priming; Priming's "Go to Print →" finishes the sequence. The order comes from one place (`BUILD_SEQUENCE` / `buildNext`), the same list the Build tab group shows.
+- **Fewer MetIndustrial error lines during a Meteor-controlled print.** These were harmless.
+  - MetIndustrial refuses swath details for a non-scanning job ("…can only be called on a queued scanning job") and logged that after every confirmed page and every Live tab poll. The refusal is now remembered per job and Meteor is asked once.
+  - The end-of-print delete was sent after Meteor had already moved the finished job to its history ("JobId '…' only exists in the print history"). It is now sent only while the job is still queued, or when the queue can't be read.
+
 ## v0.42.0 — 2026-12-10
 
 ### Added

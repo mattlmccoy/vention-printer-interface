@@ -46,9 +46,15 @@ test("accel formatter and home-side gantry jog labels", () => {
   assert.equal(fmtAccel(15), "15 mm/s²");
   assert.equal(fmtAccel(null), "—");
   // printhead homes LEFT: toward-home arrow points left, away points right
-  assert.deepEqual(gantryJogLabels("left"), { toHome: "◀ home", away: "away ▶" });
+  // Jog buttons name the STEP, never "home": "◀ home" read as the Home button (2026-12-10), so the
+  // only button that says Home is the real one (⌂ Home). Arrows still point at the real home side.
+  assert.deepEqual(gantryJogLabels("left", 10), { toHome: "◀ 10 mm", away: "10 mm ▶" });
   // recoater homes RIGHT: toward-home arrow points right, away points left
-  assert.deepEqual(gantryJogLabels("right"), { toHome: "home ▶", away: "◀ away" });
+  assert.deepEqual(gantryJogLabels("right", 0.1), { toHome: "0.1 mm ▶", away: "◀ 0.1 mm" });
+  for (const side of ["left", "right"] as const) {
+    const l = gantryJogLabels(side, 5);
+    assert.ok(!/home/i.test(l.toHome + l.away), "a jog label must not say home");
+  }
 });
 
 test("arm hint is state-specific", () => {
