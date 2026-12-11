@@ -199,7 +199,7 @@ class RemoteApiMeteorAdapter:
         )
 
     # ---------------------------------------------------------------- job control
-    def arm(self, job: JobInfo, first_layer: int = 1) -> str:
+    def arm(self, job: JobInfo, first_layer: int = 1, bidirectional: bool = False) -> str:
         """Queue layers first_layer..N of ``job`` as one job set and start the queue. A job with m
         pages per layer (one per jet stroke) queues all of them: page (k-1)*m+1 .. k*m for layer k,
         printed one per jet pass."""
@@ -223,7 +223,12 @@ class RemoteApiMeteorAdapter:
                 jobid, filename, 1, jobname=job.name, firstpage=first, lastpage=last)
         self.queued_as = filename
         self.pages_per_layer = m
-        self.client.start()
+        # Return-pass jetting prints alternate strokes in reverse: start the job bidirectional,
+        # first stroke forwards (overrides Meteor's IsBiDirectionalScanning for this job only).
+        if bidirectional:
+            self.client.start(bidirectional=True, first_scan_forwards=True)
+        else:
+            self.client.start()
         self.jobid, self.armed_job = jobid, job.name
         self.confirms.clear()
         return jobid
@@ -259,8 +264,10 @@ class RemoteApiMeteorAdapter:
                 "folder on the Meteor PC>\" (or set VPI_METEOR_PATH_MAP).")
         return mapped
 
-    def fire_layer(self, layer: int) -> None:
-        if self.trigger == "force_pd":
+    def fire_layer(self, layer: int, force_pd: bool | None = None) -> None:
+        """Trigger ``layer``'s page: a software product detect when ``force_pd`` (or, when not
+        given, when the print uses the software PD); otherwise the hardware sensor fires it."""
+        if force_pd if force_pd is not None else self.trigger == "force_pd":
             self.client.force_pd()
         if self.spitter is not None:
             self.spitter.note_layer()

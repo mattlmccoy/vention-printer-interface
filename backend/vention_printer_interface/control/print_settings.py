@@ -35,6 +35,10 @@ PURGE_MODES = ("every_pass", "per_layer", "every_n_layers")
 # How a Meteor-controlled pass is triggered: the external product-detect input (sensor / MM output),
 # or a software product detect (SIG_FORCEPD) sent while the carriage is still parked.
 METEOR_TRIGGERS = ("external", "force_pd")
+# Return-pass jetting: how the reverse page is triggered. "force_pd_far" = a software product
+# detect while stopped at the far end; "none" = Meteor continues from the forward pass (paper Gate).
+RETURN_TRIGGERS = ("force_pd_far", "none")
+RETURN_TRIGGER_LABEL = "return trigger"
 # Step kinds executed by the Meteor Remote API adapter (off the poll thread; see print_controller).
 METEOR_STEP_KINDS = ("meteor_arm", "meteor_spit", "meteor_trigger", "meteor_confirm", "meteor_end")
 MAX_SPIT_COUNT = 65535  # SIG_SPIT state range
@@ -184,6 +188,10 @@ class PrintSettings:
     # recoater, feed, heater or recoater camera), runs only the printing layers, and needs no
     # primed bed or feed powder.
     paper_mode: bool = False
+    # Return-pass jetting: with an even number of jet passes, jet every second page on the way BACK
+    # (Meteor started bidirectional) instead of an empty return + another outbound stroke.
+    return_pass_jetting: bool = False
+    return_pass_trigger: str = "force_pd_far"
     meteor_trigger: str = "external"  # "external" | "force_pd"
     # force_pd: where the printhead parks, stopped, for every software product detect, so every
     # pass starts counting from the same known position. None = the printhead start.
@@ -299,6 +307,12 @@ class PrintSettings:
             reasons.append("no layers to print")
         if self.meteor_control and self.meteor_trigger not in METEOR_TRIGGERS:
             reasons.append(f"meteor_trigger must be one of {METEOR_TRIGGERS}")
+        if self.return_pass_jetting:
+            if not self.meteor_control:
+                reasons.append("jetting on the return pass needs Meteor control")
+            if self.n_jet_passes < 2 or self.n_jet_passes % 2:
+                reasons.append("jetting on the return pass needs an even number of jet passes "
+                               "(page 1 out, page 2 back)")
         if self.meteor_control and self.meteor_trigger == "force_pd":
             park = pd_park_position(self)
             if park >= self.printhead_end_mm:
@@ -424,6 +438,11 @@ class PrintSettings:
             purge_position_mm=p_pos,
             meteor_control=bool(d.get("meteor_control", base.meteor_control)),
             paper_mode=bool(d.get("paper_mode", base.paper_mode)),
+            return_pass_jetting=bool(d.get("return_pass_jetting", base.return_pass_jetting)),
+            return_pass_trigger=(
+                d["return_pass_trigger"] if d.get("return_pass_trigger") in RETURN_TRIGGERS
+                else base.return_pass_trigger
+            ),
             meteor_trigger=trig,
             pd_park_mm=park,
             spit_count=int(_clamp(spits, 0, MAX_SPIT_COUNT)),
@@ -799,6 +818,10 @@ def _jet_passes(add: AddStep, plan: PrintSettings, name: str, layer_no: int,
     # start position (original behavior). Multipass shuttles the printhead back only to
     # printhead_multipass_return_mm between passes (saves travel), home on the LAST pass.
     purge_pos = purge_position(plan)
+    if plan.return_pass_jetting and plan.meteor_control:
+        _jet_passes_there_and_back(add, plan, name, layer_no, print_layer, spit_on,
+                                   purge_every_pass, purge_first_pass, purge_pos)
+        return
     for pass_no in range(plan.n_jet_passes):
         if purge_every_pass or (purge_first_pass and pass_no == 0):
             add(name, layer_no, "move_abs", PRINTHEAD, purge_pos)
@@ -836,6 +859,53 @@ def _jet_passes(add: AddStep, plan: PrintSettings, name: str, layer_no: int,
         back = plan.printhead_home_mm if last else plan.printhead_multipass_return_mm
         add(name, layer_no, "move_abs", PRINTHEAD, back)
         add(name, layer_no, "wait")
+
+
+def _purge_window(add: AddStep, plan: PrintSettings, name: str, layer_no: int, print_layer: int,
+                  spit_on: bool, purge_pos: float) -> None:
+    add(name, layer_no, "move_abs", PRINTHEAD, purge_pos)
+    add(name, layer_no, "wait")
+    if spit_on:
+        add(name, layer_no, "meteor_spit", PRINTHEAD, float(plan.spit_count), "spit",
+            print_layer=print_layer)
+        if plan.spit_settle_s > 0:
+            add(name, layer_no, "dwell", value=plan.spit_settle_s, label="spit settle")
+    if plan.purge_dwell_s > 0:
+        add(name, layer_no, "dwell", value=plan.purge_dwell_s, label="nozzle purge")
+
+
+def _jet_passes_there_and_back(add: AddStep, plan: PrintSettings, name: str, layer_no: int,
+                               print_layer: int, spit_on: bool, purge_every_pass: bool,
+                               purge_first_pass: bool, purge_pos: float) -> None:
+    """Return-pass jetting: pages go in pairs — the even pass jets OUT (start -> end), the odd pass
+    jets BACK (end -> start) instead of an empty return plus another outbound stroke. Meteor prints
+    the reverse stroke because the job is started bidirectional. The reverse page's trigger is a
+    software PD while stopped at the far end ("force_pd_far") or none ("none")."""
+    force = plan.meteor_trigger == "force_pd"
+    back_to = pd_park_position(plan) if force else plan.printhead_start_mm
+    for pass_no in range(plan.n_jet_passes):
+        if pass_no % 2 == 0:  # ---- out
+            if purge_every_pass or (purge_first_pass and pass_no == 0):
+                _purge_window(add, plan, name, layer_no, print_layer, spit_on, purge_pos)
+            park: float | None = None
+            if plan.meteor_trigger == "force_pd":
+                park = pd_park_position(plan)
+                add(name, layer_no, "move_abs", PRINTHEAD, park, "PD park")
+                add(name, layer_no, "wait")
+            add(name, layer_no, "meteor_trigger", PRINTHEAD if park is not None else None,
+                park, "trigger page", print_layer=print_layer, pass_no=pass_no)
+            add(name, layer_no, "move_abs", PRINTHEAD, plan.printhead_end_mm)
+            add(name, layer_no, "wait")
+        else:  # ---- back
+            if plan.return_pass_trigger == "force_pd_far":
+                add(name, layer_no, "meteor_trigger", PRINTHEAD, plan.printhead_end_mm,
+                    RETURN_TRIGGER_LABEL, print_layer=print_layer, pass_no=pass_no)
+            add(name, layer_no, "move_abs", PRINTHEAD, back_to, "return jet")
+            add(name, layer_no, "wait")
+        add(name, layer_no, "meteor_confirm", value=plan.meteor_confirm_timeout_s,
+            label="confirm page printed", print_layer=print_layer, pass_no=pass_no)
+    add(name, layer_no, "move_abs", PRINTHEAD, plan.printhead_home_mm)
+    add(name, layer_no, "wait")
 
 
 def _compile_paper(plan: PrintSettings) -> tuple[Step, ...]:

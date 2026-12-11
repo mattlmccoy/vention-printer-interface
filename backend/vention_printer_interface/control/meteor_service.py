@@ -31,6 +31,7 @@ from vention_printer_interface.control.meteor import MeteorStatus
 from vention_printer_interface.control.meteor_remote_adapter import RemoteApiMeteorAdapter
 from vention_printer_interface.control.print_settings import (
     PRINTHEAD,
+    RETURN_TRIGGER_LABEL,
     PrintSettings,
     Step,
     purge_position,
@@ -462,7 +463,7 @@ class MeteorService:
                     f"job {job.name} has {job.layer_count} pages but the plan prints "
                     f"{plan.printing.n_layers} layers",
                 )
-            return {"jobid": self.adapter.arm(job)}
+            return {"jobid": self.adapter.arm(job, bidirectional=plan.return_pass_jetting)}
         if step.kind == "meteor_spit":
             extra = self._take_pending()
             count = max(int(step.value or 0), extra or 0)
@@ -480,11 +481,14 @@ class MeteorService:
                     self.queue_spit(pending)  # not over the spittoon here: keep it for later
                     out["spit_deferred"] = str(exc)
             self.adapter.trigger = plan.meteor_trigger
-            if plan.meteor_trigger == "force_pd" and step.value is not None:
+            # A return-pass page is triggered by a software PD at the FAR end, whatever the
+            # outbound trigger is (the hardware sensor sits at the start side).
+            far = step.label == RETURN_TRIGGER_LABEL
+            if (far or plan.meteor_trigger == "force_pd") and step.value is not None:
                 # The image is counted from where the PD fires: refuse unless the printhead is
                 # stopped at the park position, and log the encoder there for the run record.
                 out.update(self._check_park(float(step.value)))
-            self.adapter.fire_layer(layer)
+            self.adapter.fire_layer(layer, force_pd=True if far else None)
             return out
         if step.kind == "meteor_confirm":
             rec_c = self.adapter.confirm_layer(layer, timeout=float(step.value or 30.0),
