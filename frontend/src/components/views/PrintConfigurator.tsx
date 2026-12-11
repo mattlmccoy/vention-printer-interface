@@ -4,7 +4,7 @@ import { feedBudgetLine, type BudgetTone } from "../../lib/feed_budget.ts";
 import { printFlow, type PrimeStatus } from "../../lib/print_flow.ts";
 import { estimateDurationS } from "../../lib/estimate.ts";
 import { cleanNum, fmtSecs, type Gates } from "../../lib/format.ts";
-import { CAPTURE_STAGES, CAPTURE_STAGE_LABEL, multipassMismatch, toggleCaptureStage, totalLayers, totalThickness, validate, type PrintSettings } from "../../lib/print_settings.ts";
+import { CAPTURE_STAGES, CAPTURE_STAGE_LABEL, multipassMismatch, spitScheduleLabel, toggleCaptureStage, totalLayers, totalThickness, validate, type PrintSettings } from "../../lib/print_settings.ts";
 import type { StatusPayload } from "../../lib/telemetry.ts";
 import { NumberField } from "../NumberField.tsx";
 import { Toggle } from "../Toggle.tsx";
@@ -81,7 +81,8 @@ export function PrintConfigurator({ status, gates, call, onStarted }: {
   }, []);
 
   const reasons = plan ? validate(plan) : [];
-  const flow = printFlow({ planValid: !!plan && reasons.length === 0, dirty, prime });
+  const paper = plan?.paper_mode === true;
+  const flow = printFlow({ planValid: !!plan && reasons.length === 0, dirty, prime, paperMode: paper });
   const total = plan ? totalThickness(plan) : 0;
   const layers = plan ? totalLayers(plan) : 0;
   const pct = (mm: number) => `${Math.min(100, (100 * mm) / BUDGET)}%`;
@@ -108,7 +109,11 @@ export function PrintConfigurator({ status, gates, call, onStarted }: {
     const risk = powder.tone === "ok" ? "" : "\n\n⚠ The powder budget isn't confirmed. Start anyway? A short feed stops the print safely when the powder runs out.";
     const off = meteorOffWarning(meteor, plan.meteor_control);
     const offRisk = off ? `\n\n⚠ ${off}` : "";
-    if (!window.confirm(`Start ${job ? job.name : "the manual print"} on the machine?\n\n${heat}\n${layers} layers · ${total.toFixed(1)} mm · ~${fmtSecs(estimateDurationS(plan, minWait))}\npowder · ${powder.text}${risk}${primeRisk}${offRisk}`)) return;
+    // Paper mode: only the printhead moves over paper — no heater, powder or primed bed to confirm.
+    const summary = plan.paper_mode
+      ? `PAPER MODE — only the printhead moves\n${plan.printing.n_layers} printing layers · ~${fmtSecs(estimateDurationS(plan, minWait))}${offRisk}`
+      : `${heat}\n${layers} layers · ${total.toFixed(1)} mm · ~${fmtSecs(estimateDurationS(plan, minWait))}\npowder · ${powder.text}${risk}${primeRisk}${offRisk}`;
+    if (!window.confirm(`Start ${job ? job.name : "the manual print"} on the machine?\n\n${summary}`)) return;
     await call("start", () => api.printStart({ single_step: single, name: name || job?.name || "print", accept_feed_risk: powder.tone !== "ok", accept_prime_risk: !primeOk }).then(onStarted).finally(refreshPrime));
   };
 
@@ -207,12 +212,23 @@ export function PrintConfigurator({ status, gates, call, onStarted }: {
                 )}
                 <div className="est" style={{ gridTemplateColumns: "1fr 1fr" }}><div><div className="l">about</div><div className="v" style={{ fontSize: 26 }}>{fmtSecs(estimateDurationS(plan, minWait))}</div></div><div><div className="l">layers</div><div className="v" style={{ fontSize: 26 }}>{layers}</div></div></div>
                 <div className="chk" style={{ margin: "16px 0" }}>
-                  <label data-tip="Fires the IR heater during the printing layers (after the precoats)."><Toggle label="heater" danger checked={plan.heater_enabled} disabled={running} onChange={(v) => edit({ heater_enabled: v })} /></label>
+                  <label data-tip="Paper mode: print on paper. Only the printhead gantry moves (no pistons, recoater, feed or heater), only the printing layers run, and no primed bed is needed."><Toggle label="paper (printhead only)" checked={paper} disabled={running} onChange={(v) => edit({ paper_mode: v })} /></label>
+                  <label data-tip="Fires the IR heater during the printing layers (after the precoats)."><Toggle label="heater" danger checked={plan.heater_enabled && !paper} disabled={running || paper} onChange={(v) => edit({ heater_enabled: v })} /></label>
                   <label data-tip="Start paused and advance ONE step at a time (debugging)."><input type="checkbox" checked={single} onChange={(e) => setSingle(e.target.checked)} /> single-step</label>
                   <label><input type="checkbox" checked={status?.auto_log ?? true} onChange={(e) => call("auto-log", () => api.setAutoLog(e.target.checked))} /> record</label>
                 </div>
                 <input type="text" placeholder={job?.name ?? "run name"} value={name} onChange={(e) => setName(e.target.value)} style={{ width: "100%" }} />
-                {!running && (() => { const l = feedBudgetLine(budget); return <div className={BUDGET_LINE_CLASS[l.tone]} data-tip="Feed powder this print consumes (feed per layer × layers) vs. the powder column in the feed piston now.">powder · {l.text}</div>; })()}
+                {plan.meteor_control && (
+                  <div className="row" data-testid="prep-spit" style={{ gap: 8, alignItems: "center", margin: "0 0 10px" }}
+                    data-tip="Spits over the spittoon right before the page is triggered, so the nozzles are primed. Refused unless the printhead is stopped over the spittoon (Print settings › purge position). When it fires follows the purge schedule in Routine Parameters.">
+                    <span>Prep spit</span>
+                    <input type="number" min={0} max={65535} value={plan.spit_count} disabled={running} style={{ width: 80 }}
+                      onChange={(e) => edit({ spit_count: Math.max(0, Math.min(65535, Math.round(num(e.target.value, plan.spit_count)))) })} />
+                    <span className="hint" style={{ margin: 0 }}>per nozzle · {spitScheduleLabel(plan)}</span>
+                  </div>
+                )}
+                {!running && paper && <div className="hint" data-testid="paper-mode-note">Paper mode · only the printhead moves · {plan.printing.n_layers} printing layer{plan.printing.n_layers === 1 ? "" : "s"}, no precoats, no powder</div>}
+                {!running && !paper && (() => { const l = feedBudgetLine(budget); return <div className={BUDGET_LINE_CLASS[l.tone]} data-tip="Feed powder this print consumes (feed per layer × layers) vs. the powder column in the feed piston now.">powder · {l.text}</div>; })()}
                 {!running && flow.startMode !== "go" && flow.steps[1].state === "current" && (
                   <div className={flow.startMode === "blocked" ? "errline" : "warnline"} style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
                     <span>{flow.startMode === "blocked" ? "⚠ " : ""}{flow.steps[1].note}</span>

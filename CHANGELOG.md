@@ -3,6 +3,13 @@
 Notable changes to the Vention Printer Interface. Versions follow semantic versioning; each entry
 corresponds to a tagged merge to `main`.
 
+## v0.43.0 — 2026-12-10
+
+### Added
+- **Paper mode (Print → "paper (printhead only)").** For printing on paper, the print moves **only the printhead gantry**: no build-piston drop, recoater, feed, heater or recoater camera. It runs only the printing layers (no precoats or postcoat) and needs no primed bed or feed powder; a paper print also leaves an existing primed bed unused. Each layer still runs the same spit window → page trigger → jet → Printed confirm → return as a powder print, so Meteor control works the same. The jet-pass loop is now one shared helper (`_jet_passes` / `jetPasses`) used by both. The Print page's Prime step reads "not needed on paper", Start is no longer blocked by the bed, the heater switch is disabled, and the start confirmation is a short paper summary. Checked on the simulator: only the printhead moved, and the pistons and recoater stayed put.
+- **Idle auto-spit (Meteor › Operate › Clear nozzles).** While the printhead sits parked over the spittoon and no print runs, the operator spits N per nozzle every T seconds (5–3600 s) to keep the nozzles wet. It never moves the head. Each spit goes through the same interlock as a manual spit (head known, stopped and over the spittoon), and it never fires during a print or a clean. The row shows why it is waiting. The setting is saved in `.meteor_auto_spit.json` and survives an operator restart. API: `GET/PUT /api/meteor/auto-spit`.
+- **Prep spit before each layer, now on the Print start card.** With Meteor control on, the print already spits over the spittoon right before each page is triggered; the count was hidden in a fold. "Prep spit N per nozzle" now sits on the start card, and its wording follows when it fires (before each layer / each jet pass / every Nth layer, from the purge schedule).
+
 ## v0.42.2 — 2026-12-10
 
 ### Fixed

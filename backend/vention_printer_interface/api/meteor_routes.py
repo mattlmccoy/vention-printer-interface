@@ -43,6 +43,12 @@ class ConfirmBody(BaseModel):
     confirm_during_print: bool = False
 
 
+class AutoSpitBody(BaseModel):
+    enabled: bool
+    interval_s: float
+    count: int
+
+
 class TickleBody(ConfirmBody):
     enabled: bool
     hdc: int = Field(1, ge=1, le=8)
@@ -315,6 +321,23 @@ def build_meteor_router(
         return call(lambda: svc().live_swaths())  # type: ignore[no-any-return]
 
     # ---------------------------------------------------------------- manual controls
+    @r.get("/auto-spit")
+    def auto_spit_get() -> dict[str, Any]:
+        return svc().auto_spit_state()
+
+    @r.put("/auto-spit")
+    def auto_spit_put(body: AutoSpitBody) -> dict[str, Any]:
+        """Idle auto-spit: while parked over the spittoon and no print runs, spit ``count`` per
+        nozzle every ``interval_s``. Interlocked like a manual spit; never moves the head."""
+        try:
+            st = svc().configure_auto_spit(enabled=body.enabled, interval_s=body.interval_s,
+                                           count=body.count)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        event_fn("meteor_auto_spit", {"enabled": body.enabled, "interval_s": body.interval_s,
+                                      "count": body.count})
+        return st
+
     @r.post("/tickle")
     def tickle(body: TickleBody) -> dict[str, Any]:
         guard(body, "change idle tickle")

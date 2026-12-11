@@ -3,6 +3,7 @@ import { api, type MeteorSpitResult, type MeteorTelemetry } from "../../lib/api.
 import { cleanFires, spitDurationS, spitMode, type HeadTarget } from "../../lib/meteor.ts";
 import type { StatusPayload } from "../../lib/telemetry.ts";
 import { ConfirmButton, Field, NumIn, Result, useAction } from "./ui.tsx";
+import { AutoSpitRow } from "./AutoSpitRow.tsx";
 
 const fmtInt = (n: number) => n.toLocaleString();
 
@@ -159,6 +160,7 @@ export function NozzleControls({ status, tel, targets, compact = false, onChange
         </div>
       )}
 
+      {!compact && <AutoSpitRow />}
       {tel?.pending_spit != null && (
         <div className="mtr-banner">
           Spit ×{fmtInt(tel.pending_spit)} queued for the next spittoon stop.

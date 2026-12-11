@@ -1307,6 +1307,12 @@ def create_app(
                     {"cad_layer": cad_layer, "t": time.time(), **data}, default=str))
 
             meteor_svc.swath_sink = record_swaths
+            # Idle auto-spit: never while a print runs or is paused (the print spits on its own
+            # schedule); the setting is kept next to the other Meteor settings.
+            meteor_svc.print_active_fn = lambda: printer.state in (PrintState.RUNNING,
+                                                                    PrintState.PAUSED)
+            meteor_svc.load_auto_spit(root / ".meteor_auto_spit.json")
+            meteor_svc.start_auto_spit()
             app.state.meteor = meteor_svc
             # Head temperatures, PrintEngine errors -> pause rules, head-power watchdog.
             def rule_pause(reason: str) -> None:
@@ -1405,6 +1411,8 @@ def create_app(
                 app.state.encoder_sampler.stop()
             if app.state.meteor_health is not None:
                 app.state.meteor_health.stop()  # disarms the watchdog: a restart keeps heads on
+            if getattr(app.state, "meteor", None) is not None:
+                app.state.meteor.stop_auto_spit()
             if app.state.meteor is not None:
                 app.state.meteor.client.close()
 
@@ -2008,12 +2016,13 @@ def create_app(
         cal = backlash_routine()
         if cal is not None and cal.snapshot()["state"] == "running":
             raise HTTPException(409, "a backlash calibration is running; cancel it before printing")
-        if getattr(app.state, "primed", None) is None:
+        plan: PrintSettings = app.state.print_settings
+        # Paper mode moves only the printhead over paper: no powder, so no primed bed and no feed.
+        if not plan.paper_mode and getattr(app.state, "primed", None) is None:
             raise HTTPException(
                 409,
                 "prime the bed first — no primed bed state; run priming and capture positions",
             )
-        plan: PrintSettings = app.state.print_settings
         # Report the basic problems (already printing / not armed / bad settings) before the
         # powder budget, and all of them before an auto-log run is opened.
         if printer().state in (PrintState.RUNNING, PrintState.PAUSED):
@@ -2030,13 +2039,13 @@ def create_app(
                 409, f"{sel.name} has {m} page{'s' if m > 1 else ''} per layer, one per jet pass, "
                      f"but the print makes {plan.n_jet_passes} — set jet passes to {m}")
         prime = primed_status(app.state.primed, plan)
-        if prime["state"] != "ready" and not body.accept_prime_risk:
+        if not plan.paper_mode and prime["state"] != "ready" and not body.accept_prime_risk:
             raise HTTPException(
                 409,
                 f"The primed bed isn't ready for this print: {prime['reason']}. Re-prime the bed, "
                 "or start anyway if you know it's right.",
             )
-        feed_mm = _check_feed_budget(plan, body.accept_feed_risk)
+        feed_mm = None if plan.paper_mode else _check_feed_budget(plan, body.accept_feed_risk)
         # Automatic placement: put this job's image where its part sits in the cylinder (sets and
         # reads back Meteor's Image X). Refuses the start if it can't, before any run is opened.
         placed = apply_placement_for_print()
@@ -2076,9 +2085,11 @@ def create_app(
                 rec().stop()
             raise
         # The print is now spreading on this primed bed: it can't be started from again as-is.
-        used = dataclasses.replace(app.state.primed, consumed_at=time.time())
-        save_primed(root, used)
-        app.state.primed = used
+        # A paper print spreads no powder, so it leaves the primed bed (if any) untouched.
+        if not plan.paper_mode and app.state.primed is not None:
+            used = dataclasses.replace(app.state.primed, consumed_at=time.time())
+            save_primed(root, used)
+            app.state.primed = used
         return printer().snapshot()
 
     @app.post("/api/print/pause")

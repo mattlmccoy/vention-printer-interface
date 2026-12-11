@@ -8,6 +8,7 @@ step machine (``print_controller.py``) never has to know about phases. No IO her
 from __future__ import annotations
 
 import dataclasses
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -179,6 +180,10 @@ class PrintSettings:
     # ON: queue the job on Meteor at setup, spit at each purge window (the purge position IS the
     # spittoon), trigger each pass, and CONFIRM the page printed before the next recoat.
     meteor_control: bool = False
+    # Paper mode: print on paper — the print moves ONLY the printhead gantry (no piston drop,
+    # recoater, feed, heater or recoater camera), runs only the printing layers, and needs no
+    # primed bed or feed powder.
+    paper_mode: bool = False
     meteor_trigger: str = "external"  # "external" | "force_pd"
     # force_pd: where the printhead parks, stopped, for every software product detect, so every
     # pass starts counting from the same known position. None = the printhead start.
@@ -418,6 +423,7 @@ class PrintSettings:
             purge_every_n_layers=int(_clamp(p_every, 1, MAX_LAYERS)),
             purge_position_mm=p_pos,
             meteor_control=bool(d.get("meteor_control", base.meteor_control)),
+            paper_mode=bool(d.get("paper_mode", base.paper_mode)),
             meteor_trigger=trig,
             pd_park_mm=park,
             spit_count=int(_clamp(spits, 0, MAX_SPIT_COUNT)),
@@ -518,6 +524,8 @@ def compile_print(plan: PrintSettings, feed_start_mm: float | None = None) -> tu
     keeps the historical assumption of a full column (``plan.feed_end_mm``) — used only for
     previews/estimates, never when the real position is known (see ``control/feed_budget.py``).
     """
+    if plan.paper_mode:
+        return _compile_paper(plan)
     out: list[Step] = []
     height = 0.0
 
@@ -702,68 +710,10 @@ def compile_print(plan: PrintSettings, feed_start_mm: float | None = None) -> tu
                 # Stop during the 950 -> home spreading return when the calibrated camera reaches
                 # the bed. The image is pre-jet; the remaining spread and jet then resume together.
                 add_capture("pre_jet")
-            # Nozzle-purge schedule (firing is external; we only DWELL at the start position so the
-            # printhead can fire): every pass, once per layer, or every N printing layers.
-            spit_on = plan.meteor_control and plan.spit_count > 0
-            purge_on = plan.purge_dwell_s > 0 or spit_on
-            purge_every_pass = purge_on and plan.purge_mode == "every_pass"
-            purge_first_pass = purge_on and (
-                plan.purge_mode == "per_layer"
-                or (
-                    plan.purge_mode == "every_n_layers"
-                    and (print_layer - 1) % max(plan.purge_every_n_layers, 1) == 0
-                )
-            )
             # Concurrent jet + retract: recoater retracts home WHILE the printhead jets; ONE wait
-            # covers both moves. Multipass shuttles the printhead back only to
-            # printhead_multipass_return_mm between passes (saves travel), home on the LAST pass.
+            # covers both moves (the first printhead move's wait).
             add(name, layer_no, "move_abs", RECOATER, plan.recoater_home_mm)
-            # Where the purge dwell holds the printhead: purge_position_mm when set, else the
-            # printhead start position (original behavior).
-            purge_pos = purge_position(plan)
-            # Heater OFF + no pre-heater drop: the printhead's return home and the recoater's
-            # reposition to the spread start (950) are independent axes, so run them CONCURRENTLY
-            # (one wait) instead of two serial returns. Heater ON keeps them serial (the printhead
-            # must be home before the recoater sweeps 425->600).
-            for pass_no in range(plan.n_jet_passes):
-                if purge_every_pass or (purge_first_pass and pass_no == 0):
-                    add(name, layer_no, "move_abs", PRINTHEAD, purge_pos)
-                    add(name, layer_no, "wait")
-                    if spit_on:
-                        # Position-gated spit: the executor re-checks the printhead is over the
-                        # spittoon (purge_pos) before firing, so it can never spit on the bed.
-                        add(name, layer_no, "meteor_spit", PRINTHEAD, float(plan.spit_count),
-                            "spit", print_layer=print_layer)
-                        if plan.spit_settle_s > 0:
-                            add(name, layer_no, "dwell", value=plan.spit_settle_s,
-                                label="spit settle")
-                    if plan.purge_dwell_s > 0:
-                        add(name, layer_no, "dwell", value=plan.purge_dwell_s,
-                            label="nozzle purge")
-                if plan.meteor_control:
-                    park: float | None = None
-                    if plan.meteor_trigger == "force_pd":
-                        # Software PD: park at ONE known position for every pass, so the image is
-                        # always counted from the same place (the executor checks it's there).
-                        park = pd_park_position(plan)
-                        add(name, layer_no, "move_abs", PRINTHEAD, park, "PD park")
-                        add(name, layer_no, "wait")
-                    # Arm this pass's page while the carriage is still parked: with force_pd the
-                    # product detect fires now and printing starts Image X ENCODER px later, so
-                    # network latency cannot move the image.
-                    add(name, layer_no, "meteor_trigger", PRINTHEAD if park is not None else None,
-                        park, "trigger page", print_layer=print_layer, pass_no=pass_no)
-                add(name, layer_no, "move_abs", PRINTHEAD, plan.printhead_end_mm)
-                add(name, layer_no, "wait")
-                if plan.meteor_control:
-                    # Handshake: the page must report Printed, else FAULT before the next recoat
-                    # (a missed trigger stops here instead of shifting every later page).
-                    add(name, layer_no, "meteor_confirm", value=plan.meteor_confirm_timeout_s,
-                        label="confirm page printed", print_layer=print_layer, pass_no=pass_no)
-                last = pass_no == plan.n_jet_passes - 1
-                back = plan.printhead_home_mm if last else plan.printhead_multipass_return_mm
-                add(name, layer_no, "move_abs", PRINTHEAD, back)
-                add(name, layer_no, "wait")
+            _jet_passes(add, plan, name, layer_no, print_layer)
             if "post_jet" in cap_stages:
                 add_capture("post_jet")
             if plan.pre_heater_drop_mm > 0:  # drop before heating (net descent stays one layer)
@@ -822,6 +772,101 @@ def compile_print(plan: PrintSettings, feed_start_mm: float | None = None) -> tu
     add("finish", layer_no, "wait")
     add("finish", layer_no, "move_abs", PART, plan.part_max_mm)
     add("finish", layer_no, "wait")
+    return tuple(out)
+
+
+AddStep = Callable[..., None]
+
+
+def _jet_passes(add: AddStep, plan: PrintSettings, name: str, layer_no: int,
+                print_layer: int) -> None:
+    """One printing layer's jet passes: per pass, the purge/spit window (by the purge schedule),
+    then (Meteor control) the page trigger, the jet move to printhead_end_mm, the Printed
+    confirm, and the return. Shared by the powder print and paper mode so both fire identically."""
+    # Nozzle-purge schedule (firing is external; we only DWELL at the purge position so the
+    # printhead can fire): every pass, once per layer, or every N printing layers.
+    spit_on = plan.meteor_control and plan.spit_count > 0
+    purge_on = plan.purge_dwell_s > 0 or spit_on
+    purge_every_pass = purge_on and plan.purge_mode == "every_pass"
+    purge_first_pass = purge_on and (
+        plan.purge_mode == "per_layer"
+        or (
+            plan.purge_mode == "every_n_layers"
+            and (print_layer - 1) % max(plan.purge_every_n_layers, 1) == 0
+        )
+    )
+    # Where the purge dwell holds the printhead: purge_position_mm when set, else the printhead
+    # start position (original behavior). Multipass shuttles the printhead back only to
+    # printhead_multipass_return_mm between passes (saves travel), home on the LAST pass.
+    purge_pos = purge_position(plan)
+    for pass_no in range(plan.n_jet_passes):
+        if purge_every_pass or (purge_first_pass and pass_no == 0):
+            add(name, layer_no, "move_abs", PRINTHEAD, purge_pos)
+            add(name, layer_no, "wait")
+            if spit_on:
+                # Position-gated spit: the executor re-checks the printhead is over the
+                # spittoon (purge_pos) before firing, so it can never spit on the bed.
+                add(name, layer_no, "meteor_spit", PRINTHEAD, float(plan.spit_count),
+                    "spit", print_layer=print_layer)
+                if plan.spit_settle_s > 0:
+                    add(name, layer_no, "dwell", value=plan.spit_settle_s, label="spit settle")
+            if plan.purge_dwell_s > 0:
+                add(name, layer_no, "dwell", value=plan.purge_dwell_s, label="nozzle purge")
+        if plan.meteor_control:
+            park: float | None = None
+            if plan.meteor_trigger == "force_pd":
+                # Software PD: park at ONE known position for every pass, so the image is always
+                # counted from the same place (the executor checks it's there).
+                park = pd_park_position(plan)
+                add(name, layer_no, "move_abs", PRINTHEAD, park, "PD park")
+                add(name, layer_no, "wait")
+            # Arm this pass's page while the carriage is still parked: with force_pd the product
+            # detect fires now and printing starts Image X ENCODER px later, so network latency
+            # cannot move the image.
+            add(name, layer_no, "meteor_trigger", PRINTHEAD if park is not None else None,
+                park, "trigger page", print_layer=print_layer, pass_no=pass_no)
+        add(name, layer_no, "move_abs", PRINTHEAD, plan.printhead_end_mm)
+        add(name, layer_no, "wait")
+        if plan.meteor_control:
+            # Handshake: the page must report Printed, else FAULT before the next recoat (a missed
+            # trigger stops here instead of shifting every later page).
+            add(name, layer_no, "meteor_confirm", value=plan.meteor_confirm_timeout_s,
+                label="confirm page printed", print_layer=print_layer, pass_no=pass_no)
+        last = pass_no == plan.n_jet_passes - 1
+        back = plan.printhead_home_mm if last else plan.printhead_multipass_return_mm
+        add(name, layer_no, "move_abs", PRINTHEAD, back)
+        add(name, layer_no, "wait")
+
+
+def _compile_paper(plan: PrintSettings) -> tuple[Step, ...]:
+    """Paper mode: only the printhead gantry moves. Home the printhead, (Meteor) queue the job,
+    then for each PRINTING layer run the same jet passes as a powder print; finish by stopping
+    the Meteor job and homing the printhead. No pistons, recoater, feed, heater or camera moves,
+    and no precoat/postcoat layers (there is no powder)."""
+    out: list[Step] = []
+
+    def add(phase: str, layer: int, kind: str, axis: int | None = None,
+            value: float | None = None, label: str = "", print_layer: int | None = None,
+            pass_no: int | None = None) -> None:
+        out.append(Step(len(out), phase, layer, kind, axis, value, label, 0.0, print_layer,
+                        pass_no))
+
+    ph = plan.printing
+    add("setup", 0, "home", PRINTHEAD)
+    add("setup", 0, "wait")
+    add("setup", 0, "set_speed", PRINTHEAD, ph.printhead_speed)
+    add("setup", 0, "set_accel", PRINTHEAD, ph.printhead_accel)
+    if plan.meteor_control:
+        add("setup", 0, "meteor_arm", label="queue job on Meteor")
+    for i in range(ph.n_layers):
+        layer = i + 1
+        add("printing", layer, "mark", label="layer_start")
+        _jet_passes(add, plan, "printing", layer, layer)
+        add("printing", layer, "mark", label="layer_end")
+    if plan.meteor_control:
+        add("finish", ph.n_layers, "meteor_end", label="stop + clear Meteor job")
+    add("finish", ph.n_layers, "home", PRINTHEAD)
+    add("finish", ph.n_layers, "wait")
     return tuple(out)
 
 

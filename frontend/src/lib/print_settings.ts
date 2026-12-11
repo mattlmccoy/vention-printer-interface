@@ -63,6 +63,8 @@ export interface PrintSettings {
   purge_position_mm: number | null;
   // Meteor Remote API control (OFF by default; mirrors the backend). The purge position is the spittoon.
   meteor_control: boolean;
+  // Paper mode: only the printhead gantry moves, printing layers only, no primed bed (mirrors the backend).
+  paper_mode?: boolean;
   meteor_trigger: string; // "external" | "force_pd"
   pd_park_mm: number | null; // force_pd: where the printhead parks for every software PD (null = printhead start)
   spit_count: number; // fires per nozzle at each purge window; 0 = no spit
@@ -125,7 +127,7 @@ export const DEFAULT_PLAN: PrintSettings = {
   heater_home_mm: 5, heater_start_mm: 425, heater_end_mm: 600,
   printhead_home_mm: 5, printhead_end_mm: 900, printhead_multipass_return_mm: 250, printhead_start_mm: 250, part_max_mm: 72, build_piston_max_mm: 72, feed_piston_max_mm: 72,
   purge_dwell_s: 0, purge_mode: "per_layer", purge_every_n_layers: 5, purge_position_mm: null,
-  meteor_control: false, meteor_trigger: "external", pd_park_mm: null, spit_count: 0, spit_settle_s: 0.2, meteor_confirm_timeout_s: 30,
+  meteor_control: false, paper_mode: false, meteor_trigger: "external", pd_park_mm: null, spit_count: 0, spit_settle_s: 0.2, meteor_confirm_timeout_s: 30,
   heater_speed: 50, heater_accel: 250, n_heater_passes: 1,
   heater_enabled: false, settle_s: 1, feed_backlash_mm: 0, build_backlash_mm: 0, absolute_layer_seat: false, feed_fast_speed: 5, feed_fast_accel: 30,
   capture_stages: false, capture_stages_enabled: ["pre_jet", "post_jet", "post_heat"],
@@ -139,6 +141,15 @@ export const METEOR_TRIGGERS = ["external", "force_pd"] as const;
 /** Where the printhead parks for a software product detect (backend pd_park_position). */
 export function pdParkPosition(p: PrintSettings): number {
   return p.pd_park_mm ?? p.printhead_start_mm;
+}
+
+/** When the automatic prep spit fires, in words (it rides the purge schedule; needs Meteor control). */
+export function spitScheduleLabel(p: PrintSettings): string {
+  if (!p.meteor_control) return "off — needs Meteor control";
+  if (p.spit_count <= 0) return "off";
+  if (p.purge_mode === "every_pass") return "before each jet pass";
+  if (p.purge_mode === "every_n_layers") return `before every ${Math.max(p.purge_every_n_layers, 1)}th layer`;
+  return "before each layer";
 }
 
 /** Where the purge/spit window holds the printhead (backend purge_position): the spittoon. */
@@ -199,7 +210,73 @@ export function validate(p: PrintSettings, travelMax: Record<number, number> = {
  *  Primed start homes the two gantries only; per printing layer the recoater retract and printhead
  *  jet run concurrently under ONE wait; precoat-style phases return the recoater to 350; the finish
  *  homes the gantries then drives the part to part_max; feed exhaustion is a terminal safety stop. */
+type AddStep = (phase: string, layer: number, kind: StepKind, axis?: number | null, value?: number | null, label?: string) => void;
+
+/** One printing layer's jet passes (backend _jet_passes): per pass the purge/spit window by the
+ *  purge schedule, then (Meteor control) trigger → jet to printhead_end_mm → confirm → return. */
+function jetPasses(add: AddStep, plan: PrintSettings, name: string, layerNo: number, printLayer: number): void {
+  // Nozzle-purge schedule: every pass, once per layer, or every N printing layers.
+  const spitOn = plan.meteor_control && plan.spit_count > 0;
+  const purgeOn = plan.purge_dwell_s > 0 || spitOn;
+  const purgeEveryPass = purgeOn && plan.purge_mode === "every_pass";
+  const purgeFirstPass = purgeOn && (plan.purge_mode === "per_layer"
+    || (plan.purge_mode === "every_n_layers"
+        && (printLayer - 1) % Math.max(plan.purge_every_n_layers, 1) === 0));
+  // Multipass shuttles the printhead back only to printhead_multipass_return_mm between passes
+  // (saves travel), and home on the LAST pass to clear the next recoat.
+  for (let j = 0; j < plan.n_jet_passes; j++) {
+    if (purgeEveryPass || (purgeFirstPass && j === 0)) {
+      add(name, layerNo, "move_abs", PRINTHEAD, purgePosition(plan));
+      add(name, layerNo, "wait");
+      if (spitOn) {
+        // position-gated spit over the spittoon (the backend re-checks the head position)
+        add(name, layerNo, "meteor_spit", PRINTHEAD, plan.spit_count, "spit");
+        if (plan.spit_settle_s > 0) add(name, layerNo, "dwell", null, plan.spit_settle_s, "spit settle");
+      }
+      if (plan.purge_dwell_s > 0) add(name, layerNo, "dwell", null, plan.purge_dwell_s, "nozzle purge");
+    }
+    if (plan.meteor_control) {
+      if (plan.meteor_trigger === "force_pd") {
+        // software PD: park at ONE known position every pass (the executor checks it's there)
+        add(name, layerNo, "move_abs", PRINTHEAD, pdParkPosition(plan), "PD park");
+        add(name, layerNo, "wait");
+        add(name, layerNo, "meteor_trigger", PRINTHEAD, pdParkPosition(plan), "trigger page");
+      } else add(name, layerNo, "meteor_trigger", null, null, "trigger page");
+    }
+    add(name, layerNo, "move_abs", PRINTHEAD, plan.printhead_end_mm);
+    add(name, layerNo, "wait");
+    if (plan.meteor_control) add(name, layerNo, "meteor_confirm", null, plan.meteor_confirm_timeout_s, "confirm page printed");
+    const last = j === plan.n_jet_passes - 1;
+    add(name, layerNo, "move_abs", PRINTHEAD, last ? plan.printhead_home_mm : plan.printhead_multipass_return_mm);
+    add(name, layerNo, "wait");
+  }
+}
+
+/** Paper mode (backend _compile_paper): home the printhead, (Meteor) queue the job, run each
+ *  PRINTING layer's jet passes, then stop the job and home the printhead. Nothing else moves. */
+function compilePaper(plan: PrintSettings): Step[] {
+  const out: Step[] = [];
+  const add: AddStep = (phase, layer, kind, axis = null, value = null, label = "") =>
+    out.push({ index: out.length, phase, layer, kind, axis, value, label, part_height_mm: 0 });
+  const ph = plan.printing;
+  add("setup", 0, "home", PRINTHEAD);
+  add("setup", 0, "wait");
+  add("setup", 0, "set_speed", PRINTHEAD, ph.printhead_speed);
+  add("setup", 0, "set_accel", PRINTHEAD, ph.printhead_accel);
+  if (plan.meteor_control) add("setup", 0, "meteor_arm", null, null, "queue job on Meteor");
+  for (let i = 1; i <= ph.n_layers; i++) {
+    add("printing", i, "mark", null, null, "layer_start");
+    jetPasses(add, plan, "printing", i, i);
+    add("printing", i, "mark", null, null, "layer_end");
+  }
+  if (plan.meteor_control) add("finish", ph.n_layers, "meteor_end", null, null, "stop + clear Meteor job");
+  add("finish", ph.n_layers, "home", PRINTHEAD);
+  add("finish", ph.n_layers, "wait");
+  return out;
+}
+
 export function compilePrint(plan: PrintSettings): Step[] {
+  if (plan.paper_mode) return compilePaper(plan);
   const out: Step[] = [];
   let height = 0;
   const add = (phase: string, layer: number, kind: StepKind, axis: number | null = null, value: number | null = null, label = "") =>
@@ -325,45 +402,9 @@ export function compilePrint(plan: PrintSettings): Step[] {
         add(name, layerNo, "await_capture", null, CAPTURE_TIMEOUT_S, "wait for science still");
       };
       if (capStages.includes("pre_jet")) addCapture("pre_jet");
-      // Nozzle-purge schedule (firing is external; we only DWELL at the start position so the
-      // printhead can fire): every pass, once per layer, or every N printing layers.
-      const spitOn = plan.meteor_control && plan.spit_count > 0;
-      const purgeOn = plan.purge_dwell_s > 0 || spitOn;
-      const purgeEveryPass = purgeOn && plan.purge_mode === "every_pass";
-      const purgeFirstPass = purgeOn && (plan.purge_mode === "per_layer"
-        || (plan.purge_mode === "every_n_layers"
-            && (printLayer - 1) % Math.max(plan.purge_every_n_layers, 1) === 0));
       // Concurrent jet + retract: recoater home WHILE the printhead jets; ONE wait covers both.
-      // Multipass shuttles the printhead back only to printhead_multipass_return_mm between passes
-      // (saves travel), and home on the LAST pass to clear the next recoat.
       add(name, layerNo, "move_abs", RECOATER, plan.recoater_home_mm);
-      for (let j = 0; j < plan.n_jet_passes; j++) {
-        if (purgeEveryPass || (purgeFirstPass && j === 0)) {
-          add(name, layerNo, "move_abs", PRINTHEAD, purgePosition(plan));
-          add(name, layerNo, "wait");
-          if (spitOn) {
-            // position-gated spit over the spittoon (the backend re-checks the head position)
-            add(name, layerNo, "meteor_spit", PRINTHEAD, plan.spit_count, "spit");
-            if (plan.spit_settle_s > 0) add(name, layerNo, "dwell", null, plan.spit_settle_s, "spit settle");
-          }
-          if (plan.purge_dwell_s > 0) add(name, layerNo, "dwell", null, plan.purge_dwell_s, "nozzle purge");
-        }
-        if (plan.meteor_control) {
-          if (plan.meteor_trigger === "force_pd") {
-            // software PD: park at ONE known position every pass (the executor checks it's there)
-            add(name, layerNo, "move_abs", PRINTHEAD, pdParkPosition(plan), "PD park");
-            add(name, layerNo, "wait");
-            add(name, layerNo, "meteor_trigger", PRINTHEAD, pdParkPosition(plan), "trigger page");
-          } else add(name, layerNo, "meteor_trigger", null, null, "trigger page");
-        }
-        add(name, layerNo, "move_abs", PRINTHEAD, plan.printhead_end_mm);
-        add(name, layerNo, "wait");
-        if (plan.meteor_control) add(name, layerNo, "meteor_confirm", null, plan.meteor_confirm_timeout_s, "confirm page printed");
-        const last = j === plan.n_jet_passes - 1;
-        const back = last ? plan.printhead_home_mm : plan.printhead_multipass_return_mm;
-        add(name, layerNo, "move_abs", PRINTHEAD, back);
-        add(name, layerNo, "wait");
-      }
+      jetPasses(add, plan, name, layerNo, printLayer);
       if (capStages.includes("post_jet")) addCapture("post_jet");
       if (plan.pre_heater_drop_mm > 0) {
         add(name, layerNo, "move_rel", PART, plan.pre_heater_drop_mm, "pre-heater drop");
