@@ -21,6 +21,8 @@ from vention_printer_interface.control.safety import SafetyLimits
 MAX_THICK_PRECOATS = 20
 
 
+MAX_SETTLE_DROP_MM = 5.0
+
 def _clamp(v: float, lo: float, hi: float) -> float:
     return min(max(float(v), lo), hi)
 
@@ -42,6 +44,11 @@ class PrimingSettings:
     recoater_speed: float = 100.0
     recoater_accel: float = 500.0
     settle_s: float = 1.0
+    # After raising the build piston, drop it this much so it is loaded DOWNWARD — the direction
+    # every print layer drop moves. Mechanical slop couples the piston's last direction of travel to
+    # the print plane (~1 mm, 2026-12-11): without this the print's first drop flipped direction,
+    # sank the plane and short-shotted the first precoat. 0 = off.
+    settle_drop_mm: float = 1.0
 
     def validate(self, limits: SafetyLimits | None = None) -> list[str]:
         lim = limits or SafetyLimits()
@@ -58,6 +65,11 @@ class PrimingSettings:
                 reasons.append(f"{label}={v} outside axis {axis} travel [{lo}, {hi}]")
         if self.n_thick_precoats <= 0:
             reasons.append("n_thick_precoats must be > 0")
+        if self.part_top_mm + self.settle_drop_mm > lim.travel_max[PART]:
+            reasons.append(
+                f"settle drop {self.settle_drop_mm} mm below part_top_mm={self.part_top_mm} is "
+                f"past build piston travel ({lim.travel_max[PART]})"
+            )
         return reasons
 
     def to_dict(self) -> dict[str, Any]:
@@ -95,6 +107,7 @@ class PrimingSettings:
             recoater_speed=limits.clamp_speed(RECOATER, num("recoater_speed")),
             recoater_accel=limits.clamp_accel(RECOATER, num("recoater_accel")),
             settle_s=_clamp(num("settle_s"), 0.0, 30.0),
+            settle_drop_mm=_clamp(num("settle_drop_mm"), 0.0, MAX_SETTLE_DROP_MM),
         )
 
 
@@ -119,6 +132,9 @@ def compile_priming_setup(s: PrimingSettings, limits: SafetyLimits) -> tuple[Ste
     # 1) Home BOTH pistons UP to 0 (flush), then drop the feed to the set cavity distance.
     add("move_abs", PART, s.part_top_mm, "build piston up")
     add("wait")
+    if s.settle_drop_mm > 0:  # load the piston downward, the print's drop direction
+        add("move_abs", PART, s.part_top_mm + s.settle_drop_mm, "build piston settle drop")
+        add("wait")
     add("move_abs", FEED, 0.0, "feed piston up")
     add("wait")
     add("move_abs", FEED, s.feed_cavity_mm, "feed piston down (open powder cavity)")
@@ -131,10 +147,12 @@ def compile_priming_setup(s: PrimingSettings, limits: SafetyLimits) -> tuple[Ste
     # 3) Fill, N times, in the SAME order as the manual level step: recoater to start (past the feed
     # piston) -> feed up (raise powder ABOVE the bed BEFORE spreading) -> spread across. The build
     # piston stays FIXED (backfill); the feed advance supplies the powder; it first drops in print.
-    for _ in range(s.n_thick_precoats):
+    for i in range(s.n_thick_precoats):
         add("move_abs", RECOATER, s.level_recoat_start_mm, "recoater to start (past feed)")
         add("wait")
-        add("move_rel", FEED, -s.thick_feed_mm, "feed up — supply powder")  # build FIXED
+        # the first coat also fills the settle drop's extra depth
+        feed = s.thick_feed_mm + (s.settle_drop_mm if i == 0 else 0.0)
+        add("move_rel", FEED, -feed, "feed up — supply powder")  # build FIXED
         add("wait")
         add("move_abs", RECOATER, s.level_recoat_end_mm, "spread across the bed")
         add("wait")

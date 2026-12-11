@@ -60,7 +60,10 @@ def test_thick_precoat_pass_body_feeds_but_never_moves_part() -> None:
         ("wait", None, None),
         ("dwell", None, s.settle_s),
     ]
-    assert ks == one_pass * s.n_thick_precoats
+    # the first pass also feeds the settle drop's extra depth (2026-12-11); the rest are identical
+    extra = -(s.thick_feed_mm + s.settle_drop_mm)
+    first = [(k, a, extra if k == "move_rel" else v) for k, a, v in one_pass]
+    assert ks == first + one_pass * (s.n_thick_precoats - 1)
     # the part piston NEVER moves during the thick precoats (it stays fixed to backfill the runway).
     assert not any(st.axis == PART and st.kind.startswith("move") for st in loop)
     assert steps[i_done].label == "priming_done"
@@ -113,3 +116,49 @@ def test_validate_flags_out_of_travel_and_bad_thick_precoats() -> None:
     assert any("recoat" in r for r in PrimingSettings(level_recoat_end_mm=5000.0).validate(LIM))
     assert any("thick_precoat" in r for r in PrimingSettings(n_thick_precoats=0).validate(LIM))
     assert PrimingSettings().validate(LIM) == []
+
+
+# 2026-12-11 settle drop: priming ended with the build piston going UP, then the print's first
+# precoat dropped it DOWN — the direction flip moved the plane ~1 mm and short-shotted the bed.
+# Priming now drops the build piston a little right after raising it, so it is already loaded
+# downward (the print's drop direction) when the thick precoats lay the bed.
+def _moves(steps):  # type: ignore[no-untyped-def]
+    return [(s.kind, s.axis, s.value, s.label) for s in steps if s.kind in ("move_abs", "move_rel")]
+
+
+def test_settle_drop_follows_build_up_before_the_feed_moves() -> None:
+    s = PrimingSettings(part_top_mm=0.0, settle_drop_mm=1.0)
+    m = _moves(compile_priming_setup(s, LIM))
+    assert m[0] == ("move_abs", PART, 0.0, "build piston up")
+    assert m[1] == ("move_abs", PART, 1.0, "build piston settle drop")
+    assert m[2][1] == FEED  # the feed moves only after the drop
+    steps = compile_priming_setup(s, LIM)
+    i = next(k for k, st in enumerate(steps) if st.label == "build piston settle drop")
+    assert steps[i + 1].kind == "wait"
+
+
+def test_first_thick_precoat_feeds_the_drop_too() -> None:
+    s = PrimingSettings(settle_drop_mm=1.0, thick_feed_mm=7.0, n_thick_precoats=3)
+    m = _moves(compile_priming_setup(s, LIM))
+    feeds = [v for k, a, v, _ in m if k == "move_rel" and a == FEED]
+    assert feeds == [-8.0, -7.0, -7.0]
+
+
+def test_zero_settle_drop_keeps_the_old_sequence() -> None:
+    m = _moves(compile_priming_setup(PrimingSettings(settle_drop_mm=0.0), LIM))
+    assert not any(label == "build piston settle drop" for *_, label in m)
+    assert [v for k, a, v, _ in m if k == "move_rel"] == [-7.0, -7.0, -7.0]
+
+
+def test_settle_drop_default_bounds_and_round_trip() -> None:
+    assert PrimingSettings().settle_drop_mm == 1.0
+    assert PrimingSettings.bounded({"settle_drop_mm": 9.0}, LIM).settle_drop_mm == 5.0
+    assert PrimingSettings.bounded({"settle_drop_mm": -1.0}, LIM).settle_drop_mm == 0.0
+    rt = PrimingSettings.from_dict(PrimingSettings(settle_drop_mm=2.5).to_dict())
+    assert rt.settle_drop_mm == 2.5
+
+
+def test_validate_flags_a_drop_past_build_travel() -> None:
+    hi = LIM.travel_max[PART]
+    reasons = PrimingSettings(part_top_mm=hi - 0.5, settle_drop_mm=1.0).validate(LIM)
+    assert any("settle drop" in r for r in reasons)

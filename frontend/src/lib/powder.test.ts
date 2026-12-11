@@ -40,3 +40,8 @@ test("piston material fraction: flush=full, deep=empty (well fills from the top 
   assert.equal(pistonMaterialFrac(200, 145), 0);
   assert.equal(pistonMaterialFrac(null, 145), 0);
 });
+
+test("thick precoat feed includes the settle drop's extra depth", () => {
+  assert.equal(thickPrecoatFeedMm(3, 7, 1), 22);
+  assert.equal(thickPrecoatFeedMm(3, 7, undefined), 21);
+});
