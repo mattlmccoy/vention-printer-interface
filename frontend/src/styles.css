@@ -1009,3 +1009,20 @@ button.small { height: 34px; padding: 0 12px; border: 1px solid var(--line-contr
 .mtr-autospit { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); display: grid; gap: 6px; }
 .mtr-autospit .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .mtr-autospit .hint { margin: 0; font-size: 12px; }
+
+/* Placement (2026-12-10): one line on Print; the one-time calibration in Settings › Calibration */
+.plc-line { font: 12.5px var(--font-mono); color: var(--fg); }
+.plc-line.ok { color: var(--live); } .plc-line.warn { color: var(--warn); } .plc-line.bad { color: var(--err); }
+.plc-change { margin-top: 10px; }
+.plc-change > summary { cursor: pointer; font: 12px var(--font-mono); color: var(--muted); }
+.plc-change > .plc-grid { margin-top: 12px; }
+.plc-calib .plc-now { margin: 4px 0 14px; font: 13px var(--font-mono); }
+.plc-calib .plc-now.ok { color: var(--live); } .plc-calib .plc-now.warn { color: var(--warn); }
+.plc-steps { margin: 0; padding-left: 20px; display: grid; gap: 16px; }
+.plc-steps li { padding-left: 4px; }
+.plc-steps li > b { color: var(--fg-strong); }
+.plc-steps .row { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.plc-steps .hint, .plc-other .hint { margin: 0; }
+.plc-other { margin-top: 16px; border-top: 1px solid var(--line); padding-top: 10px; }
+.plc-other > summary { cursor: pointer; font: 12px var(--font-mono); color: var(--muted); }
+.plc-other .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }

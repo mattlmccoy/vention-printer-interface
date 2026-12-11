@@ -56,3 +56,14 @@ test("update is NOT up to date when GitHub has a newer release than this console
   assert.deepEqual(rowStatus("update", { siteVersion: "0.38.3", siteBuild: "0892471", health: { version: "0.38.3", build: "0892471" }, latest: "0.38.3" }),
     { text: "0.38.3 · up to date", tone: "ok" });
 });
+
+
+// Placement in the cylinder (2026-12-10). Shape follows lib/placement.ts PlacementStatus; values are
+// today's real lab events (PD-to-edge 355 mm typed in, the edge jogged to at 720 mm on the gantry).
+// No live PlacementStatus could be captured (relay + lab PC link down), so this is shape-only.
+test("placement row: calibrated distance, the software-PD edge, or not calibrated", () => {
+  const geo = { pd_to_edge_mm: 355, cylinder_diameter_mm: 99.2, pd_gantry_mm: null, edge_gantry_mm: 720, pd_gantry_source: null, source: "typed in", saved_at: 1 };
+  assert.deepEqual(rowStatus("placement", { ...real, placement: { geometry: geo, trigger: { mode: "sensor" } } }), { text: "Calibrated · 355 mm", tone: "ok" });
+  assert.deepEqual(rowStatus("placement", { ...real, placement: { geometry: geo, trigger: { mode: "software", park_mm: 250 } } }), { text: "Calibrated · edge at 720 mm", tone: "ok" });
+  assert.deepEqual(rowStatus("placement", { ...real, placement: { geometry: { ...geo, pd_to_edge_mm: null }, trigger: { mode: "sensor" } } }), { text: "Not calibrated", tone: "warn" });
+});

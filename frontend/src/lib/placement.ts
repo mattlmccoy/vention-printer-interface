@@ -58,3 +58,20 @@ export function meteorMatches(st: PlacementStatus): boolean | null {
   if (want == null || have == null) return null;
   return Math.abs(Math.round(want * 100) / 100 - have) < 0.005;
 }
+
+
+/** The one line Print shows for the job's placement (the calibration itself lives in Settings ›
+ *  Calibration › Placement): where the part sits and whether Meteor's Image X is in step. */
+export function placementLine(st: PlacementStatus): { text: string; tone: "ok" | "warn" | "bad" } {
+  const soft = st.trigger.mode === "software";
+  const cal = soft ? st.geometry.edge_gantry_mm : st.geometry.pd_to_edge_mm;
+  if (cal == null) return { text: "not calibrated — Settings › Calibration › Placement", tone: "warn" };
+  const p = st.plan;
+  if ((p.fit_problems?.length ?? 0) > 0) return { text: p.fit_problems![0], tone: "bad" };
+  const where = `${p.centred ? "centred" : "placed"} · ${p.part_x_mm != null ? p.part_x_mm.toFixed(1) : "—"} mm in`;
+  const match = meteorMatches(st);
+  if (match) return { text: `${where} · Meteor matches`, tone: "ok" };
+  if (match === false && st.auto) return { text: `${where} · Image X set at print start`, tone: "ok" };
+  if (match === false) return { text: `${where} · Meteor's Image X differs`, tone: "warn" };
+  return { text: where, tone: "ok" };
+}

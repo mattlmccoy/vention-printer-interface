@@ -5,6 +5,8 @@ import type { CalibrationSummary } from "./calibration_history.ts";
 import type { Drive, Health, RemoteStatus } from "./api.ts";
 import { SETTINGS_ITEMS, type SettingsKey } from "./settings_groups.ts";
 import { labPc, localOperator, newestVersion, operatorBehind, type RelayInfo } from "./update.ts";
+import type { PlacementStatus } from "./placement.ts";
+import { cleanNum } from "./format.ts";
 
 export type Tone = "ok" | "warn" | "neutral";
 export interface RowStatus { text: string; tone: Tone }
@@ -21,6 +23,8 @@ export interface SettingsSources {
   siteBuild: string;
   /** Latest release on GitHub (null/absent when unknown). */
   latest?: string | null;
+  /** Placement in the cylinder (GET /api/placement); only geometry + trigger are read. */
+  placement?: Pick<PlacementStatus, "geometry" | "trigger"> | null;
 }
 
 const describe = (key: SettingsKey): RowStatus => ({ text: SETTINGS_ITEMS.find((i) => i.key === key)!.sub, tone: "neutral" });
@@ -48,6 +52,14 @@ export function rowStatus(key: SettingsKey, s: SettingsSources): RowStatus {
       const worst = num(l.max_mm), target = num(l.target_mm);
       const text = `${worst != null ? worst.toFixed(3) : "—"} mm worst${target != null ? ` · target ${target}` : ""}`;
       return { text, tone: a.validation.status === "passed" ? "ok" : "warn" };
+    }
+    case "placement": {
+      if (!s.placement) return describe(key);
+      const g = s.placement.geometry;
+      const soft = s.placement.trigger.mode === "software";
+      const v = soft ? g.edge_gantry_mm : g.pd_to_edge_mm;
+      if (v == null) return { text: "Not calibrated", tone: "warn" };
+      return { text: soft ? `Calibrated · edge at ${cleanNum(v)} mm` : `Calibrated · ${cleanNum(v)} mm`, tone: "ok" };
     }
     case "history":
       return s.calibrations ? { text: `${s.calibrations.length} saved`, tone: "neutral" } : describe(key);

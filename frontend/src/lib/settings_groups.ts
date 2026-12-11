@@ -2,7 +2,7 @@
  *  by what you're doing; Calibration keeps its first-time order. Keys are unchanged so saved
  *  selections and deep links (e.g. the "cameras" view → assign) still land. */
 export type SettingsKey =
-  | "board" | "pose" | "calib" | "validate" | "history" | "manual"
+  | "board" | "pose" | "calib" | "validate" | "history" | "manual" | "placement"
   | "assign" | "camset" | "unattended"
   | "pistons" | "pacing"
   | "offload" | "remote" | "update";
@@ -22,6 +22,7 @@ export const SETTINGS_GROUPS: readonly SettingsGroup[] = [
     { key: "validate", title: "Validate", sub: "Dimensional check, ±0.1 mm", icon: "ruler" },
     { key: "history", title: "Calibration history", sub: "Every saved calibration", icon: "history" },
     { key: "manual", title: "Manual calibration", sub: "Advanced: image ↔ world points", icon: "pencil" },
+    { key: "placement", title: "Placement in the cylinder", sub: "One-time: where the image lands", icon: "target" },
   ] },
   { id: "cameras", title: "Cameras", items: [
     { key: "assign", title: "Assign cameras", sub: "Identify overview and science", icon: "camera" },

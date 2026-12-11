@@ -27,6 +27,7 @@ import { SettingsHome, SettingsSideNav } from "../SettingsList.tsx";
 import { SETTINGS_ITEMS, type SettingsKey } from "../../lib/settings_groups.ts";
 import { rowStatus, settingsNext, type SettingsSources } from "../../lib/settings_status.ts";
 import { useLatestRelease } from "../useLatestRelease.ts";
+import { PlacementCalibration } from "../PlacementCalibration.tsx";
 
 const SITE_VERSION = typeof __APP_VERSION__ === "string" ? __APP_VERSION__ : "0.0.0";
 const BUILD_ID = typeof __BUILD_ID__ === "string" ? __BUILD_ID__ : "";
@@ -643,7 +644,7 @@ export function SettingsView({ status, gates, call, base, onOpenQuickStart }: {
   useEffect(() => {
     // Read-only GETs the section panels already use; a failed one stays null (row shows its description).
     let live = true;
-    Promise.allSettled([api.health(), api.remoteStatus(), api.calibrations(), api.offloadDrives(), api.relayStatus()]).then(([h, r, c, d, rl]) => {
+    Promise.allSettled([api.health(), api.remoteStatus(), api.calibrations(), api.offloadDrives(), api.relayStatus(), api.placement()]).then(([h, r, c, d, rl, pl]) => {
       if (!live) return;
       setSrc({
         health: h.status === "fulfilled" ? h.value : null,
@@ -651,6 +652,7 @@ export function SettingsView({ status, gates, call, base, onOpenQuickStart }: {
         calibrations: c.status === "fulfilled" ? c.value : null,
         drives: d.status === "fulfilled" ? d.value.drives : null,
         relay: rl.status === "fulfilled" && rl.value?.relay ? rl.value : null,
+        placement: pl.status === "fulfilled" ? pl.value : null,
       });
     });
     return () => { live = false; };
@@ -729,6 +731,7 @@ export function SettingsView({ status, gates, call, base, onOpenQuickStart }: {
           {sel === "history" && <CalibrationHistoryPanel />}
           {sel === "pose" && <CaptureCalibration status={status} gates={gates} call={call} base={base} />}
           {sel === "manual" && <div className="body"><CalibrationForm call={call} disabled={!gates.reachable} /></div>}
+          {sel === "placement" && <PlacementCalibration status={status} gates={gates} call={call} />}
           {sel === "unattended" && <CameraInventoryPanel />}
           {sel === "offload" && <DataOffloadPanel />}
           {sel === "pacing" && <PrintPacingPanel />}
