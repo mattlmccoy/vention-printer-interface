@@ -14,6 +14,7 @@ export const CHANGELOG: Release[] = [
     version: "0.46.0",
     date: "2026-12-11",
     changes: [
+      "Fixed: Park & spit could fire while the printhead was still moving toward the spittoon; a move now counts as moving until the machine confirms it stopped.",
       "Edit page: drag boxes between columns on Meteor, Print, Control and Runs; remembered per page on this computer.",
       "Balanced default layouts; Meteor › Nozzles › Mute folds to one line per head.",
       "Quick actions: Home recoater, Stop motion (asks first during a print), and Heater off / Cancel clean / Clear fault only when they apply. Hide any of them per page in Edit page.",

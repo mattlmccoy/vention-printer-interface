@@ -53,6 +53,20 @@ def reconcile_reference(
     return kept
 
 
+
+MOVE_START_GRACE_S = 0.3   # a move this young may not have started at the drive yet
+SETTLED_STILL_MM = 0.05    # and a settled axis stops moving between polls
+
+
+def _settled(axis: int, polled: set[int], tel: Any, prev: dict[int, float], age_s: float) -> bool:
+    """A pending move is settled only on a REAL completeness reading (the axis was polled this
+    tick), past the start grace, with the position unchanged since the previous poll."""
+    if axis not in polled or not tel.motion_complete.get(axis, False) or age_s < MOVE_START_GRACE_S:
+        return False
+    before, now = prev.get(axis), tel.positions.get(axis)
+    return before is not None and now is not None and abs(now - before) <= SETTLED_STILL_MM
+
+
 class ControllerState(enum.StrEnum):
     DISCONNECTED = "disconnected"
     CONNECTED = "connected"
@@ -109,6 +123,12 @@ class Controller:
         # report them complete. This bounds the expensive part of each poll to what's actually
         # moving, so position streams faster without more MM HTTP load (2026-09-16 saturation).
         self._pending_axes: set[int] = set()
+        # When each pending move was commanded, and the previous poll's positions. A move is
+        # "settled" only once its axis was polled, reported complete, has been under way
+        # MOVE_START_GRACE_S and stopped changing: the MM can answer complete=true before the
+        # drive starts (2026-12-11).
+        self._pending_since: dict[int, float] = {}
+        self._prev_positions: dict[int, float] = {}
         self._reference_positions: dict[int, float] = {}  # last good positions, for reconnect match
         self._reference_suspect = False  # a read failed; reconcile reference on the next good read
 
@@ -262,10 +282,15 @@ class Controller:
             # Drop axes that reached their target from the watch set: a completed move no longer
             # needs its per-axis completeness GET. Only WATCHED axes carry a real reading here (the
             # rest are synthesized True), so this prunes exactly the moves we were tracking.
+            prev, self._prev_positions = self._prev_positions, dict(tel.positions)
             self._pending_axes = {
-                a for a in self._pending_axes if not tel.motion_complete.get(a, True)
+                a for a in self._pending_axes
+                if not _settled(a, watch, tel, prev, now - self._pending_since.get(a, 0.0))
             }
-            done = all(tel.motion_complete.values())
+            self._pending_since = {
+                a: t for a, t in self._pending_since.items() if a in self._pending_axes
+            }
+            done = all(tel.motion_complete.values()) and not self._pending_axes
             if done:
                 self._move_pending = False
             homing = now < self._homing_until
@@ -442,6 +467,7 @@ class Controller:
             with self._lock:
                 self._move_pending = True
                 self._pending_axes.add(axis)  # watch this axis's completeness until it settles
+                self._pending_since[axis] = time.monotonic()
             dev.move_absolute(axis, v)
         return v
 
@@ -452,12 +478,13 @@ class Controller:
             dev = self._require_armed()
             with self._lock:
                 tel = self._fresh_sample()
-                if not tel.motion_complete.get(axis, False):
+                if not tel.motion_complete.get(axis, False) or axis in self._pending_axes:
                     raise RuntimeError(f"axis {axis} is moving; relative move refused")
                 here = tel.positions[axis]
                 target = self.limits.clamp_position(axis, here + mm)
                 self._move_pending = True
                 self._pending_axes.add(axis)  # watch this axis's completeness until it settles
+                self._pending_since[axis] = time.monotonic()
             dev.move_absolute(axis, target)
         return target - here
 
@@ -582,7 +609,8 @@ class Controller:
             tel = self._telemetry
             if tel is None or self._read_error is not None:
                 raise RuntimeError("no fresh telemetry to reference from")
-            if not tel.motion_complete or not all(tel.motion_complete.values()):
+            settled = bool(tel.motion_complete) and all(tel.motion_complete.values())
+            if not settled or self._pending_axes:
                 raise RuntimeError("motion in progress — let the axes settle, then reference")
             self._referenced_axes = set(dev.axes)
             self._reference_positions = dict(tel.positions)
@@ -625,7 +653,11 @@ class Controller:
                     "positions": {str(k): v for k, v in tel.positions.items()},
                     "referenced": {str(k): (k in self._referenced_axes) for k in tel.positions},
                     "actual_speed": {str(k): v for k, v in tel.actual_speed.items()},
-                    "motion_complete": {str(k): v for k, v in tel.motion_complete.items()},
+                    # a commanded move counts as moving until the poll confirms it settled
+                    "motion_complete": {
+                        str(k): v and k not in self._pending_axes
+                        for k, v in tel.motion_complete.items()
+                    },
                     "estop_triggered": tel.estop_triggered,
                     "drives_ready": tel.drives_ready,
                     "health_ok": tel.health_ok,
