@@ -68,3 +68,13 @@ test("5 mm is a jog step on the Controls page, and a saved 5 mm step survives a 
   assert.equal(back.gantryStep, 5);
   assert.equal(back.pistonStep, 5);
 });
+
+// The build sequence the tabs show (Job → Priming → Print): each page's "next" goes to the next
+// one. Bug 2026-12-10: Job's next button went straight to Print, skipping Priming.
+import { buildNext } from "./console.ts";
+test("buildNext walks Job → Priming → Print and stops there", () => {
+  assert.equal(buildNext("job"), "priming");
+  assert.equal(buildNext("priming"), "print");
+  assert.equal(buildNext("print"), null);
+  assert.equal(buildNext("control"), null);
+});

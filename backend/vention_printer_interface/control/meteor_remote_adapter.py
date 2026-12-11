@@ -295,11 +295,19 @@ class RemoteApiMeteorAdapter:
     def end_job(self) -> None:
         if self.jobid is None:
             return
+        # A job whose last page printed has already left the queue for MetPrint's history; deleting
+        # it then only logs "JobId '…' only exists in the print history". Delete only while it is
+        # still queued (or when the queue can't be read: then try, as before).
+        try:
+            still_queued = self.jobid in self.client.queue()
+        except (MeteorError, OSError, TimeoutError):
+            still_queued = True
         try:
             self.client.stop()
         finally:
             try:
-                self.client.delete_job(self.jobid)
+                if still_queued:
+                    self.client.delete_job(self.jobid)
             except MeteorError:
                 pass  # already gone / FIFO mode
             self.jobid = self.armed_job = None

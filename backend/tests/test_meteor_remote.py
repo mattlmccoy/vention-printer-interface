@@ -38,6 +38,7 @@ class FakeMetPrint:
         self.docs: dict[int, str] = {}
         self.temp_tenths = 402
         self.hotfolder_indexed = False  # answer FileExist to a full path, like the lab
+        self.queued: list[str] = []  # job ids in MetPrint's queue (a printed job leaves it)
         self._up = socket.create_server(("127.0.0.1", 0))
         self._dn = socket.create_server(("127.0.0.1", 0))
         self.up_port = self._up.getsockname()[1]
@@ -63,6 +64,15 @@ class FakeMetPrint:
         fn = str(m.get("filename", ""))
         if cmd == "AddPrintJobReq" and self.hotfolder_indexed and ("/" in fn or "\\" in fn):
             base["result"] = "FileExist"  # MetIndustrial: the file is already in its hot folder
+        if cmd == "AddPrintJobReq" and base["result"] == "Success":
+            self.queued.append(str(m.get("jobid", "")))
+        if cmd == "OperateJobReq" and m.get("operate") == "delete":
+            if m.get("jobid") in self.queued:
+                self.queued.remove(m["jobid"])
+            else:  # MetIndustrial: "JobId '…' only exists in the print history in OperateJobReq"
+                base["result"] = "JobIdNotFound"
+        if cmd == "JobQueueStateReq":
+            base["jobIds"] = list(self.queued)
         return base
 
     def _serve_up(self) -> None:
@@ -240,6 +250,20 @@ def test_adapter_arm_confirm_and_protocol(
     a.end_job()
     assert [m["operate"] for m in fake.received[-2:]] == ["stop", "delete"]
     assert fake.received[-1]["jobid"] == jobid
+
+
+def test_end_job_does_not_delete_a_job_meteor_already_moved_to_history(
+    client: MeteorClient, fake: FakeMetPrint, tmp_path: Path
+) -> None:
+    # 2026-12-10, lab: after the last page printed, MetIndustrial had moved the job to its print
+    # history, so the end-of-print delete logged "JobId '…' only exists in the print history".
+    a = RemoteApiMeteorAdapter(client, trigger="force_pd", temp_range_c=(35.0, 45.0))
+    a.arm(_job(tmp_path, 3))
+    fake.queued.clear()  # printed: Meteor moved it to history
+    a.end_job()
+    ops = [m.get("operate") for m in fake.received if m["cmd"] == "OperateJobReq"]
+    assert ops[-1] == "stop" and "delete" not in ops
+    assert a.jobid is None
 
 
 def test_adapter_not_ready_when_head_cold(

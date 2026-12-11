@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties, type Poin
 import { api, operatorBase, setOperatorBase, SITE_MODE, type VisionStatus } from "./lib/api.ts";
 import { formatError, gates as computeGates } from "./lib/format.ts";
 import { checkHandshake, saveOperatorBase, UI_API_VERSION, wsUrl } from "./lib/operator.ts";
-import { loadConsole, saveConsole, type View } from "./lib/console.ts";
+import { BUILD_SEQUENCE, buildNext, loadConsole, saveConsole, type View } from "./lib/console.ts";
 import { connectOptions, type Candidate } from "./lib/connect.ts";
 import { dismissQuickStart, shouldShowQuickStart } from "./lib/vision.ts";
 import { syncCameraIgnore } from "./lib/camera_ignore_sync.ts";
@@ -190,7 +190,7 @@ export function App() {
           <nav className="tabs">
             <div className="tabgroup build">
               <span className="tglabel">BUILD</span>
-              {(["job", "priming", "print"] as View[]).map((v) => <button key={v} className={`bt${ui.view === v ? " active" : ""}`} onClick={() => setView(v)}>{v}</button>)}
+              {BUILD_SEQUENCE.map((v) => <button key={v} className={`bt${ui.view === v ? " active" : ""}`} onClick={() => setView(v)}>{v}</button>)}
             </div>
             <div className="tabgroup">
               {(["control", "meteor", "runs", "analysis", "settings"] as View[]).map((v) => <button key={v} className={`bt${ui.view === v || (v === "settings" && ui.view === "cameras") ? " active" : ""}`} onClick={() => setView(v)}>{v}</button>)}
@@ -309,7 +309,7 @@ export function App() {
           <div className="bodywrap">
             <div className="viewhost">
               {ui.view === "print" && <PrintView status={status} gates={g} call={call} base={base} onJob={() => setView("job")} onRuns={() => setView("runs")} onMeteor={() => setView("meteor")} />}
-              {ui.view === "job" && <JobView status={status} gates={g} call={call} onGoPrint={() => setView("print")} />}
+              {ui.view === "job" && <JobView status={status} gates={g} call={call} onNext={() => setView(buildNext("job") ?? "priming")} />}
               {ui.view === "control" && <ControlView status={status} gates={g} call={call} gantryStep={ui.gantryStep} pistonStep={ui.pistonStep} setGantryStep={(s) => setUi((u) => ({ ...u, gantryStep: s }))} setPistonStep={(s) => setUi((u) => ({ ...u, pistonStep: s }))} />}
               {ui.view === "meteor" && <MeteorView status={status} gates={g} call={call} base={base} />}
               {ui.view === "priming" && <PrimingView status={status} gates={g} call={call} onJob={() => setView("job")} onPrint={() => setView("print")} />}

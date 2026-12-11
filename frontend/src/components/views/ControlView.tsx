@@ -18,7 +18,7 @@ function Axis({ a, status, ok, call, step }: { a: AxisNo; status: StatusPayload 
   const [target, setTarget] = useState("");
   const [speed, setSpeed] = useState("");
   const [accel, setAccel] = useState("");
-  const jog = piston ? { toHome: "▲ UP", away: "▼ DOWN" } : gantryJogLabels(GANTRY_HOME_SIDE[a as 3 | 4]);
+  const jog = piston ? { toHome: "▲ UP", away: "▼ DOWN" } : gantryJogLabels(GANTRY_HOME_SIDE[a as 3 | 4], step);
   const rel = (sign: 1 | -1) => call(`jog ${AXIS_NAMES[a]}`, () => api.move(a, "rel", sign * step));
   const abs = (mm: number) => call(`move ${AXIS_NAMES[a]}`, () => api.move(a, "abs", mm));
   return (
@@ -36,9 +36,9 @@ function Axis({ a, status, ok, call, step }: { a: AxisNo; status: StatusPayload 
         <span className="cap">≤ {fmtAccel(lim?.max_accel[String(a)])}</span>
       </div>
       <div className="jog">
-        <button disabled={!ok} onClick={() => rel(-1)}>{jog.toHome}</button>
-        <button disabled={!ok} onClick={() => rel(1)}>{jog.away}</button>
-        <button className="home" disabled={!ok} data-tip={piston ? "home this piston — EJECTS POWDER (drives it fully up/flush)" : "home this axis"} onClick={() => { if (!piston || window.confirm(`Home the ${AXIS_NAMES[a]}? This drives it fully up (0 mm) = flush with the substrate and EJECTS any powder in the cylinder. Continue?`)) call(`home ${AXIS_NAMES[a]}`, () => api.home([a])); }}>⌂</button>
+        <button disabled={!ok} title={piston ? undefined : `jog ${step} mm toward home (does not home)`} onClick={() => rel(-1)}>{jog.toHome}</button>
+        <button disabled={!ok} title={piston ? undefined : `jog ${step} mm away from home`} onClick={() => rel(1)}>{jog.away}</button>
+        <button className="home" disabled={!ok} data-tip={piston ? "home this piston — EJECTS POWDER (drives it fully up/flush)" : "home this axis"} onClick={() => { if (!piston || window.confirm(`Home the ${AXIS_NAMES[a]}? This drives it fully up (0 mm) = flush with the substrate and EJECTS any powder in the cylinder. Continue?`)) call(`home ${AXIS_NAMES[a]}`, () => api.home([a])); }}>⌂ Home</button>
       </div>
       <div className="goto" style={{ gridColumn: "1 / -1", display: "flex", gap: 6, alignItems: "center", marginTop: 4 }}>
         <input type="number" style={{ flex: 1, minWidth: 0 }} value={target} placeholder="go to mm" onChange={(e) => setTarget(e.target.value)} disabled={!ok} />

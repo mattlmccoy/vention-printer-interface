@@ -242,3 +242,35 @@ def test_health_routes(api: tuple[TestClient, FakeMetPrint]) -> None:
     assert _wdt(fake)[0] == 30 and _wdt(fake)[-1] == 0
     sw = c.get("/api/meteor/swaths").json()
     assert sw["swaths"] == [] and "encoder" in sw
+
+
+def test_swath_details_refused_once_per_job_is_not_asked_again() -> None:
+    # 2026-12-10, lab: MetIndustrial refuses swath details for a non-scanning job ("can only be
+    # called on a queued scanning job") and logs it EVERY time — per confirmed page and per Live
+    # tab poll. Ask once per job; reuse the refusal after that.
+    calls: list[str] = []
+
+    def swaths(jobid: str) -> dict:
+        calls.append(jobid)
+        return {"result": "CommandUnavailable", "swaths": []}
+
+    client = MeteorClient("127.0.0.1", 1, 2)
+    svc = MeteorService(client, snapshot_fn=Head().snapshot, plan_fn=PrintSettings,
+                        job_fn=lambda: None)
+    svc._connected = True
+    client.swath_details = swaths  # type: ignore[method-assign]
+    client.current_job_state = lambda: {  # type: ignore[method-assign]
+        "result": "Success", "jobId": "J1", "jobState": "Printing"}
+    client.encoder = lambda: {}  # type: ignore[method-assign]
+    got: list[tuple[int, dict]] = []
+    svc.swath_sink = lambda layer, data: got.append((layer, data))
+    svc.adapter.jobid = "J1"
+    svc._record_swaths(1)
+    svc._record_swaths(2)
+    out = svc.live_swaths()
+    assert calls == ["J1"]
+    assert [layer for layer, _ in got] == [1, 2]
+    assert out["swath_result"] == "CommandUnavailable" and out["swaths"] == []
+    svc.adapter.jobid = "J2"  # a new job is asked again
+    svc._record_swaths(1)
+    assert calls == ["J1", "J2"]
