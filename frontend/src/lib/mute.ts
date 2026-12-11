@@ -19,3 +19,11 @@ export function mutedSummary(s: MeteorSafety | null): string | null {
     : `${m.parts.map((p) => `head ${p.head} ${PART_TEXT[p.part] ?? p.part}`).join(", ")} (HDC ${m.pcc}:${m.hdc})`);
   return `Printing blank: ${parts.join("; ")}.`;
 }
+
+/** One-line state of a head for the folded Mute card. */
+export function muteLine(m: { rows12: boolean; rows34: boolean }): string {
+  if (m.rows12 && m.rows34) return "whole head muted";
+  if (m.rows12) return "rows 1–2 muted";
+  if (m.rows34) return "rows 3–4 muted";
+  return "nothing muted";
+}

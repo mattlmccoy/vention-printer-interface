@@ -7,6 +7,8 @@ import { headBins, type NozzleUsage } from "../../lib/nozzle_coverage.ts";
 import { healthChips, layerBand } from "../../lib/printhead_live.ts";
 import type { StatusPayload } from "../../lib/telemetry.ts";
 import { EncoderLiveCard } from "../encoder/EncoderLiveCard.tsx";
+import { Board } from "../Board.tsx";
+import type { EditPageState } from "../EditPage.tsx";
 import { KeyFigures } from "./KeyFigures.tsx";
 import { useTabActive } from "./tabActive.ts";
 
@@ -18,7 +20,7 @@ const px = (v: number | null) => (v == null ? "—" : Math.round(v).toLocaleStri
 /** Meteor › Printing: what the head is printing now and how it is — the former "Printhead live" and
  *  "Live swaths" tabs on one page; `children` (the job queue) go in the side column above the events. Each source is read once here and shared by the cards (the two
  *  tabs used to poll swaths separately). Reads only; nothing here changes the machine. */
-export function LiveTab({ status, children }: { status: StatusPayload | null; children?: ReactNode }) {
+export function LiveTab({ status, children, ep }: { status: StatusPayload | null; children?: ReactNode; ep: EditPageState }) {
   const [health, setHealth] = useState<MeteorHealth | null>(null);
   const [safety, setSafety] = useState<MeteorSafety | null>(null);
   const [swaths, setSwaths] = useState<MeteorSwaths | null>(null);
@@ -51,18 +53,17 @@ export function LiveTab({ status, children }: { status: StatusPayload | null; ch
   return (
     <>
       <KeyFigures figs={liveFigures({ print: p, swaths, encoder: enc })} />
-      <div className="mtr-grid">
-        <div className="mtr-col">
-          <NowPrintingCard status={status} swaths={swaths} usage={usage} />
-          <SwathsCard d={swaths} err={swErr} />
-        </div>
-        <div className="mtr-col">
-          <EncoderLiveCard data={enc} err={encErr} />
-          <HeadHealthCard health={health} safety={safety} swaths={swaths} />
-          {children}
-          <JobEventsCard d={swaths} />
-        </div>
-      </div>
+      {/* balanced default (2026-12-11): ~850 px a side, was 475 vs 1,224 */}
+      <Board key={ep.epoch} page="meteor-printing" editing={ep.editing}
+        defaults={[["now", "swaths", "queue", "events"], ["encoder", "health"]]}
+        items={{
+          now: <NowPrintingCard status={status} swaths={swaths} usage={usage} />,
+          swaths: <SwathsCard d={swaths} err={swErr} />,
+          queue: children ?? null,
+          events: <JobEventsCard d={swaths} />,
+          encoder: <EncoderLiveCard data={enc} err={encErr} />,
+          health: <HeadHealthCard health={health} safety={safety} swaths={swaths} />,
+        }} />
     </>
   );
 }

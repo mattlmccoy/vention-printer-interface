@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import { Board } from "../Board.tsx";
+import type { EditPageState } from "../EditPage.tsx";
 import { api, type FeedBudgetPayload, type MeteorStatus } from "../../lib/api.ts";
 import { feedBudgetLine, type BudgetTone } from "../../lib/feed_budget.ts";
 import { printFlow, type PrimeStatus } from "../../lib/print_flow.ts";
@@ -21,8 +23,8 @@ function num(v: string, fb: number): number { const n = Number(v); return v !== 
 /** Configure + START a print. Lives on the Print tab (the Job tab only queues a job). Works for the
  *  selected sliced job (status.job) or a manual print (no job): edits print_settings, validates,
  *  and calls api.printStart directly — no navigation. `onStarted` fires once a start is accepted. */
-export function PrintConfigurator({ status, gates, call, onStarted }: {
-  status: StatusPayload | null; gates: Gates; call: Call; onStarted: () => void;
+export function PrintConfigurator({ status, gates, call, onStarted, ep }: {
+  status: StatusPayload | null; gates: Gates; call: Call; onStarted: () => void; ep: EditPageState;
 }) {
   const [plan, setPlan] = useState<PrintSettings | null>(null);
   const [dirty, setDirty] = useState(false);
@@ -119,7 +121,10 @@ export function PrintConfigurator({ status, gates, call, onStarted }: {
 
   return (
     <>
-      <div className="cards-2">
+      <Board key={ep.epoch} page="print" editing={ep.editing}
+        defaults={[["powder"], ["jobmotion", "start"]]}
+        items={{
+          powder: (
         <div className="card">
           <h3>powder stack</h3>
           {plan ? (
@@ -165,8 +170,8 @@ export function PrintConfigurator({ status, gates, call, onStarted }: {
             </>
           ) : <div className="hint">loading print_settings…</div>}
         </div>
-        <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-          {job && plan && (
+          ),
+          jobmotion: job && plan ? (
             <div className="card">
               <h3>job → motion</h3>
               <div className="job-map" style={{ marginTop: 0 }}>
@@ -195,7 +200,8 @@ export function PrintConfigurator({ status, gates, call, onStarted }: {
                 </div>
               )}
             </div>
-          )}
+          ) : null,
+          start: (
           <div className="card">
             <h3>start</h3>
             {plan ? (
@@ -249,8 +255,8 @@ export function PrintConfigurator({ status, gates, call, onStarted }: {
               </>
             ) : <div className="hint">loading…</div>}
           </div>
-        </div>
-      </div>
+          ),
+        }} />
 
       <details className="rp-drawer">
         <summary>print_settings · speeds and positions</summary>

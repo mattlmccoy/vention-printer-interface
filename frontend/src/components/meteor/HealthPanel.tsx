@@ -6,13 +6,15 @@ import { ConfirmButton, Field, NumIn, Result, useAction } from "./ui.tsx";
 import { useTabActive } from "./tabActive.ts";
 import { healthFigures } from "../../lib/meteor_figures.ts";
 import { KeyFigures } from "./KeyFigures.tsx";
+import { Board } from "../Board.tsx";
+import type { EditPageState } from "../EditPage.tsx";
 
 const clock = (t: number) => new Date(t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 
 /** Head health: temperatures (60 min), heads + serials, PrintEngine errors and what VPI did,
  *  pause rules, and the head-power watchdog. Read every 2 s while the tab is open. `children` (head
  *  power / tickle) lead the side column, and stay usable while the health read is pending or failing. */
-export function HealthPanel({ children }: { children?: ReactNode }) {
+export function HealthPanel({ children, ep }: { children?: ReactNode; ep: EditPageState }) {
   const [h, setH] = useState<MeteorHealth | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const load = () => api.meteorHealth().then((r) => { setH(r); setErr(null); }).catch((e: unknown) => setErr(String(e)));
@@ -30,18 +32,17 @@ export function HealthPanel({ children }: { children?: ReactNode }) {
     <>
       <KeyFigures figs={healthFigures(h)} />
       {h.reachable === false && <div className="mtr-alert"><b>Meteor unreachable</b><span>{h.error}</span></div>}
-      <div className="mtr-grid">
-        <div className="mtr-col">
-          <TempCard h={h} />
-          <ErrorsCard h={h} />
-        </div>
-        <div className="mtr-col">
-          {children}
-          <RulesCard h={h} onSaved={setH} />
-          <WatchdogCard h={h} onSaved={setH} />
-          <HeadsCard h={h} onSaved={setH} />
-        </div>
-      </div>
+      {/* balanced default (2026-12-11): the tall Heads table on the wide side, was 457 vs 1,806 px */}
+      <Board key={ep.epoch} page="meteor-heads" editing={ep.editing}
+        defaults={[["heads", "errors"], ["printhead", "temp", "rules", "watchdog"]]}
+        items={{
+          heads: <HeadsCard h={h} onSaved={setH} />,
+          errors: <ErrorsCard h={h} />,
+          printhead: children ?? null,
+          temp: <TempCard h={h} />,
+          rules: <RulesCard h={h} onSaved={setH} />,
+          watchdog: <WatchdogCard h={h} onSaved={setH} />,
+        }} />
     </>
   );
 }

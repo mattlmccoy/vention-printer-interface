@@ -464,3 +464,40 @@ def test_sustained_read_outage_degrades_never_faults() -> None:
         assert c.state != ControllerState.FAULT  # never faulted across the whole outage
     finally:
         c.stop()
+
+
+def test_a_move_is_not_reported_settled_before_the_drive_starts() -> None:
+    # 2026-12-11 "park & spit spits before parking": the MachineMotion can answer /complete=true
+    # for a moment after a move is commanded (the drive hasn't started). That one early "true"
+    # dropped the axis from the watch set, and from then on it was reported settled for the whole
+    # move — so the spit interlock saw a stationary head while it was still travelling.
+    c, t = make()
+    real_get = t.http_get
+    early = {"left": 0}
+
+    def get(path: str, **kw: Any) -> bytes:
+        if path == r.complete_path(3) and early["left"] > 0:
+            early["left"] -= 1
+            return b'{"complete": true}'  # drive not started yet
+        return real_get(path, **kw)
+
+    t.http_get = get  # type: ignore[method-assign]
+    try:
+        assert wait(lambda: c.snapshot()["telemetry"] is not None)
+        c.arm()
+        c.set_max_speed(3, 20.0)
+        early["left"] = 2
+        c.move_absolute(3, 60.0)
+        lied = []
+        end = time.monotonic() + 2.0
+        while time.monotonic() < end:
+            tel = c.snapshot()["telemetry"] or {}
+            pos = tel["positions"]["3"]
+            if tel["motion_complete"]["3"] is True and abs(pos - 60.0) > 0.5:
+                lied.append(round(pos, 1))
+            if abs(pos - 60.0) <= 0.05 and tel["motion_complete"]["3"]:
+                break
+            time.sleep(0.02)
+        assert lied == [], f"reported settled while still travelling at {lied[:5]} mm"
+    finally:
+        c.detach_device()

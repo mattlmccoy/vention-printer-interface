@@ -1,4 +1,6 @@
 import { useEffect, useState, type MouseEvent as ReactMouseEvent } from "react";
+import { Board } from "../Board.tsx";
+import { EditBar, EditPageButton, useEditPage } from "../EditPage.tsx";
 import { api, type RunMeta } from "../../lib/api.ts";
 import { PlotExportButtons } from "../PlotExportButtons.tsx";
 import type { Gates } from "../../lib/format.ts";
@@ -260,6 +262,7 @@ function ActivityTimeline({ csv, axisList }: { csv: string; axisList: readonly {
 }
 
 export function RunsView({ status, gates, call, base }: { status: StatusPayload | null; gates: Gates; call: Call; base: string }) {
+  const ep = useEditPage("runs");
   const [runs, setRuns] = useState<RunMeta[]>([]);
   const [sel, setSel] = useState<string>("");
   const [caps, setCaps] = useState<Capture[]>([]);
@@ -370,7 +373,9 @@ export function RunsView({ status, gates, call, base }: { status: StatusPayload 
           ? <button className="small" onClick={() => call("stop recording", api.recordingStop)}>■ stop recording {rec.run}</button>
           : <button className="small" disabled={!gates.connected} onClick={() => call("record", () => api.recordingStart({ name: "manual", notes: "" }))}>● record now</button>}
         <span className="hint">Every print is recorded automatically — stills, telemetry, motion profiles.</span>
+        <span style={{ marginLeft: "auto" }}><EditPageButton ep={ep} /></span>
       </div>
+      <EditBar ep={ep} />
 
       <div style={{ display: "grid", gridTemplateColumns: "262px minmax(0,1fr)", gap: 16, alignItems: "start" }}>
         <div className="runlist">
@@ -380,9 +385,11 @@ export function RunsView({ status, gates, call, base }: { status: StatusPayload 
           {runs.length === 0 && <div className="hint">no runs yet</div>}
         </div>
 
-        <div className="grid-gap">
-          {selRun ? (
-            <>
+        {/* one column, up/down only (2026-12-11 Edit page) */}
+        <Board key={ep.epoch} page="runs" editing={ep.editing}
+          defaults={[["summary", "notes", "stills", "timelapse", "accuracy", "motion", "encoder", "empty", "events"]]}
+          items={{
+            summary: selRun ? (
               <div className="card">
                 <h3>{dispName(selRun)} · {label(selRun.run)}
                   <span className="btnrow" style={{ display: "inline-flex" }}>
@@ -405,7 +412,8 @@ export function RunsView({ status, gates, call, base }: { status: StatusPayload 
                 {revealMsg && <div className="zipwrap" style={{ userSelect: "text" }}>on disk: {revealMsg}</div>}
                 <div className="zipwrap">{selRun.run}.zip ⟶ vision/ (stills + .json sidecars) · telemetry.csv · motion_profiles.csv · events.json · manifest.json · layers.csv</div>
               </div>
-
+            ) : null,
+            notes: selRun ? (
               <div className="card">
                 <h3>name &amp; notes</h3>
                 <div className="fields" style={{ marginTop: 0, maxWidth: "none", gridTemplateColumns: "auto minmax(0,1fr)" }}>
@@ -418,7 +426,8 @@ export function RunsView({ status, gates, call, base }: { status: StatusPayload 
                   <button className="cta primary sm" disabled={!dirty || !gates.reachable} onClick={saveMeta}>Save name &amp; notes</button>
                 </div>
               </div>
-
+            ) : null,
+            stills: selRun ? (
               <div className="card">
                 <h3>science-cam stills<span className="hint" style={{ textTransform: "none", letterSpacing: 0, fontWeight: 400 }}>layer × stage</span></h3>
                 {caps.length > 0 && (
@@ -471,7 +480,8 @@ export function RunsView({ status, gates, call, base }: { status: StatusPayload 
                   })()}
                 </div>
               </div>
-
+            ) : null,
+            timelapse: selRun ? (
               <div className="card">
                 <h3>overview timelapse<span className="hint" style={{ textTransform: "none", letterSpacing: 0, fontWeight: 400 }}>whole-bed wide view</span></h3>
                 <div className="row" style={{ gap: 8, marginBottom: 8, flexWrap: "wrap", alignItems: "center" }}>
@@ -488,7 +498,8 @@ export function RunsView({ status, gates, call, base }: { status: StatusPayload 
                   </div>
                 )}
               </div>
-
+            ) : null,
+            accuracy: selRun ? (
               <div className="card">
                 <h3>build-piston layer accuracy{(() => {
                   const s = layerAccuracySummary(accuracyRows);
@@ -508,7 +519,8 @@ export function RunsView({ status, gates, call, base }: { status: StatusPayload 
                     filename={`${sel}_layer_accuracy`} label="Seaborn plot" />
                 )}
               </div>
-
+            ) : null,
+            motion: selRun ? (
               <div className="card">
                 <h3>motion profiles — per axis{hasNativeSpeed(motionCsv) ? <span className="hint" style={{ textTransform: "none", letterSpacing: 0, fontWeight: 400 }}>velocity = native measured speed</span> : null}</h3>
                 <div className="chart-controls">
@@ -537,28 +549,28 @@ export function RunsView({ status, gates, call, base }: { status: StatusPayload 
                 <div className="hint" style={{ margin: "16px 0 6px", textTransform: "none", letterSpacing: 0, borderTop: "1px solid var(--line)", paddingTop: 12 }}>activity timeline — filled where the axis is moving; the gaps are idle time between commands</div>
                 <ActivityTimeline csv={motionCsv} axisList={AXES.filter((a) => axes.includes(a.axis))} />
               </div>
-
-              <EncoderReportCard run={sel} />
-            </>
-          ) : <div className="card"><div className="chart-empty">select a run to see its stills, motion profile, and download.</div></div>}
-
-          {(() => {
-            // A finished run shows ITS OWN events.json; the currently-recording run (and the
-            // no-run-selected case) shows the live session feed, which is what's fresh for it.
-            const activeRun = rec?.active ? rec.run : null;
-            const showRun = !!sel && sel !== activeRun;
-            const events = showRun ? runEvents : (status?.events ?? []);
-            const sub = { textTransform: "none", letterSpacing: 0, fontWeight: 400 } as const;
-            return (
-              <div className="card">
-                <h3>{showRun
-                  ? <>event log <span className="hint" style={sub}>· {label(sel)} · this run</span></>
-                  : <>event log <span className="hint" style={sub}>· live session{activeRun ? ` · recording ${activeRun}` : ""}</span></>}</h3>
-                <div className="stills-wrap"><EventLog events={events} title="" /></div>
-              </div>
-            );
-          })()}
-        </div>
+            ) : null,
+            encoder: selRun ? <EncoderReportCard run={sel} /> : null,
+            empty: selRun ? null : <div className="card"><div className="chart-empty">select a run to see its stills, motion profile, and download.</div></div>,
+            events: (
+        (() => {
+          // A finished run shows ITS OWN events.json; the currently-recording run (and the
+          // no-run-selected case) shows the live session feed, which is what's fresh for it.
+          const activeRun = rec?.active ? rec.run : null;
+          const showRun = !!sel && sel !== activeRun;
+          const events = showRun ? runEvents : (status?.events ?? []);
+          const sub = { textTransform: "none", letterSpacing: 0, fontWeight: 400 } as const;
+          return (
+            <div className="card">
+              <h3>{showRun
+                ? <>event log <span className="hint" style={sub}>· {label(sel)} · this run</span></>
+                : <>event log <span className="hint" style={sub}>· live session{activeRun ? ` · recording ${activeRun}` : ""}</span></>}</h3>
+              <div className="stills-wrap"><EventLog events={events} title="" /></div>
+            </div>
+          );
+        })()
+            ),
+          }} />
       </div>
 
       {viewCap && (() => {

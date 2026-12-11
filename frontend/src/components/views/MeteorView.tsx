@@ -24,6 +24,8 @@ import type { Call } from "./types.ts";
 import { TabActive } from "../meteor/tabActive.ts";
 import { METEOR_TABS, meteorTab, type MeteorTab as Tab } from "../../lib/meteor_tabs.ts";
 import { QuickActions } from "../QuickActions.tsx";
+import { Board } from "../Board.tsx";
+import { EditBar, EditPageButton, useEditPage, type EditPageState } from "../EditPage.tsx";
 
 // 4 tabs around what the operator does (was Live / Operate / Health / Nozzles / Setup):
 // Printing = live printhead + job queue; Nozzles = clear nozzles, mute, coverage, missing nozzles;
@@ -38,6 +40,7 @@ const clock = (t: number) => new Date(t * 1000).toLocaleTimeString([], { hour: "
  *  (vpi-serve --meteor-host), which interlocks every spit and blocks risky actions mid-print. */
 export function MeteorView({ status, gates, call, base = "" }: { status: StatusPayload | null; gates: Gates; call: Call; base?: string }) {
   const [tab, setTab] = useState<Tab>(() => meteorTab(null));
+  const ep = useEditPage(`meteor-${tab}`);
   // Tabs already opened stay mounted (hidden) so switching back doesn't reload them or lose their
   // state; their polling pauses while hidden (TabActive).
   const [seen, setSeen] = useState<ReadonlySet<Tab>>(() => new Set<Tab>([tab]));
@@ -111,24 +114,26 @@ export function MeteorView({ status, gates, call, base = "" }: { status: StatusP
   const targets = headTargets(cfg?.head_drivers ?? []);
   return (
     <div className="mtr" ref={pageRef}>
-      <QuickActions gates={gates} call={call} />
+      <QuickActions gates={gates} call={call} status={status} editing={ep.editing} hidden={ep.hidden} onToggle={ep.toggleHidden} />
       <div className="mtr-head">
         <h2>Meteor control</h2>
         {busy && <span className="chip warn">print in progress</span>}
-        <nav className="mtr-tabs">{METEOR_TABS.map(([k, label]) => <button key={k} className={tab === k ? "on" : ""} onClick={() => show(k)}>{label}</button>)}</nav>
+        <nav className="mtr-tabs">{METEOR_TABS.map(([k, label]) => <button key={k} className={tab === k ? "on" : ""} onClick={() => { ep.done(); show(k); }}>{label}</button>)}</nav>
+        <EditPageButton ep={ep} />
       </div>
+      <EditBar ep={ep} />
       <StatusStrip tel={tel} ov={ov} busy={busy} onRefresh={() => { loadTel(); loadOv(); loadCfg(); }} />
       {mutedSummary(safety) && <div className="lock" role="status" style={{ color: "var(--warn)", marginTop: 0 }}>{mutedSummary(safety)} Unmute in Nozzles › Mute.</div>}
 
       {pane("printing", (
-        <LiveTab status={status}>
+        <LiveTab status={status} ep={ep}>
           <QueueCard ov={ov} busy={busy} onChanged={loadOv} confirms={tel?.confirms ?? []} />
         </LiveTab>
       ))}
 
       {pane("nozzles", (
         <NozzlesTab base={base} cal={cal} cfg={cfg} busy={busy} onSaved={setCal}
-          figs={operateFigures({ tel, ov, safety })} onMuted={loadOv}
+          figs={operateFigures({ tel, ov, safety })} onMuted={loadOv} ep={ep}
           clear={(
             <div className="mtr-card">
               <h3>Clear nozzles</h3>
@@ -150,24 +155,22 @@ export function MeteorView({ status, gates, call, base = "" }: { status: StatusP
       ))}
 
       {pane("heads", (
-        <HealthPanel>
+        <HealthPanel ep={ep}>
           <PrintheadCard busy={busy} baseHz={tel?.base_freq_hz ?? cfg?.tickle_freq_hz ?? null} onChanged={loadTel} />
         </HealthPanel>
       ))}
 
       {pane("setup", (<>
         <SetupFigures cfg={cfg} tel={tel} />
-        <div className="mtr-grid">
-          <div className="mtr-col">
-            <WaveformCard cfg={cfg} busy={busy} onSaved={setCfg} canRestart={Boolean(tel?.local && tel?.app)} />
-            <EncoderSweepCard />
-          </div>
-          <div className="mtr-col">
-            <VoltageCard cal={cal} cfg={cfg} busy={busy} onSaved={setCal} />
-            <OutputsCard busy={busy} />
-            <SystemCard cfg={cfg} cal={cal} />
-          </div>
-        </div>
+        <Board key={ep.epoch} page="meteor-setup" editing={ep.editing}
+          defaults={[["waveforms", "encoder", "system"], ["voltages", "outputs"]]}
+          items={{
+            waveforms: <WaveformCard cfg={cfg} busy={busy} onSaved={setCfg} canRestart={Boolean(tel?.local && tel?.app)} />,
+            encoder: <EncoderSweepCard />,
+            system: <SystemCard cfg={cfg} cal={cal} />,
+            voltages: <VoltageCard cal={cal} cfg={cfg} busy={busy} onSaved={setCal} />,
+            outputs: <OutputsCard busy={busy} />,
+          }} />
       </>))}
     </div>
   );
@@ -175,20 +178,21 @@ export function MeteorView({ status, gates, call, base = "" }: { status: StatusP
 
 /** Nozzles: clear them and the job's coverage (main) beside mute and Meteor's missing-nozzle list
  *  (side). Two figure rows: spittoon / last spit / queue / mutes, then missing / voltage / coverage. */
-function NozzlesTab({ base, cal, cfg, busy, onSaved, figs, onMuted, clear }: {
+function NozzlesTab({ base, cal, cfg, busy, onSaved, figs, onMuted, clear, ep }: {
   base: string; cal: MeteorCalibration | null; cfg: MeteorCfg | null; busy: boolean; onSaved: (c: MeteorCalibration) => void;
-  figs: Fig[]; onMuted: () => void; clear: ReactNode;
+  figs: Fig[]; onMuted: () => void; clear: ReactNode; ep: EditPageState;
 }) {
   const [usage, setUsage] = useState<NozzleUsage | null>(null);
   return (<>
     <KeyFigures figs={[...figs, ...nozzleFigures({ cal, headType: cfg?.head_type ?? null, usage })]} />
-    <div className="mtr-grid">
-      <div className="mtr-col">{clear}<NozzleCoveragePanel base={base} onUsage={setUsage} /></div>
-      <div className="mtr-col">
-        <MuteCard busy={busy} onChanged={onMuted} />
-        <MissingNozzlesCard cal={cal} busy={busy} onSaved={onSaved} />
-      </div>
-    </div>
+    <Board key={ep.epoch} page="meteor-nozzles" editing={ep.editing}
+      defaults={[["clear", "coverage"], ["mute", "missing"]]}  /* ~1,520 │ 1,300 px with Mute folded */
+      items={{
+        clear,
+        missing: <MissingNozzlesCard cal={cal} busy={busy} onSaved={onSaved} />,
+        mute: <MuteCard busy={busy} onChanged={onMuted} />,
+        coverage: <div className="board-stack"><NozzleCoveragePanel base={base} onUsage={setUsage} /></div>,
+      }} />
   </>);
 }
 
