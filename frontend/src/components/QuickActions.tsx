@@ -1,16 +1,23 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { api, type MeteorTelemetry } from "../lib/api.ts";
 import type { Gates } from "../lib/format.ts";
-import { loadQuickDefaults, quickActionState } from "../lib/quick_actions.ts";
+import { loadQuickDefaults, quickActionState, quickExtras } from "../lib/quick_actions.ts";
+import type { StatusPayload } from "../lib/telemetry.ts";
 import type { Call } from "./views/types.ts";
 
 const store = typeof localStorage === "undefined" ? null : localStorage;
 const PRINTHEAD = 3;
+const RECOATER = 4;
 
 /** The same small strip on Print, Priming, Control and Meteor: Spit, Clean, Park at spittoon,
- *  Home printhead. Spit and clean park first and are interlocked by the operator (they only fire
- *  over the spittoon); counts come from the Meteor › Nozzles card's last-used values. */
-export function QuickActions({ gates, call }: { gates: Gates; call: Call }) {
+ *  Home printhead, Home recoater, Stop motion, plus Heater off / Cancel clean / Clear fault only
+ *  when they apply. Spit and clean park first and are interlocked by the operator (they only fire
+ *  over the spittoon); counts come from the Meteor › Nozzles card's last-used values. In Edit page
+ *  each button gets a "show" tickbox; hidden ones don't render outside edit mode. */
+export function QuickActions({ gates, call, status = null, editing = false, hidden, onToggle }: {
+  gates: Gates; call: Call; status?: StatusPayload | null;
+  editing?: boolean; hidden?: ReadonlySet<string>; onToggle?: (id: string) => void;
+}) {
   const [tel, setTel] = useState<MeteorTelemetry | null>(null);
   const [d, setD] = useState(() => loadQuickDefaults(store));
   useEffect(() => {
@@ -25,17 +32,38 @@ export function QuickActions({ gates, call }: { gates: Gates; call: Call }) {
   }, []);
   const spittoon = typeof tel?.spittoon_mm === "number" ? tel.spittoon_mm : null;
   const why = quickActionState({ controllable: gates.controllable, printActive: gates.printActive, meteorReachable: tel?.reachable === true, spittoonMm: spittoon });
-  const btn = (label: string, reason: string | null, act: () => void) => (
-    <button className="small" disabled={reason != null} title={reason ?? undefined} onClick={act}>{label}</button>
-  );
+  const x = quickExtras({
+    controllable: gates.controllable, printActive: gates.printActive,
+    heaterOn: status?.controller.heater.on ?? null, cleanRunning: tel?.clean?.state === "running",
+    faulted: status?.controller.state === "fault",
+  });
+  const btn = (id: string, label: ReactNode, reason: string | null, act: () => void, cls = "small") => {
+    if (!editing && hidden?.has(id)) return null;
+    const off = hidden?.has(id) ?? false;
+    return (
+      <span key={id} className={`qa-item${editing && off ? " qa-off" : ""}`}>
+        {editing && <label className="qa-show"><input type="checkbox" checked={!off} onChange={() => onToggle?.(id)} />show</label>}
+        <button className={cls} disabled={editing || reason != null} title={reason ?? undefined} onClick={act}>{label}</button>
+      </span>
+    );
+  };
+  const stop = () => {
+    if (x.stopConfirm && !window.confirm(x.stopConfirm)) return;
+    void call("stop motion", () => api.stop());
+  };
   return (
     <div className="quick-actions" data-testid="quick-actions">
       <span className="k">Quick</span>
-      {btn(`Spit ×${d.spitCount}`, why.spit, () => call("quick spit", () => api.meteorSpit({ count: d.spitCount, park: true })))}
-      {btn(`Clean ${d.cleanS} s`, why.clean, () => call("quick clean", () => api.meteorClean({ duration_s: d.cleanS, freq_hz: d.cleanHz, park: true })))}
-      {btn("Park at spittoon", why.park, () => call("park at spittoon", () => api.move(PRINTHEAD, "abs", spittoon as number)))}
-      {btn("Home printhead", why.home, () => call("home printhead", () => api.home([PRINTHEAD])))}
-      <span className="from">{gates.printActive ? "locked during a print" : "counts from Meteor › Nozzles (last used)"}</span>
+      {btn("spit", `Spit ×${d.spitCount}`, why.spit, () => call("quick spit", () => api.meteorSpit({ count: d.spitCount, park: true })))}
+      {btn("clean", `Clean ${d.cleanS} s`, why.clean, () => call("quick clean", () => api.meteorClean({ duration_s: d.cleanS, freq_hz: d.cleanHz, park: true })))}
+      {btn("park", "Park at spittoon", why.park, () => call("park at spittoon", () => api.move(PRINTHEAD, "abs", spittoon as number)))}
+      {btn("homePrinthead", "Home printhead", why.home, () => call("home printhead", () => api.home([PRINTHEAD])))}
+      {btn("homeRecoater", "Home recoater", x.homeRecoater, () => call("home recoater", () => api.home([RECOATER])))}
+      {btn("stop", "Stop motion", x.stop, stop, "small danger")}
+      {x.cancelClean && btn("cancelClean", "Cancel clean", null, () => call("cancel clean", () => api.meteorCleanCancel()), "small warn")}
+      {x.heaterOff && btn("heaterOff", "Heater off", null, () => call("heater off", () => api.heaterOff()), "small warn")}
+      {x.clearFault && btn("clearFault", "Clear fault", null, () => call("clear fault", () => api.clearFault()), "small warn")}
+      <span className="from">{gates.printActive ? "locked during a print (Stop motion still works)" : "counts from Meteor › Nozzles (last used)"}</span>
     </div>
   );
 }

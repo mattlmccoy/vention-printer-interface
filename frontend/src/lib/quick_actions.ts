@@ -50,3 +50,21 @@ export function quickActionState(i: { controllable: boolean; printActive: boolea
   const park = control ?? (i.spittoonMm == null ? "spittoon position unknown" : null);
   return { spit: meteor ?? control, clean: meteor ?? control, park, home: control };
 }
+
+/** The 2026-12-11 extras. Stop motion is never locked out (stopping must always work); during a
+ *  print it asks first, because stopping the axes under a running print faults it. The last three
+ *  are shown only when they apply. */
+export function quickExtras(i: { controllable: boolean; printActive: boolean; heaterOn: boolean | null; cleanRunning: boolean; faulted: boolean }): {
+  homeRecoater: string | null; stop: string | null; stopConfirm: string | null;
+  heaterOff: boolean; cancelClean: boolean; clearFault: boolean;
+} {
+  const control = i.controllable ? null : "take control (ARM) first";
+  return {
+    homeRecoater: i.printActive ? "locked during a print" : control,
+    stop: control,
+    stopConfirm: i.printActive ? "Stop all motion during the print? The print will fault where it is. Abort on the Print page is the clean way to stop a print." : null,
+    heaterOff: i.heaterOn === true,
+    cancelClean: i.cleanRunning,
+    clearFault: i.faulted,
+  };
+}
