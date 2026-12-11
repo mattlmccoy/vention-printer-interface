@@ -17,6 +17,7 @@ export const CHANGELOG: Release[] = [
       "Meteor is 4 tabs: Printing, Nozzles, Heads, Setup.",
       "Placement calibration moved to Settings › Calibration (plain steps); Print shows one placement line.",
       "Quick actions (spit, clean, park at spittoon, home printhead) on Print, Priming, Control and Meteor.",
+      "Control: the recoater's jog buttons now read ◀ then ▶ like the printhead's; each still moves the right way.",
     ],
   },
   {

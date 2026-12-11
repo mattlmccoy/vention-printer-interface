@@ -65,6 +65,17 @@ export function gantryJogLabels(side: "left" | "right", step: number): { toHome:
     : { toHome: `${mm} ▶`, away: `◀ ${mm}` };
 }
 
+export type JogButton = { label: string; sign: 1 | -1; toHome: boolean };
+
+/** The two gantry jog buttons in SCREEN order (◀ left, ▶ right) so both gantries look alike; each carries
+ *  its own move sign (-1 = toward 0 = toward home), so a right-homing recoater's ◀ moves away (+). */
+export function gantryJogButtons(side: "left" | "right", step: number): [JogButton, JogButton] {
+  const l = gantryJogLabels(side, step);
+  const home: JogButton = { label: l.toHome, sign: -1, toHome: true };
+  const away: JogButton = { label: l.away, sign: 1, toHome: false };
+  return side === "left" ? [home, away] : [away, home];
+}
+
 export function fmtSecs(s: number | null | undefined): string {
   if (s === null || s === undefined || !Number.isFinite(s)) return "—";
   const m = Math.floor(s / 60);

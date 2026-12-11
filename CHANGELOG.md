@@ -6,6 +6,7 @@ corresponds to a tagged merge to `main`.
 ## v0.45.0 — 2026-12-10
 
 ### Changed
+- **Control: both gantries' jog buttons read ◀ then ▶.** The recoater's were drawn ▶ then ◀ because the toward-home button always came first, and the recoater homes right. Wiring is unchanged: on the recoater ◀ moves away from home (+) and ▶ moves toward home (−) (`gantryJogButtons`).
 - **Meteor is 4 tabs around what you do: Printing, Nozzles, Heads, Setup.** Printing is the default.
   - **Printing:** live printing, plus the job queue.
   - **Nozzles:** clear nozzles (spit / clean / auto-spit), mute, coverage and missing nozzles.

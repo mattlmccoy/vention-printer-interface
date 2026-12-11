@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { armHint, cycleIndex, fmtAccel, fmtMm, fmtSecs, fmtSpeed, gantryJogLabels, gates, heightMismatch, tri } from "./format.ts";
+import { armHint, cycleIndex, fmtAccel, fmtMm, fmtSecs, fmtSpeed, gantryJogButtons, gantryJogLabels, gates, heightMismatch, tri } from "./format.ts";
 import type { StatusPayload } from "./telemetry.ts";
 
 function status(state: StatusPayload["controller"]["state"], armed: boolean, print_settings = "idle"): StatusPayload {
@@ -105,4 +105,18 @@ test("fmtMmAuto adds the unit and shows unknown as a dash", () => {
   assert.equal(fmtMmAuto(null), "—");
   assert.equal(fmtMmAuto(undefined), "—");
   assert.equal(fmtMmAuto(Number.NaN), "—");
+});
+
+// Control lays the two jog buttons out as on screen: ◀ on the left, ▶ on the right, for BOTH gantries
+// (2026-12-10: the recoater's were mirrored because toHome always rendered first). Wiring follows home side:
+// sign -1 = toward 0 = toward home. Printhead homes LEFT, recoater homes RIGHT.
+test("gantry jog buttons are ◀ then ▶ and wired to the home side", () => {
+  assert.deepEqual(gantryJogButtons("left", 10), [
+    { label: "◀ 10 mm", sign: -1, toHome: true },
+    { label: "10 mm ▶", sign: 1, toHome: false },
+  ]);
+  assert.deepEqual(gantryJogButtons("right", 10), [
+    { label: "◀ 10 mm", sign: 1, toHome: false },
+    { label: "10 mm ▶", sign: -1, toHome: true },
+  ]);
 });
