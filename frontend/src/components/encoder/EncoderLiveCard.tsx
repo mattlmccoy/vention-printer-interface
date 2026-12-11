@@ -6,12 +6,12 @@ import { useTabActive } from "../meteor/tabActive.ts";
 
 const LVL = { ok: "var(--live)", warn: "var(--warn)", err: "var(--err)" } as const;
 
-/** Meteor › Live: the encoder now, the gantry beside it, and how far apart they are.
+/** Meteor › Printing: the encoder now, the gantry beside it, and how far apart they are.
  *  Polled once a second while the tab is open; reads only. */
 export function EncoderLiveCard({ data, err: errIn }: { data?: EncoderLive | null; err?: string | null } = {}) {
   const [own, setD] = useState<EncoderLive | null>(null);
   const [ownErr, setErr] = useState<string | null>(null);
-  // A parent that already polls the encoder (Meteor › Live) passes it in; then this card doesn't poll.
+  // A parent that already polls the encoder (Meteor › Printing) passes it in; then this card doesn't poll.
   const fed = data !== undefined;
   const d = fed ? data : own;
   const err = fed ? (errIn ?? null) : ownErr;

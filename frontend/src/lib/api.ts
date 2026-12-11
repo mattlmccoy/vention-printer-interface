@@ -319,7 +319,7 @@ export interface VisionCaptureSidecar {
   calibration?: { version?: string | null } | null;
 }
 
-/** Meteor › Operate › Mute: head parts printing blank (as VPI set them) and the E-STOP option. */
+/** Meteor › Nozzles › Mute: head parts printing blank (as VPI set them) and the E-STOP option. */
 export type MeteorSafety = {
   estop_stops_head: boolean;
   muted: { pcc: number; hdc: number; whole_board: boolean; parts: { head: number; part: "rows12" | "rows34" | "all" }[] }[];

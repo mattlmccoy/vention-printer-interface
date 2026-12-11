@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { api, type MeteorHealth } from "../../lib/api.ts";
 import { ago, axisPct, headLabel, tempBars } from "../../lib/meteorHealth.ts";
 import { Toggle } from "../Toggle.tsx";
@@ -10,8 +10,9 @@ import { KeyFigures } from "./KeyFigures.tsx";
 const clock = (t: number) => new Date(t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 
 /** Head health: temperatures (60 min), heads + serials, PrintEngine errors and what VPI did,
- *  pause rules, and the head-power watchdog. Read every 2 s while the tab is open. */
-export function HealthPanel() {
+ *  pause rules, and the head-power watchdog. Read every 2 s while the tab is open. `children` (head
+ *  power / tickle) lead the side column, and stay usable while the health read is pending or failing. */
+export function HealthPanel({ children }: { children?: ReactNode }) {
   const [h, setH] = useState<MeteorHealth | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const load = () => api.meteorHealth().then((r) => { setH(r); setErr(null); }).catch((e: unknown) => setErr(String(e)));
@@ -23,7 +24,7 @@ export function HealthPanel() {
     return () => clearInterval(t);
   }, [active]);
 
-  if (!h) return <><KeyFigures figs={healthFigures(null)} /><div className="mtr-card"><div className="mtr-empty">{err ?? "Reading the heads…"}</div></div></>;
+  if (!h) return <><KeyFigures figs={healthFigures(null)} /><div className="mtr-card"><div className="mtr-empty">{err ?? "Reading the heads…"}</div></div>{children}</>;
 
   return (
     <>
@@ -35,6 +36,7 @@ export function HealthPanel() {
           <ErrorsCard h={h} />
         </div>
         <div className="mtr-col">
+          {children}
           <RulesCard h={h} onSaved={setH} />
           <WatchdogCard h={h} onSaved={setH} />
           <HeadsCard h={h} onSaved={setH} />

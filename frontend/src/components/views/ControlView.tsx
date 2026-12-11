@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { api } from "../../lib/api.ts";
 import { JOG_STEPS } from "../../lib/console.ts";
-import { fmtAccel, fmtSecs, fmtSpeed, gantryJogLabels, tri, type Gates } from "../../lib/format.ts";
+import { fmtAccel, fmtSecs, fmtSpeed, gantryJogButtons, tri, type Gates } from "../../lib/format.ts";
 import { AXIS_NAMES, GANTRY_HOME_SIDE, type AxisNo, type StatusPayload } from "../../lib/telemetry.ts";
 import type { Call } from "./types.ts";
+import { QuickActions } from "../QuickActions.tsx";
 
 const SW: Record<AxisNo, string> = { 1: "sw-part", 2: "sw-feed", 3: "sw-ph", 4: "sw-rc" };
 
@@ -18,7 +19,10 @@ function Axis({ a, status, ok, call, step }: { a: AxisNo; status: StatusPayload 
   const [target, setTarget] = useState("");
   const [speed, setSpeed] = useState("");
   const [accel, setAccel] = useState("");
-  const jog = piston ? { toHome: "▲ UP", away: "▼ DOWN" } : gantryJogLabels(GANTRY_HOME_SIDE[a as 3 | 4], step);
+  // pistons: UP (toward 0 = home) then DOWN; gantries: ◀ then ▶, each wired to its real home side
+  const jogs = piston
+    ? [{ label: "▲ UP", sign: -1 as const, toHome: true }, { label: "▼ DOWN", sign: 1 as const, toHome: false }]
+    : gantryJogButtons(GANTRY_HOME_SIDE[a as 3 | 4], step);
   const rel = (sign: 1 | -1) => call(`jog ${AXIS_NAMES[a]}`, () => api.move(a, "rel", sign * step));
   const abs = (mm: number) => call(`move ${AXIS_NAMES[a]}`, () => api.move(a, "abs", mm));
   return (
@@ -36,8 +40,9 @@ function Axis({ a, status, ok, call, step }: { a: AxisNo; status: StatusPayload 
         <span className="cap">≤ {fmtAccel(lim?.max_accel[String(a)])}</span>
       </div>
       <div className="jog">
-        <button disabled={!ok} title={piston ? undefined : `jog ${step} mm toward home (does not home)`} onClick={() => rel(-1)}>{jog.toHome}</button>
-        <button disabled={!ok} title={piston ? undefined : `jog ${step} mm away from home`} onClick={() => rel(1)}>{jog.away}</button>
+        {jogs.map((j) => (
+          <button key={j.label} disabled={!ok} title={piston ? undefined : j.toHome ? `jog ${step} mm toward home (does not home)` : `jog ${step} mm away from home`} onClick={() => rel(j.sign)}>{j.label}</button>
+        ))}
         <button className="home" disabled={!ok} data-tip={piston ? "home this piston — EJECTS POWDER (drives it fully up/flush)" : "home this axis"} onClick={() => { if (!piston || window.confirm(`Home the ${AXIS_NAMES[a]}? This drives it fully up (0 mm) = flush with the substrate and EJECTS any powder in the cylinder. Continue?`)) call(`home ${AXIS_NAMES[a]}`, () => api.home([a])); }}>⌂ Home</button>
       </div>
       <div className="goto" style={{ gridColumn: "1 / -1", display: "flex", gap: 6, alignItems: "center", marginTop: 4 }}>
@@ -57,6 +62,7 @@ export function ControlView({ status, gates, call, gantryStep, pistonStep, setGa
   const stepper = (v: number, set: (s: number) => void) => <div className="stepper" style={{ marginBottom: 8 }}>step {JOG_STEPS.map((s) => <button key={s} className={s === v ? "on" : ""} onClick={() => set(s)}>{s} mm</button>)}</div>;
   return (
     <div className="view fixed-page control-view">
+      <QuickActions gates={gates} call={call} />
       <div className="sec-h">axes</div>
       {/* 2×2 banner layout: gantries on top (printhead left, recoater right), pistons below
           (feed left, build right) — printhead TL, recoater TR, feed BL, build BR. */}

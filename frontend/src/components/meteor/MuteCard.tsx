@@ -8,7 +8,7 @@ import { useTabActive } from "./tabActive.ts";
 type Part = "rows12" | "rows34" | "all";
 const clock = (t: number) => new Date(t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 
-/** Operate › Mute: blank part of a head (Meteor force white) even mid-print, and the opt-in
+/** Nozzles › Mute: blank part of a head (Meteor force white) even mid-print, and the opt-in
  *  "E-STOP also stops the heads". Meteor doesn't report what is muted, so this shows what VPI set. */
 export function MuteCard({ busy, onChanged }: { busy: boolean; onChanged?: () => void }) {
   const [s, setS] = useState<MeteorSafety | null>(null);

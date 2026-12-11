@@ -1,4 +1,4 @@
-/** Meteor › Operate › Outputs: the PCC's four spare GPIO outputs. */
+/** Meteor › Setup › Outputs: the PCC's four spare GPIO outputs. */
 export type OutputRule = "manual" | "printing" | "cleaning";
 export type MeteorOutput = { output: number; name: string; rule: OutputRule; state: boolean | null; changed_at: number | null };
 export type MeteorOutputs = { outputs: MeteorOutput[]; rules: OutputRule[]; last_error: string | null };

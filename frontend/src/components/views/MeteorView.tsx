@@ -10,7 +10,7 @@ import { LiveTab } from "../meteor/LiveTab.tsx";
 import { KeyFigures } from "../meteor/KeyFigures.tsx";
 import { useTabActive } from "../meteor/tabActive.ts";
 import { EncoderSweepCard } from "../encoder/EncoderSweepCard.tsx";
-import { nozzleFigures, operateFigures, setupFigures } from "../../lib/meteor_figures.ts";
+import { nozzleFigures, operateFigures, setupFigures, type Fig } from "../../lib/meteor_figures.ts";
 import type { EncoderLive } from "../../lib/encoder.ts";
 import type { NozzleUsage } from "../../lib/nozzle_coverage.ts";
 import { NozzleCoveragePanel } from "../meteor/NozzleCoveragePanel.tsx";
@@ -22,12 +22,13 @@ import { CopyCmd } from "../UpdatePanel.tsx";
 import { osFromPlatform, type Os } from "../../lib/update.ts";
 import type { Call } from "./types.ts";
 import { TabActive } from "../meteor/tabActive.ts";
+import { METEOR_TABS, meteorTab, type MeteorTab as Tab } from "../../lib/meteor_tabs.ts";
+import { QuickActions } from "../QuickActions.tsx";
 
-// 5 tabs grouped by job (was 7): Live = Printhead live + Live swaths; Nozzles = Nozzle coverage +
-// Voltages & nozzles; Setup = Waveforms & setup + the encoder calibration (from Live swaths).
-type Tab = "live" | "operate" | "health" | "nozzles" | "setup";
+// 4 tabs around what the operator does (was Live / Operate / Health / Nozzles / Setup):
+// Printing = live printhead + job queue; Nozzles = clear nozzles, mute, coverage, missing nozzles;
+// Heads = head health + head power / tickle; Setup = waveforms, encoder, system, head voltages, outputs.
 type Nested = Record<string, Record<string, string>>;
-const TABS: Array<[Tab, string]> = [["live", "Live"], ["operate", "Operate"], ["health", "Health"], ["nozzles", "Nozzles"], ["setup", "Setup"]];
 /** The lab PC: runs MetIndustrial (Remote API on 5555/5556) and the MachineMotion link. */
 const LAB_PC = "143.215.240.116";
 const clock = (t: number) => new Date(t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
@@ -35,11 +36,11 @@ const clock = (t: number) => new Date(t * 1000).toLocaleTimeString([], { hour: "
 /** Meteor control: printhead status, nozzle clearing (spit / clean), head + queue controls, live
  *  voltage trims and nozzle compensation, waveform/cfg setup. All through the operator
  *  (vpi-serve --meteor-host), which interlocks every spit and blocks risky actions mid-print. */
-export function MeteorView({ status, gates, base = "" }: { status: StatusPayload | null; gates: Gates; call: Call; base?: string }) {
-  const [tab, setTab] = useState<Tab>("operate");
+export function MeteorView({ status, gates, call, base = "" }: { status: StatusPayload | null; gates: Gates; call: Call; base?: string }) {
+  const [tab, setTab] = useState<Tab>(() => meteorTab(null));
   // Tabs already opened stay mounted (hidden) so switching back doesn't reload them or lose their
   // state; their polling pauses while hidden (TabActive).
-  const [seen, setSeen] = useState<ReadonlySet<Tab>>(() => new Set<Tab>(["operate"]));
+  const [seen, setSeen] = useState<ReadonlySet<Tab>>(() => new Set<Tab>([tab]));
   const pageRef = useRef<HTMLDivElement>(null);
   const show = (k: Tab) => {
     setTab(k);
@@ -110,47 +111,49 @@ export function MeteorView({ status, gates, base = "" }: { status: StatusPayload
   const targets = headTargets(cfg?.head_drivers ?? []);
   return (
     <div className="mtr" ref={pageRef}>
+      <QuickActions gates={gates} call={call} />
       <div className="mtr-head">
         <h2>Meteor control</h2>
         {busy && <span className="chip warn">print in progress</span>}
-        <nav className="mtr-tabs">{TABS.map(([k, label]) => <button key={k} className={tab === k ? "on" : ""} onClick={() => show(k)}>{label}</button>)}</nav>
+        <nav className="mtr-tabs">{METEOR_TABS.map(([k, label]) => <button key={k} className={tab === k ? "on" : ""} onClick={() => show(k)}>{label}</button>)}</nav>
       </div>
       <StatusStrip tel={tel} ov={ov} busy={busy} onRefresh={() => { loadTel(); loadOv(); loadCfg(); }} />
-      {mutedSummary(safety) && <div className="lock" role="status" style={{ color: "var(--warn)", marginTop: 0 }}>{mutedSummary(safety)} Unmute in Operate › Mute.</div>}
+      {mutedSummary(safety) && <div className="lock" role="status" style={{ color: "var(--warn)", marginTop: 0 }}>{mutedSummary(safety)} Unmute in Nozzles › Mute.</div>}
 
-      {pane("operate", (<>
-        <KeyFigures figs={operateFigures({ tel, ov, safety })} />
-        <div className="mtr-grid">
-          <div className="mtr-card">
-            <h3>Clear nozzles</h3>
-            <p className="sub">Fires only with the printhead stopped over the spittoon — never onto the bed.</p>
-            <NozzleControls status={status} tel={tel} targets={targets} onChanged={loadTel} />
-            <div className="mtr-sect">
-              <div className="t">Recent</div>
-              {(tel?.spits?.length ?? 0) === 0 ? <div className="mtr-empty">Nothing fired yet this session.</div> : (
-                <div className="mtr-log">
-                  {tel!.spits!.slice(-6).reverse().flatMap((s, i) => [
-                    <span key={`t${i}`}>{clock(s.t)}</span>, <b key={`c${i}`}>×{s.count.toLocaleString()}</b>,
-                    <span key={`r${i}`}>{s.reason}{s.layer != null ? ` · layer ${s.layer}` : ""}</span>,
-                  ])}
-                </div>
-              )}
+      {pane("printing", (
+        <LiveTab status={status}>
+          <QueueCard ov={ov} busy={busy} onChanged={loadOv} confirms={tel?.confirms ?? []} />
+        </LiveTab>
+      ))}
+
+      {pane("nozzles", (
+        <NozzlesTab base={base} cal={cal} cfg={cfg} busy={busy} onSaved={setCal}
+          figs={operateFigures({ tel, ov, safety })} onMuted={loadOv}
+          clear={(
+            <div className="mtr-card">
+              <h3>Clear nozzles</h3>
+              <p className="sub">Fires only with the printhead stopped over the spittoon — never onto the bed.</p>
+              <NozzleControls status={status} tel={tel} targets={targets} onChanged={loadTel} />
+              <div className="mtr-sect">
+                <div className="t">Recent</div>
+                {(tel?.spits?.length ?? 0) === 0 ? <div className="mtr-empty">Nothing fired yet this session.</div> : (
+                  <div className="mtr-log">
+                    {tel!.spits!.slice(-6).reverse().flatMap((s, i) => [
+                      <span key={`t${i}`}>{clock(s.t)}</span>, <b key={`c${i}`}>×{s.count.toLocaleString()}</b>,
+                      <span key={`r${i}`}>{s.reason}{s.layer != null ? ` · layer ${s.layer}` : ""}</span>,
+                    ])}
+                  </div>
+                )}
+              </div>
             </div>
-          </div>
-          <div className="mtr-col">
-            <PrintheadCard busy={busy} baseHz={tel?.base_freq_hz ?? cfg?.tickle_freq_hz ?? null} onChanged={loadTel} />
-            <QueueCard ov={ov} busy={busy} onChanged={loadOv} confirms={tel?.confirms ?? []} />
-            <MuteCard busy={busy} onChanged={loadOv} />
-            <OutputsCard busy={busy} />
-          </div>
-        </div>
-      </>))}
+          )} />
+      ))}
 
-      {pane("live", <LiveTab status={status} />)}
-
-      {pane("health", <HealthPanel />)}
-
-      {pane("nozzles", <NozzlesTab base={base} cal={cal} cfg={cfg} busy={busy} onSaved={setCal} />)}
+      {pane("heads", (
+        <HealthPanel>
+          <PrintheadCard busy={busy} baseHz={tel?.base_freq_hz ?? cfg?.tickle_freq_hz ?? null} onChanged={loadTel} />
+        </HealthPanel>
+      ))}
 
       {pane("setup", (<>
         <SetupFigures cfg={cfg} tel={tel} />
@@ -160,6 +163,8 @@ export function MeteorView({ status, gates, base = "" }: { status: StatusPayload
             <EncoderSweepCard />
           </div>
           <div className="mtr-col">
+            <VoltageCard cal={cal} cfg={cfg} busy={busy} onSaved={setCal} />
+            <OutputsCard busy={busy} />
             <SystemCard cfg={cfg} cal={cal} />
           </div>
         </div>
@@ -168,18 +173,20 @@ export function MeteorView({ status, gates, base = "" }: { status: StatusPayload
   );
 }
 
-/** Nozzles: coverage of a job (main) beside Meteor's missing-nozzle list and head voltages (side). */
-function NozzlesTab({ base, cal, cfg, busy, onSaved }: {
+/** Nozzles: clear them and the job's coverage (main) beside mute and Meteor's missing-nozzle list
+ *  (side). Two figure rows: spittoon / last spit / queue / mutes, then missing / voltage / coverage. */
+function NozzlesTab({ base, cal, cfg, busy, onSaved, figs, onMuted, clear }: {
   base: string; cal: MeteorCalibration | null; cfg: MeteorCfg | null; busy: boolean; onSaved: (c: MeteorCalibration) => void;
+  figs: Fig[]; onMuted: () => void; clear: ReactNode;
 }) {
   const [usage, setUsage] = useState<NozzleUsage | null>(null);
   return (<>
-    <KeyFigures figs={nozzleFigures({ cal, headType: cfg?.head_type ?? null, usage })} />
+    <KeyFigures figs={[...figs, ...nozzleFigures({ cal, headType: cfg?.head_type ?? null, usage })]} />
     <div className="mtr-grid">
-      <div className="mtr-col"><NozzleCoveragePanel base={base} onUsage={setUsage} /></div>
+      <div className="mtr-col">{clear}<NozzleCoveragePanel base={base} onUsage={setUsage} /></div>
       <div className="mtr-col">
+        <MuteCard busy={busy} onChanged={onMuted} />
         <MissingNozzlesCard cal={cal} busy={busy} onSaved={onSaved} />
-        <VoltageCard cal={cal} cfg={cfg} busy={busy} onSaved={onSaved} />
       </div>
     </div>
   </>);

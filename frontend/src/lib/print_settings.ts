@@ -179,6 +179,7 @@ export function totalThickness(p: PrintSettings): number {
   return PHASES.reduce((s, ph) => (counts(p, ph) ? s + p[ph].layer_thickness_mm * p[ph].n_layers : s), 0);
 }
 export function totalLayers(p: PrintSettings): number {
+  if (p.paper_mode) return p.printing.n_layers; // paper mode runs only the printing layers
   return PHASES.reduce((s, ph) => (counts(p, ph) ? s + p[ph].n_layers : s), 0);
 }
 

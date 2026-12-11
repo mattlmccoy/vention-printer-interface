@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { diagram, fmtImageX, meteorMatches, type PlacementStatus } from "./placement.ts";
+import { diagram, fmtImageX, meteorMatches, placementLine, type PlacementStatus } from "./placement.ts";
 
 test("diagram puts the part where it is placed, centred across the scan", () => {
   const d = diagram(100, 30, 20, 35, 228);
@@ -22,4 +22,22 @@ test("Image X formatting and whether Meteor already has it", () => {
   assert.equal(meteorMatches(st(349.604, 349.6)), true);
   assert.equal(meteorMatches(st(349.6, 355)), false);
   assert.equal(meteorMatches(st(undefined, 355)), null);
+});
+
+
+// The one-line Print summary (2026-12-10: the calibration moved to Settings). Shape-only fixture.
+test("placementLine: one line for Print — placed, calibrated or not, Meteor in step or not", () => {
+  const base: PlacementStatus = {
+    geometry: { pd_to_edge_mm: 355, cylinder_diameter_mm: 99.2, pd_gantry_mm: null, edge_gantry_mm: 720, pd_gantry_source: null, source: "typed in", saved_at: 1 },
+    history: [], auto: true, trigger: { mode: "sensor" }, scale_ppm: 0,
+    plan: { job: "J", cylinder_diameter_mm: 99.2, bbox_x_mm: 60.3, bbox_y_mm: 60, scale_ppm: 0, problems: [], part_x_mm: 19.47, centred: true,
+      image_x: { true_mm: 374.47, meteor_mm: 374.47, scale_ppm: 0 } },
+    meteor: { x_mm: 374.47 },
+  };
+  assert.deepEqual(placementLine(base), { text: "centred · 19.5 mm in · Meteor matches", tone: "ok" });
+  assert.deepEqual(placementLine({ ...base, meteor: { x_mm: 355 } }), { text: "centred · 19.5 mm in · Image X set at print start", tone: "ok" });
+  assert.deepEqual(placementLine({ ...base, auto: false, meteor: { x_mm: 355 } }), { text: "centred · 19.5 mm in · Meteor's Image X differs", tone: "warn" });
+  assert.deepEqual(placementLine({ ...base, plan: { ...base.plan, centred: false, part_x_mm: 10 } }), { text: "placed · 10.0 mm in · Meteor matches", tone: "ok" });
+  assert.deepEqual(placementLine({ ...base, geometry: { ...base.geometry, pd_to_edge_mm: null } }), { text: "not calibrated — Settings › Calibration › Placement", tone: "warn" });
+  assert.deepEqual(placementLine({ ...base, plan: { ...base.plan, fit_problems: ["the part is wider than the cylinder"] } }), { text: "the part is wider than the cylinder", tone: "bad" });
 });

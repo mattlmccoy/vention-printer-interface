@@ -4,6 +4,9 @@ import { cleanFires, spitDurationS, spitMode, type HeadTarget } from "../../lib/
 import type { StatusPayload } from "../../lib/telemetry.ts";
 import { ConfirmButton, Field, NumIn, Result, useAction } from "./ui.tsx";
 import { AutoSpitRow } from "./AutoSpitRow.tsx";
+import { saveQuickDefaults } from "../../lib/quick_actions.ts";
+
+const quickStore = typeof localStorage === "undefined" ? null : localStorage;
 
 const fmtInt = (n: number) => n.toLocaleString();
 
@@ -64,7 +67,7 @@ export function NozzleControls({ status, tel, targets, compact = false, onChange
   const cleanOk = cleanS != null && cleanS >= 0.1 && cleanS <= 120 && (cleanHz == null || (cleanHz >= 82 && cleanHz <= 100000));
   const effCleanHz = cleanHz ?? baseHz;
 
-  const doSpit = () => run(mode === "queue" ? "Queue spit" : "Spit", () => api.meteorSpit({
+  const doSpit = () => (saveQuickDefaults(quickStore, { spitCount: count! }), run(mode === "queue" ? "Queue spit" : "Spit", () => api.meteorSpit({
     count: count!, pcc: target.pcc, hdc: target.hdc, freq_hz: spitHz, park: parking,
     confirm_during_print: mode === "queue" || mode === "paused", operator_confirms_position: attested,
   }), (r) => {
@@ -72,11 +75,11 @@ export function NozzleControls({ status, tel, targets, compact = false, onChange
     onChanged?.();
     return x.queued ? `Queued ×${fmtInt(x.count ?? 0)} — fires the next time the printhead stops over the spittoon.`
       : `Spat ×${fmtInt(x.count ?? 0)} on ${target.label.toLowerCase()} at ${x.position_mm?.toFixed(1)} mm.`;
-  });
-  const doClean = () => run("Clean", () => api.meteorClean({
+  }));
+  const doClean = () => (saveQuickDefaults(quickStore, { cleanS: cleanS!, cleanHz: effCleanHz }), run("Clean", () => api.meteorClean({
     duration_s: cleanS!, freq_hz: effCleanHz, pcc: target.pcc, hdc: target.hdc, park: parking, confirm_during_print: mode === "paused",
     operator_confirms_position: attested,
-  }), () => { onChanged?.(); return `Cleaning ${target.label.toLowerCase()} for ${cleanS} s at ${fmtInt(effCleanHz)} Hz…`; });
+  }), () => { onChanged?.(); return `Cleaning ${target.label.toLowerCase()} for ${cleanS} s at ${fmtInt(effCleanHz)} Hz…`; }));
 
   const spitLabel = mode === "queue" ? "Queue spit" : parking ? "Park & spit" : "Spit";
   const spitConfirm = mode === "queue" ? "Print running — spit at the next spittoon stop?" : mode === "paused" ? "Print paused — spit now?"

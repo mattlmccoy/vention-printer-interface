@@ -4,7 +4,7 @@ import { RULE_LABEL, stateText, type MeteorOutputs, type OutputRule } from "../.
 import { ConfirmButton, Result, useAction } from "./ui.tsx";
 import { useTabActive } from "./tabActive.ts";
 
-/** Operate › Outputs: the PCC's four spare GPIO outputs. Name what each drives; switch it by hand,
+/** Setup › Outputs: the PCC's four spare GPIO outputs. Name what each drives; switch it by hand,
  *  or let a rule drive it (on while printing / during a timed clean). Meteor doesn't report output
  *  state, so the state shown is what VPI last set. */
 export function OutputsCard({ busy }: { busy: boolean }) {
