@@ -65,6 +65,10 @@ export interface PrintSettings {
   meteor_control: boolean;
   // Paper mode: only the printhead gantry moves, printing layers only, no primed bed (mirrors the backend).
   paper_mode?: boolean;
+  // Return-pass jetting (mirrors the backend): even passes jet OUT, odd passes jet BACK; the job starts
+  // bidirectional. The reverse page is triggered by a software PD at the far end, or not at all.
+  return_pass_jetting?: boolean;
+  return_pass_trigger?: string; // "force_pd_far" | "none"
   meteor_trigger: string; // "external" | "force_pd"
   pd_park_mm: number | null; // force_pd: where the printhead parks for every software PD (null = printhead start)
   spit_count: number; // fires per nozzle at each purge window; 0 = no spit
@@ -127,7 +131,7 @@ export const DEFAULT_PLAN: PrintSettings = {
   heater_home_mm: 5, heater_start_mm: 425, heater_end_mm: 600,
   printhead_home_mm: 5, printhead_end_mm: 900, printhead_multipass_return_mm: 250, printhead_start_mm: 250, part_max_mm: 72, build_piston_max_mm: 72, feed_piston_max_mm: 72,
   purge_dwell_s: 0, purge_mode: "per_layer", purge_every_n_layers: 5, purge_position_mm: null,
-  meteor_control: false, paper_mode: false, meteor_trigger: "external", pd_park_mm: null, spit_count: 0, spit_settle_s: 0.2, meteor_confirm_timeout_s: 30,
+  meteor_control: false, paper_mode: false, return_pass_jetting: false, return_pass_trigger: "force_pd_far", meteor_trigger: "external", pd_park_mm: null, spit_count: 0, spit_settle_s: 0.2, meteor_confirm_timeout_s: 30,
   heater_speed: 50, heater_accel: 250, n_heater_passes: 1,
   heater_enabled: false, settle_s: 1, feed_backlash_mm: 0, build_backlash_mm: 0, absolute_layer_seat: false, feed_fast_speed: 5, feed_fast_accel: 30,
   capture_stages: false, capture_stages_enabled: ["pre_jet", "post_jet", "post_heat"],
@@ -201,6 +205,10 @@ export function validate(p: PrintSettings, travelMax: Record<number, number> = {
   if (totalLayers(p) === 0) reasons.push("no layers to print");
   if (p.meteor_control && !(METEOR_TRIGGERS as readonly string[]).includes(p.meteor_trigger))
     reasons.push(`meteor_trigger must be one of ${METEOR_TRIGGERS.join(", ")}`);
+  if (p.return_pass_jetting) {
+    if (!p.meteor_control) reasons.push("jetting on the return pass needs Meteor control");
+    if (p.n_jet_passes < 2 || p.n_jet_passes % 2) reasons.push("jetting on the return pass needs an even number of jet passes (page 1 out, page 2 back)");
+  }
   if (p.meteor_control && p.meteor_trigger === "force_pd" && pdParkPosition(p) >= p.printhead_end_mm)
     reasons.push(`the software-PD park (${pdParkPosition(p)} mm) must be before the end of the jet pass (${p.printhead_end_mm} mm): the image is counted from there`);
   return reasons;
@@ -222,6 +230,39 @@ function jetPasses(add: AddStep, plan: PrintSettings, name: string, layerNo: num
   const purgeFirstPass = purgeOn && (plan.purge_mode === "per_layer"
     || (plan.purge_mode === "every_n_layers"
         && (printLayer - 1) % Math.max(plan.purge_every_n_layers, 1) === 0));
+  if (plan.return_pass_jetting && plan.meteor_control) {
+    // Return-pass jetting (backend _jet_passes_there_and_back): even passes OUT, odd passes BACK.
+    const force = plan.meteor_trigger === "force_pd";
+    const backTo = force ? pdParkPosition(plan) : plan.printhead_start_mm;
+    for (let j = 0; j < plan.n_jet_passes; j++) {
+      if (j % 2 === 0) {
+        if (purgeEveryPass || (purgeFirstPass && j === 0)) {
+          add(name, layerNo, "move_abs", PRINTHEAD, purgePosition(plan));
+          add(name, layerNo, "wait");
+          if (spitOn) {
+            add(name, layerNo, "meteor_spit", PRINTHEAD, plan.spit_count, "spit");
+            if (plan.spit_settle_s > 0) add(name, layerNo, "dwell", null, plan.spit_settle_s, "spit settle");
+          }
+          if (plan.purge_dwell_s > 0) add(name, layerNo, "dwell", null, plan.purge_dwell_s, "nozzle purge");
+        }
+        if (force) {
+          add(name, layerNo, "move_abs", PRINTHEAD, pdParkPosition(plan), "PD park");
+          add(name, layerNo, "wait");
+          add(name, layerNo, "meteor_trigger", PRINTHEAD, pdParkPosition(plan), "trigger page");
+        } else add(name, layerNo, "meteor_trigger", null, null, "trigger page");
+        add(name, layerNo, "move_abs", PRINTHEAD, plan.printhead_end_mm);
+        add(name, layerNo, "wait");
+      } else {
+        if ((plan.return_pass_trigger ?? "force_pd_far") === "force_pd_far") add(name, layerNo, "meteor_trigger", PRINTHEAD, plan.printhead_end_mm, "return trigger");
+        add(name, layerNo, "move_abs", PRINTHEAD, backTo, "return jet");
+        add(name, layerNo, "wait");
+      }
+      add(name, layerNo, "meteor_confirm", null, plan.meteor_confirm_timeout_s, "confirm page printed");
+    }
+    add(name, layerNo, "move_abs", PRINTHEAD, plan.printhead_home_mm);
+    add(name, layerNo, "wait");
+    return;
+  }
   // Multipass shuttles the printhead back only to printhead_multipass_return_mm between passes
   // (saves travel), and home on the LAST pass to clear the next recoat.
   for (let j = 0; j < plan.n_jet_passes; j++) {

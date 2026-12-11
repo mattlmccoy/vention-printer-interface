@@ -3,6 +3,17 @@
 Notable changes to the Vention Printer Interface. Versions follow semantic versioning; each entry
 corresponds to a tagged merge to `main`.
 
+## v0.44.0 — 2026-12-10
+
+### Added
+- **Jet page 2 on the return pass (experimental, off by default).** With Meteor control and an even number of jet passes, Print › speeds and positions › "page 2 on return" jets each odd page while the printhead comes BACK (end → start). Before, it made an empty return and then another outbound stroke. The job is started on Meteor `bidirectional=1, firstscanforwards=1`, which overrides Meteor's own setting (off today) for that job only. The reverse page is triggered by a software product detect while stopped at the far end (default), or not at all ("no trigger (continue)"). Meteor's documentation doesn't say which one it needs, so the paper test decides. The printhead goes home once, after the last pass. Validation refuses it without Meteor control or with an odd number of passes.
+- **Paper test before using it on a part:**
+  1. In Meteor's settings, check that printing follows the carriage encoder (`PrintClock=0`), not an internal clock. A 2024 backup of the settings shows an internal clock.
+  2. The start acknowledgement shows bidirectional printing is on.
+  3. Print an asymmetric page 2 (an "F" plus a ruler). It must not be mirrored and must line up with page 1. Tune Meteor's Reverse pass X adjust if not.
+  4. Try both trigger settings; keep the one that prints page 2 in the right place.
+  5. Run 3 layers × 2 pages. Every layer goes out then back, and a missed page still faults.
+
 ## v0.43.0 — 2026-12-10
 
 ### Added

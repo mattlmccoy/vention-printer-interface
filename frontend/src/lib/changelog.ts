@@ -11,6 +11,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.44.0",
+    date: "2026-12-10",
+    changes: [
+      "Experimental: jet page 2 on the return pass (Print › speeds and positions › page 2 on return). Off by default — check on paper first.",
+    ],
+  },
+  {
     version: "0.43.0",
     date: "2026-12-10",
     changes: [

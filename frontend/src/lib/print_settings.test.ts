@@ -235,3 +235,16 @@ test("spitScheduleLabel names when the prep spit fires", () => {
   assert.equal(spitScheduleLabel({ ...p, spit_count: 0 }), "off");
   assert.equal(spitScheduleLabel({ ...p, meteor_control: false }), "off — needs Meteor control");
 });
+
+// Item 3 (2026-12-10): page 2 jetted on the RETURN stroke (mirrors backend _jet_passes_there_and_back).
+test("return-pass jetting: out with page 1, back with page 2, home once", () => {
+  const p = { ...DEFAULT_PLAN, paper_mode: true, meteor_control: true, meteor_trigger: "force_pd", pd_park_mm: 250,
+    printhead_end_mm: 900, n_jet_passes: 2, return_pass_jetting: true, return_pass_trigger: "force_pd_far",
+    printing: { ...DEFAULT_PLAN.printing, n_layers: 1 } };
+  const head = compilePrint(p).filter((s) => s.phase === "printing").flatMap((s) =>
+    s.kind === "move_abs" && s.axis === 3 ? [`move ${s.value}`] : s.kind === "meteor_trigger" ? [`trigger ${s.value}`] : s.kind === "meteor_confirm" ? ["confirm"] : []);
+  assert.deepEqual(head, ["move 250", "trigger 250", "move 900", "confirm", "trigger 900", "move 250", "confirm", `move ${p.printhead_home_mm}`]);
+  assert.deepEqual(validate(p), []);
+  assert.ok(validate({ ...p, n_jet_passes: 3 }).some((r) => r.includes("even")));
+  assert.ok(validate({ ...p, meteor_control: false }).some((r) => r.includes("Meteor control")));
+});
