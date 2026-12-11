@@ -3,6 +3,16 @@
 Notable changes to the Vention Printer Interface. Versions follow semantic versioning; each entry
 corresponds to a tagged merge to `main`.
 
+## v0.42.2 — 2026-12-10
+
+### Fixed
+- **Priming is less crowded.** Measured on the simulator at 1440 px: the live strip went from 182 px to 111 px and the body from 737 px to 606 px.
+  - Each strip cell now shows one short status ("not homed", "need 27.6 mm"), with the full explanation in its tooltip.
+  - The strip no longer repeats the primed bed; the side card shows it.
+  - The state cell appears only when it has something to say (running, paused, not connected, or a button). A plain "ready" no longer takes a row.
+  - The side "Automatic routine" card is gone. It repeated the Automatic mode switch, which has Run priming and Abort, and Abort also appears in the strip while a routine runs.
+  - One 20 px gap between blocks, and roomier step rows and parameter rows.
+
 ## v0.42.1 — 2026-12-10
 
 ### Fixed

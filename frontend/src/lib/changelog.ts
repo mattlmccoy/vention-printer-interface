@@ -11,6 +11,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.42.2",
+    date: "2026-12-10",
+    changes: [
+      "Priming is less crowded: a one-line live strip (details on hover), no repeated cards, more even spacing.",
+    ],
+  },
+  {
     version: "0.42.1",
     date: "2026-12-10",
     changes: [
