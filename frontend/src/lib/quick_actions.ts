@@ -68,3 +68,9 @@ export function quickExtras(i: { connected: boolean; controllable: boolean; prin
     clearFault: i.faulted,
   };
 }
+
+/** Edit page makes the quick buttons inert (you're arranging, not operating) — except Stop motion,
+ *  which must never be locked out. */
+export function quickButtonDisabled(id: string, editing: boolean, reason: string | null): boolean {
+  return reason != null || (editing && id !== "stop");
+}

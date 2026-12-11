@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { api, type MeteorTelemetry } from "../lib/api.ts";
 import type { Gates } from "../lib/format.ts";
-import { loadQuickDefaults, quickActionState, quickExtras } from "../lib/quick_actions.ts";
+import { loadQuickDefaults, quickActionState, quickButtonDisabled, quickExtras } from "../lib/quick_actions.ts";
 import type { StatusPayload } from "../lib/telemetry.ts";
 import type { Call } from "./views/types.ts";
 
@@ -43,7 +43,7 @@ export function QuickActions({ gates, call, status = null, editing = false, hidd
     return (
       <span key={id} className={`qa-item${editing && off ? " qa-off" : ""}`}>
         {editing && <label className="qa-show"><input type="checkbox" checked={!off} onChange={() => onToggle?.(id)} />show</label>}
-        <button className={cls} disabled={editing || reason != null} title={reason ?? undefined} onClick={act}>{label}</button>
+        <button className={cls} disabled={quickButtonDisabled(id, editing, reason)} title={reason ?? undefined} onClick={act}>{label}</button>
       </span>
     );
   };
