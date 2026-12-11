@@ -16,7 +16,12 @@ const get = (s: Record<string, number> | null, k: string): number | null =>
  *  build piston never moves during precoats. `feedOverride` is the operator's per-coat amount. */
 export function stepMoves(id: string, s: Record<string, number> | null, feedOverride: number | null): StepMove[] {
   if (id === "build-up") {
-    return [{ n: 1, label: "Build piston to the top", axis: 1, mode: "abs", value: get(s, "part_top_mm"), key: "part_top_mm" }];
+    const top = get(s, "part_top_mm");
+    const drop = get(s, "settle_drop_mm") ?? 0;  // absent = an operator without the setting
+    const moves: StepMove[] = [{ n: 1, label: "Build piston to the top", axis: 1, mode: "abs", value: top, key: "part_top_mm" }];
+    // Load the piston downward — the direction every print layer drop moves (2026-12-11 plane shift).
+    if (drop > 0) moves.push({ n: 2, label: "Settle drop — load it downward", axis: 1, mode: "abs", value: top == null ? null : top + drop, key: "settle_drop_mm" });
+    return moves;
   }
   if (id === "open-feed") {
     return [{ n: 1, label: "Feed piston down to open the cavity", axis: 2, mode: "abs", value: get(s, "feed_cavity_mm"), key: "feed_cavity_mm" }];
@@ -114,7 +119,8 @@ export function stepResults(i: {
   prime: { state: string; reason: string } | null;
 }): { text: string; tone: Tone }[] {
   const cav = get(i.s, "feed_cavity_mm");
-  const top = get(i.s, "part_top_mm");
+  const top0 = get(i.s, "part_top_mm");
+  const top = top0 == null ? null : top0 + (get(i.s, "settle_drop_mm") ?? 0);  // where step 2 leaves it
   const need = i.budget.needMm;
   const amount = need == null
     ? { text: `need unknown · cavity ${fmtMmAuto(cav, 1)}`, tone: "warn" as Tone }
@@ -149,7 +155,7 @@ export function stepResults(i: {
 export function autoPhases(s: Record<string, number> | null): { text: string; pause: boolean }[] {
   const mm = (k: string) => fmtMmAuto(get(s, k));
   return [
-    { text: `Build piston to the top (${mm("part_top_mm")})`, pause: false },
+    { text: `Build piston to the top (${mm("part_top_mm")})${(get(s, "settle_drop_mm") ?? 0) > 0 ? `, then down ${mm("settle_drop_mm")} to settle` : ""}`, pause: false },
     { text: `Feed piston up to flush, then down to the cavity depth (${mm("feed_cavity_mm")})`, pause: false },
     { text: `Recoater to the start (${mm("level_recoat_start_mm")})`, pause: false },
     { text: "Pause — pour powder until the cavity is full and level, then Resume", pause: true },

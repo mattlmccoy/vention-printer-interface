@@ -11,6 +11,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.48.0",
+    date: "2026-12-11",
+    changes: [
+      "Priming drops the build piston 1 mm (Settle drop) right after raising it, so the print's first precoat no longer flips its direction and sinks the plane.",
+    ],
+  },
+  {
     version: "0.47.0",
     date: "2026-12-11",
     changes: [

@@ -150,3 +150,26 @@ test("powderAlert after the thick precoats names only the print's need (the budg
   assert.equal(powderAlert(after, true)?.text,
     "The print needs 7.2 mm of feed; the feed holds 0 mm. Open the feed cavity to more than 7.2 mm.");
 });
+
+// ---- settle drop (2026-12-11): load the build piston downward after raising it -----------------
+const SD = { ...S, settle_drop_mm: 1 };
+
+test("build up with a settle drop: to the top, then down by the drop (the print's direction)", () => {
+  assert.deepEqual(stepMoves("build-up", SD, null), [
+    { n: 1, label: "Build piston to the top", axis: 1, mode: "abs", value: 0, key: "part_top_mm" },
+    { n: 2, label: "Settle drop — load it downward", axis: 1, mode: "abs", value: 1, key: "settle_drop_mm" },
+  ]);
+  // an operator without the setting (older version) or a 0 drop: just the top move
+  assert.equal(stepMoves("build-up", { ...S, settle_drop_mm: 0 }, null).length, 1);
+});
+
+test("the build step's target is the settled position, not the top", () => {
+  const r = stepResults({ s: SD, budget: primingBudget({ feedDemandMm: 1, thickFeedMm: 22, marginMm: 5, feedPosMm: 40, feedReferenced: true, afterPrecoats: false }),
+    pos: { part: 1, feed: 30 }, referenced: { part: true, feed: true }, prime: null });
+  assert.deepEqual(r[1], { text: "at 1 mm · target 1 mm ✓", tone: "ok" });
+});
+
+test("autoPhases says the build piston drops after it reaches the top", () => {
+  assert.equal(autoPhases({ ...RS, settle_drop_mm: 1 })[0].text, "Build piston to the top (0 mm), then down 1 mm to settle");
+  assert.equal(autoPhases(RS)[0].text, "Build piston to the top (0 mm)");  // captured older operator: no drop
+});
