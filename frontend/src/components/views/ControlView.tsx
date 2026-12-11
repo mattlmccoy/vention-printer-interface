@@ -5,6 +5,8 @@ import { fmtAccel, fmtSecs, fmtSpeed, gantryJogButtons, tri, type Gates } from "
 import { AXIS_NAMES, GANTRY_HOME_SIDE, type AxisNo, type StatusPayload } from "../../lib/telemetry.ts";
 import type { Call } from "./types.ts";
 import { QuickActions } from "../QuickActions.tsx";
+import { Board } from "../Board.tsx";
+import { EditBar, EditPageButton, useEditPage } from "../EditPage.tsx";
 
 const SW: Record<AxisNo, string> = { 1: "sw-part", 2: "sw-feed", 3: "sw-ph", 4: "sw-rc" };
 
@@ -54,6 +56,7 @@ function Axis({ a, status, ok, call, step }: { a: AxisNo; status: StatusPayload 
 }
 
 export function ControlView({ status, gates, call, gantryStep, pistonStep, setGantryStep, setPistonStep }: { status: StatusPayload | null; gates: Gates; call: Call; gantryStep: number; pistonStep: number; setGantryStep: (s: number) => void; setPistonStep: (s: number) => void }) {
+  const ep = useEditPage("control");
   const c = status?.controller;
   const t = c?.telemetry;
   const ok = gates.controllable && !gates.printActive;
@@ -62,11 +65,14 @@ export function ControlView({ status, gates, call, gantryStep, pistonStep, setGa
   const stepper = (v: number, set: (s: number) => void) => <div className="stepper" style={{ marginBottom: 8 }}>step {JOG_STEPS.map((s) => <button key={s} className={s === v ? "on" : ""} onClick={() => set(s)}>{s} mm</button>)}</div>;
   return (
     <div className="view fixed-page control-view">
-      <QuickActions gates={gates} call={call} />
-      <div className="sec-h">axes</div>
-      {/* 2×2 banner layout: gantries on top (printhead left, recoater right), pistons below
-          (feed left, build right) — printhead TL, recoater TR, feed BL, build BR. */}
-      <div className="axes-2x2">
+      <QuickActions gates={gates} call={call} status={status} editing={ep.editing} hidden={ep.hidden} onToggle={ep.toggleHidden} />
+      <EditBar ep={ep} />
+      <div className="sec-h sec-h-edit">axes &amp; operations<EditPageButton ep={ep} /></div>
+      {/* default (2026-12-11): gantries + motion │ pistons + heater + controller */}
+      <Board key={ep.epoch} page="control" editing={ep.editing} widths="minmax(0, 1fr) minmax(0, 1fr)"
+        defaults={[["gantries", "motion"], ["pistons", "heater", "controller"]]}
+        items={{
+          gantries: (
         <div className="card">
           <h3>gantries</h3>
           {stepper(gantryStep, setGantryStep)}
@@ -76,6 +82,8 @@ export function ControlView({ status, gates, call, gantryStep, pistonStep, setGa
           </div>
           {lock && <div className="lock">{lock}</div>}
         </div>
+          ),
+          pistons: (
         <div className="card">
           <h3>pistons</h3>
           {stepper(pistonStep, setPistonStep)}
@@ -84,10 +92,8 @@ export function ControlView({ status, gates, call, gantryStep, pistonStep, setGa
             <Axis a={1} status={status} ok={ok} call={call} step={pistonStep} />
           </div>
         </div>
-      </div>
-
-      <div className="sec-h">operations</div>
-      <div className="cards-3">
+          ),
+          motion: (
         <div className="card">
           <h3>motion</h3>
           <div className="actions" style={{ marginTop: 0 }}>
@@ -100,6 +106,8 @@ export function ControlView({ status, gates, call, gantryStep, pistonStep, setGa
           </div>
           <div className="hint" style={{ marginTop: 10 }}>Home one gantry at a time (pistons ejecting powder). Or, if the machine kept power and the positions are correct, <b>reference at current</b> to trust them without homing.</div>
         </div>
+          ),
+          heater: (
         <div className="card">
           <h3>heater</h3>
           <div className="kv" style={{ marginTop: 0 }}><span>relay</span><span className={c?.heater.on ? "bad" : ""}>{tri(c?.heater.on, `ON ${fmtSecs(c?.heater.on_s)}`, "off", "not observed")}</span><span>watchdog</span><span>{fmtSecs(c?.heater.max_on_s)}</span><span>io module</span><span className="warnv">{Array.isArray(status?.device.heater_io) ? (status!.device.heater_io as number[]).join(" / ") : "—"} unverified</span></div>
@@ -108,6 +116,8 @@ export function ControlView({ status, gates, call, gantryStep, pistonStep, setGa
             <button className="cta" disabled={!gates.connected} onClick={() => call("heater off", api.heaterOff)}>HEATER OFF</button>
           </div>
         </div>
+          ),
+          controller: (
         <div className="card">
           <h3>controller</h3>
           <div className="chips" style={{ marginTop: 0 }}>
@@ -118,7 +128,8 @@ export function ControlView({ status, gates, call, gantryStep, pistonStep, setGa
             <span className="chip">{String((status?.device as { version?: string })?.version ?? "")} · {c?.backend ?? "none"}</span>
           </div>
         </div>
-      </div>
+          ),
+        }} />
     </div>
   );
 }

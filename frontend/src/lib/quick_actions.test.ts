@@ -35,7 +35,7 @@ test("quickActionState: locked during a print; spit/clean need Meteor; park/home
 
 // 2026-12-11 extra quick actions: Home recoater, Stop motion (confirm during a print — never locked),
 // and Heater off / Cancel clean / Clear fault shown only when they apply.
-const X = { controllable: true, printActive: false, heaterOn: false as boolean | null, cleanRunning: false, faulted: false };
+const X = { connected: true, controllable: true, printActive: false, heaterOn: false as boolean | null, cleanRunning: false, faulted: false };
 
 test("home recoater is gated like home printhead", () => {
   assert.equal(quickExtras(X).homeRecoater, null);
@@ -49,7 +49,9 @@ test("stop motion works during a print but asks to confirm there", () => {
   const p = quickExtras({ ...X, printActive: true });
   assert.equal(p.stop, null);
   assert.match(p.stopConfirm ?? "", /Abort/);
-  assert.equal(quickExtras({ ...X, controllable: false }).stop, "take control (ARM) first");
+  // same rule as Control's STOP: needs a connection, not control (a stop must never be harder to reach)
+  assert.equal(quickExtras({ ...X, controllable: false }).stop, null);
+  assert.equal(quickExtras({ ...X, connected: false, controllable: false }).stop, "connect a controller first");
 });
 
 test("heater off, cancel clean and clear fault show only when they apply", () => {

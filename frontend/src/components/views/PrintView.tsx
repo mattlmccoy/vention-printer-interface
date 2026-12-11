@@ -14,11 +14,13 @@ import { parseCaptures, type Capture } from "../../lib/vision.ts";
 import { layerAccuracySummary, parseLayerAccuracy, type LayerAccuracy } from "../../lib/motion.ts";
 import type { Call } from "./types.ts";
 import { QuickActions } from "../QuickActions.tsx";
+import { EditBar, EditPageButton, useEditPage } from "../EditPage.tsx";
 
 const CMP_STAGES = ["pre_jet", "post_jet", "post_heat"] as const;
 const CMP_STAGE_LABEL: Record<string, string> = { pre_jet: "pre-jet", post_jet: "post-jet", post_heat: "post-heat" };
 
 export function PrintView({ status, gates, call, base, onJob, onRuns, onMeteor }: { status: StatusPayload | null; gates: Gates; call: Call; base: string; onJob: () => void; onRuns: () => void; onMeteor?: () => void }) {
+  const ep = useEditPage("print");
   const c = status?.controller;
   const r = status?.print;
   const t = c?.telemetry ?? null;
@@ -161,7 +163,8 @@ export function PrintView({ status, gates, call, base, onJob, onRuns, onMeteor }
 
   return (
     <div className="view print-view">
-      <QuickActions gates={gates} call={call} />
+      <QuickActions gates={gates} call={call} status={status} editing={ep.editing} hidden={ep.hidden} onToggle={ep.toggleHidden} />
+      <EditBar ep={ep} />
       {/* command strip — state, progress, primary actions (always) */}
       <div className="cmdbar">
         <span className={`state-pill ${stateCls}`}>{label}</span>
@@ -239,9 +242,9 @@ export function PrintView({ status, gates, call, base, onJob, onRuns, onMeteor }
         </div>
       ) : (
         <>
-          <div className="sec-h">{job ? `configure & start · ${job.name}` : "configure & start · manual print"}</div>
+          <div className="sec-h sec-h-edit">{job ? `configure & start · ${job.name}` : "configure & start · manual print"}<EditPageButton ep={ep} /></div>
           {job && <PlacementCard />}
-          <PrintConfigurator status={status} gates={gates} call={call} onStarted={() => { /* status poll flips to the live layout */ }} />
+          <PrintConfigurator status={status} gates={gates} call={call} ep={ep} onStarted={() => { /* status poll flips to the live layout */ }} />
         </>
       )}
 

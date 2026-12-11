@@ -1065,3 +1065,6 @@ button.small.ghost { border-color: transparent; background: transparent; color: 
 .board-lift > * { pointer-events: none; }
 @keyframes board-wig { from { transform: rotate(-.35deg); } to { transform: rotate(.35deg); } }
 @media (prefers-reduced-motion: reduce) { .board.editing .board-wig { animation: none; } }
+.board-stack { display: grid; gap: 16px; }
+.sec-h-edit { display: flex; align-items: center; }
+.sec-h-edit .edit-page-btn { margin-left: auto; text-transform: none; letter-spacing: 0; }

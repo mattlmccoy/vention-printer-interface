@@ -33,7 +33,7 @@ export function QuickActions({ gates, call, status = null, editing = false, hidd
   const spittoon = typeof tel?.spittoon_mm === "number" ? tel.spittoon_mm : null;
   const why = quickActionState({ controllable: gates.controllable, printActive: gates.printActive, meteorReachable: tel?.reachable === true, spittoonMm: spittoon });
   const x = quickExtras({
-    controllable: gates.controllable, printActive: gates.printActive,
+    connected: gates.connected, controllable: gates.controllable, printActive: gates.printActive,
     heaterOn: status?.controller.heater.on ?? null, cleanRunning: tel?.clean?.state === "running",
     faulted: status?.controller.state === "fault",
   });
