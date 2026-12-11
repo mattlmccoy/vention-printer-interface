@@ -3,6 +3,24 @@
 Notable changes to the Vention Printer Interface. Versions follow semantic versioning; each entry
 corresponds to a tagged merge to `main`.
 
+## v0.46.0 — 2026-12-11
+
+### Added
+- **Edit page: drag boxes where you want them.** On the Meteor tabs, Print, Control and Runs, press
+  ✎ Edit page: boxes wiggle and drag between columns (Runs: up/down); the arrangement is remembered
+  per page on this computer. Reset to default puts it back. Built on dnd-kit (scrolls while
+  dragging, keyboard works).
+- **Quick actions:** Home recoater and Stop motion (soft stop, not E-STOP; works whenever a
+  controller is connected, and asks first during a print). Heater off, Cancel clean and Clear fault
+  appear only when they apply. In Edit page, untick a quick action to hide it on that page.
+
+### Changed
+- **Balanced default layouts.** Columns were hand-placed and lopsided (Meteor › Printing 475 vs
+  1,224 px; Nozzles 1,391 vs 3,055; Heads 457 vs 1,806). Defaults are now set from measured
+  heights (Printing 879 │ 865 px).
+- **Meteor › Nozzles › Mute folds to one line per head** saying what is muted (2,925 → ~1,150 px).
+- Control's "axes" and "operations" sections are one board.
+
 ## v0.45.0 — 2026-12-10
 
 ### Changed
