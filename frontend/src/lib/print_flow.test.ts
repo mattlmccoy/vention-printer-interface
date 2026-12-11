@@ -44,3 +44,12 @@ test("an operator that doesn't report priming status is unknown, never ready", (
   assert.equal(f.steps[1].state, "current");
   assert.equal(f.startMode, "override");
 });
+
+// Paper mode (2026-12-10): only the printhead moves over paper, so there is no bed to prime.
+test("paper mode: Prime is not needed and Start isn't blocked by the bed", () => {
+  const f = printFlow({ planValid: true, dirty: false, prime: { state: "none", reason: "never primed" }, paperMode: true });
+  assert.equal(f.steps[1].state, "done");
+  assert.equal(f.steps[1].note, "not needed on paper");
+  assert.equal(f.startMode, "go");
+  assert.equal(f.steps[2].state, "current");
+});

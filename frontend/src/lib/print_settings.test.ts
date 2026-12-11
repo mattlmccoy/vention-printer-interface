@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CAPTURE_SEAT_MM, CAPTURE_STAGES, DEFAULT_PLAN, compilePrint, describeStep, multipassMismatch, toggleCaptureStage, totalLayers, totalThickness, validate } from "./print_settings.ts";
+import { CAPTURE_SEAT_MM, CAPTURE_STAGES, DEFAULT_PLAN, compilePrint, describeStep, multipassMismatch, spitScheduleLabel, toggleCaptureStage, totalLayers, totalThickness, validate } from "./print_settings.ts";
 
 test("multipassMismatch warns only when the slicer declared a factor the print doesn't match", () => {
   assert.equal(multipassMismatch(3, 1), true);
@@ -210,4 +210,28 @@ test("describeStep", () => {
   assert.equal(describeStep(s[0]), "home printhead"); // primed start homes the gantries only
   assert.equal(describeStep(s[4]), "build speed 2.5 mm/s");
   assert.equal(describeStep(null), "—");
+});
+
+// Paper mode (2026-12-10) mirrors the backend: only the printhead moves, printing layers only.
+test("paper mode compiles printhead-only steps for the printing layers", () => {
+  const p = { ...DEFAULT_PLAN, paper_mode: true, heater_enabled: true, n_jet_passes: 2, postcoat_enabled: true,
+    thin_precoat: { ...DEFAULT_PLAN.thin_precoat, n_layers: 3 },
+    printing: { ...DEFAULT_PLAN.printing, n_layers: 4 },
+    postcoat: { ...DEFAULT_PLAN.postcoat, n_layers: 2 } };
+  const steps = compilePrint(p);
+  const moving = steps.filter((s) => ["home", "move_abs", "move_rel", "seat_part", "set_speed", "set_accel"].includes(s.kind));
+  assert.deepEqual([...new Set(moving.map((s) => s.axis))], [3]);
+  assert.equal(steps.filter((s) => s.kind === "mark" && s.label === "layer_start").length, 4);
+  assert.equal(steps.filter((s) => s.kind === "move_abs" && s.axis === 3 && s.value === p.printhead_end_mm).length, 8);
+  assert.equal(steps.filter((s) => s.kind === "heater").length, 0);
+});
+
+// 1a (2026-12-10): the pre-layer prep spit, worded by when it actually fires.
+test("spitScheduleLabel names when the prep spit fires", () => {
+  const p = { ...DEFAULT_PLAN, meteor_control: true, spit_count: 200 };
+  assert.equal(spitScheduleLabel({ ...p, purge_mode: "per_layer" }), "before each layer");
+  assert.equal(spitScheduleLabel({ ...p, purge_mode: "every_pass" }), "before each jet pass");
+  assert.equal(spitScheduleLabel({ ...p, purge_mode: "every_n_layers", purge_every_n_layers: 5 }), "before every 5th layer");
+  assert.equal(spitScheduleLabel({ ...p, spit_count: 0 }), "off");
+  assert.equal(spitScheduleLabel({ ...p, meteor_control: false }), "off — needs Meteor control");
 });

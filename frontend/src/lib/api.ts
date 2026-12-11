@@ -168,6 +168,8 @@ export interface MeteorCfgEdit {
   head_drivers?: Array<{ pcc: number; hdc: number; waveform_idx?: number; head_voltage?: number }>;
   waveform_slots?: Record<string, string>; tickle_freq_hz?: number; force_immediate_voltage_update?: boolean;
 }
+/** Idle auto-spit (operator MeteorService.auto_spit_state). `waiting` says why it isn't spitting now. */
+export interface MeteorAutoSpit { enabled: boolean; interval_s: number; count: number; waiting: string; last_spit_at: number | null }
 export interface PrintSettingsPayload { plan: Record<string, unknown>; validation: string[]; n_steps: number; estimated_duration_s: number; min_wait_s: number; total_layers: number; total_thickness_mm: number; feed_demand_mm: number; bounds: Record<string, unknown>; limits: Record<string, unknown>; exposure: { energy_j: number; time_s: number; sweep_speed_mm_s: number } }
 export interface AxisMotion { max_speed: number | null; max_accel: number | null; bounds: { max_speed: [number, number]; max_accel: [number, number] }; limit_speed: number; limit_accel: number }
 /** GET /api/print/feed-budget (control/feed_budget.py). available/sufficient/layers_supported are null
@@ -427,6 +429,8 @@ export const api = {
   meteorTelemetry: () => req<MeteorTelemetry>("GET", "/api/meteor/telemetry"),
   meteorOverview: () => req<MeteorOverview>("GET", "/api/meteor/overview"),
   meteorSpit: (body: MeteorSpitBody) => req<MeteorSpitResult>("POST", "/api/meteor/spit", body),
+  meteorAutoSpit: () => req<MeteorAutoSpit>("GET", "/api/meteor/auto-spit"),
+  setMeteorAutoSpit: (body: { enabled: boolean; interval_s: number; count: number }) => req<MeteorAutoSpit>("PUT", "/api/meteor/auto-spit", body),
   meteorClean: (body: MeteorCleanBody) => req<MeteorClean>("POST", "/api/meteor/clean", body),
   meteorCleanCancel: () => req<unknown>("POST", "/api/meteor/clean/cancel"),
   meteorTickle: (enabled: boolean, confirm_during_print = false) => req<unknown>("POST", "/api/meteor/tickle", { enabled, confirm_during_print }),

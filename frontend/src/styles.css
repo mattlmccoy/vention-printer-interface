@@ -1005,3 +1005,7 @@ button.small { height: 34px; padding: 0 12px; border: 1px solid var(--line-contr
 .priming-view .pr-strip .mtr-stat .v small { margin-top: 3px; }
 .mtr-strip.pr-strip.no-state { grid-template-columns: minmax(220px, 2fr) repeat(3, minmax(120px, 1fr)); }
 @media (max-width: 1400px) { .mtr-strip.pr-strip.no-state { grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr)); } }
+/* Meteor · idle auto-spit row (Clear nozzles card) */
+.mtr-autospit { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); display: grid; gap: 6px; }
+.mtr-autospit .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.mtr-autospit .hint { margin: 0; font-size: 12px; }

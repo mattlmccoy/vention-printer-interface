@@ -11,6 +11,15 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.43.0",
+    date: "2026-12-10",
+    changes: [
+      "Paper mode on Print: only the printhead gantry moves (no pistons, recoater, feed or heater), printing layers only, no primed bed needed.",
+      "Idle auto-spit (Meteor › Operate): while parked over the spittoon, spit N per nozzle every T seconds — never moves the head, never during a print.",
+      "\"Prep spit before each layer\" is now on the Print start card.",
+    ],
+  },
+  {
     version: "0.42.2",
     date: "2026-12-10",
     changes: [

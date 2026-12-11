@@ -16,6 +16,7 @@ one is acknowledged, so two clients competing for the downlink port would lose e
 
 from __future__ import annotations
 
+import json
 import logging
 import subprocess
 import sys
@@ -124,6 +125,14 @@ class MeteorService:
         self.base_freq_hz = base_freq_hz
         self._clean: dict[str, Any] | None = None
         self._clean_cancel = threading.Event()
+        # Idle auto-spit: keep the nozzles wet while the head sits parked over the spittoon and no
+        # print runs. Off by default; the operator wires print_active_fn and the 1 s ticker.
+        self.auto_spit: dict[str, Any] = {"enabled": False, "interval_s": 30.0, "count": 200}
+        self._auto_last: float | None = None  # monotonic time of the last auto spit
+        self._auto_waiting = "off"
+        self.print_active_fn: Callable[[], bool] = lambda: False
+        self._auto_path: Path | None = None
+        self._auto_stop = threading.Event()
         # Called with (cad_layer, MetIndustrialSwathDetailsAck) after each confirmed layer, so
         # the run keeps Meteor's swath list for the print check. Never faults the print.
         self.swath_sink: Callable[[int, dict[str, Any]], None] | None = None
@@ -257,6 +266,92 @@ class MeteorService:
         with self._lock:
             n, self.pending_spit = self.pending_spit, None
             return n
+
+    # ------------------------------------------------------------------ idle auto-spit
+    AUTO_SPIT_INTERVAL_S = (5.0, 3600.0)
+
+    def configure_auto_spit(
+        self, *, enabled: bool, interval_s: float, count: int
+    ) -> dict[str, Any]:
+        lo, hi = self.AUTO_SPIT_INTERVAL_S
+        if not lo <= float(interval_s) <= hi:
+            raise ValueError(f"auto-spit interval must be {lo:g}–{hi:g} s")
+        if not 1 <= int(count) <= 65535:
+            raise ValueError("auto-spit count must be 1..65535")
+        self.auto_spit = {"enabled": bool(enabled), "interval_s": float(interval_s),
+                          "count": int(count)}
+        self._auto_last = None  # a fresh setting spits at the next chance
+        if self._auto_path is not None:
+            self._auto_path.write_text(json.dumps(self.auto_spit))
+        return self.auto_spit_state()
+
+    def load_auto_spit(self, path: Path) -> None:
+        """Use ``path`` to save the setting, and restore it from there if present."""
+        self._auto_path = path
+        try:
+            saved = json.loads(path.read_text())
+            self.configure_auto_spit(enabled=bool(saved["enabled"]),
+                                     interval_s=float(saved["interval_s"]),
+                                     count=int(saved["count"]))
+        except FileNotFoundError:
+            pass
+        except (ValueError, KeyError, TypeError) as exc:
+            log.warning("ignoring unreadable auto-spit setting %s: %s", path, exc)
+
+    def start_auto_spit(self, period_s: float = 1.0) -> None:
+        """Run auto_spit_tick about once a second on a daemon thread until stop_auto_spit()."""
+        self._auto_stop.clear()
+
+        def loop() -> None:
+            while not self._auto_stop.wait(period_s):
+                try:
+                    self.auto_spit_tick(time.monotonic())
+                except Exception as exc:  # noqa: BLE001 - a bad tick must never kill the ticker
+                    log.warning("auto-spit tick failed: %s", exc)
+
+        threading.Thread(target=loop, name="meteor-auto-spit", daemon=True).start()
+
+    def stop_auto_spit(self) -> None:
+        self._auto_stop.set()
+
+    def auto_spit_state(self) -> dict[str, Any]:
+        waiting = self._auto_waiting if self.auto_spit["enabled"] else "off"
+        return {**self.auto_spit, "waiting": waiting, "last_spit_at": self._auto_last}
+
+    def auto_spit_tick(self, now: float) -> SpitRecord | None:
+        """Called about once a second. Spits ``count`` when auto-spit is on, no print or clean is
+        running, the interval has passed and the printhead is parked (stationary) over the
+        spittoon. Never moves the head; anywhere else it just waits (``waiting`` says why)."""
+        a = self.auto_spit
+        if not a["enabled"]:
+            self._auto_waiting = "off"
+            return None
+        if self.print_active_fn():
+            self._auto_waiting = "a print is running (it spits on its own schedule)"
+            return None
+        if self.clean_running:
+            self._auto_waiting = "a clean is running"
+            return None
+        if self._auto_last is not None and now - self._auto_last < a["interval_s"]:
+            self._auto_waiting = f"next spit in {a['interval_s'] - (now - self._auto_last):.0f} s"
+            return None
+        try:
+            pos = self.printhead_position()
+        except SpitInterlockError as exc:
+            self._auto_waiting = f"waiting for the printhead to stop over the spittoon ({exc})"
+            return None
+        if abs(pos - self.spittoon_mm()) > self.tolerance_mm:
+            self._auto_waiting = (f"waiting for the printhead over the spittoon "
+                                  f"({self.spittoon_mm():.1f} mm; it is at {pos:.1f} mm)")
+            return None
+        try:
+            rec = self.spit(int(a["count"]), "auto · idle")
+        except (SpitInterlockError, MeteorError, RuntimeError, OSError) as exc:
+            self._auto_waiting = f"last auto-spit failed: {exc}"
+            return None
+        self._auto_last = now
+        self._auto_waiting = f"next spit in {a['interval_s']:.0f} s"
+        return rec
 
     # ------------------------------------------------------------------ timed clean
     @property
