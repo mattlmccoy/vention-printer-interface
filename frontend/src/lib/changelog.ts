@@ -15,6 +15,7 @@ export const CHANGELOG: Release[] = [
     date: "2026-12-11",
     changes: [
       "Priming drops the build piston 1 mm (Settle drop) right after raising it, so the print's first precoat no longer flips its direction and sinks the plane.",
+      "Imaged layers no longer do a 0.1 mm up-seat: every build piston move in a print stays on the downstroke.",
     ],
   },
   {

@@ -13,6 +13,10 @@ corresponds to a tagged merge to `main`.
   direction flip shifted the print plane ~1 mm and short-shotted the first precoat. The first thick
   precoat feeds the extra depth, and the powder total on step 1 includes it. Step-by-step step 2 now
   has both moves.
+- **Imaged layers stay on the build piston's downstroke.** With science captures on, each printing
+  layer used to drop 0.1 mm extra and come back up 0.1 mm (a 2026-09 "up-seat"), reversing the
+  piston every layer. The plane repeats as long as the piston never reverses, so that up-seat is gone:
+  every layer is one downward drop. (`build_backlash_mm` > 0 is still the opt-in up-return.)
 
 ## v0.47.0 — 2026-12-11
 

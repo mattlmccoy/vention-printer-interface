@@ -523,11 +523,10 @@ FEED_FLOOR_MM = 0.0
 _PRECOAT_PHASES = ("thin_precoat", "postcoat")
 # Phases that drop the build piston one layer (grow the part height).
 _PART_DROP_PHASES = ("thin_precoat", "printing")
-# Minimum build-piston up-seat when a printing layer is imaged. Mechanical slop couples the
-# piston's direction of travel to the print-plane position (<1 mm), so an imaged layer must end its
-# build move going UP (approach from below) — the same side the recoater/jet see — or the plane,
-# and the image reference, shift between layers. A floor only when build_backlash_mm is below it.
-CAPTURE_SEAT_MM = 0.1
+# Mechanical slop couples the build piston's direction of travel to the print-plane position
+# (~1 mm). The plane repeats as long as the piston never reverses: priming's settle drop starts it
+# on the downstroke and every layer drop stays there (Matt, 2026-12-12). So imaged layers no longer
+# get an UP-seat (the 2026-09 CAPTURE_SEAT_MM reversed the piston every layer).
 
 
 def compile_print(plan: PrintSettings, feed_start_mm: float | None = None) -> tuple[Step, ...]:
@@ -629,13 +628,8 @@ def compile_print(plan: PrintSettings, feed_start_mm: float | None = None) -> tu
             # the piston sweep proved this removes the drop/double interlayer scatter). Net descent
             # stays layer_thickness. build_backlash_mm = 0 keeps the single V1.py move.
             if name in _PART_DROP_PHASES:
-                # A printing layer that will be imaged must end the drop on an UP move so the plane
-                # seats from the same side the recoater/jet see (capture plane == jetting plane).
-                # Force at least CAPTURE_SEAT_MM of up-seat for those layers even if backlash is 0.
-                captures_on = bool(plan.capture_stages and plan.capture_stages_enabled)
+                # Downstroke only by default; build_backlash_mm > 0 is the opt-in up-return.
                 seat = plan.build_backlash_mm
-                if name == "printing" and captures_on:
-                    seat = max(seat, CAPTURE_SEAT_MM)
                 if plan.absolute_layer_seat:
                     # ABSOLUTE: seat_part carries the cumulative commanded height; the controller
                     # moves the piston to (primed datum + height). Overshoot to height+seat (down),
