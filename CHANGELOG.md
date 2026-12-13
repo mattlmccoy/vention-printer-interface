@@ -17,6 +17,9 @@ corresponds to a tagged merge to `main`.
   layer used to drop 0.1 mm extra and come back up 0.1 mm (a 2026-09 "up-seat"), reversing the
   piston every layer. The plane repeats as long as the piston never reverses, so that up-seat is gone:
   every layer is one downward drop. (`build_backlash_mm` > 0 is still the opt-in up-return.)
+- **Every job is queued centred across the print bar.** The console now tells Meteor
+  `yoffsetmode: "centre"` with each job instead of relying on its default, so no MetPrint setting can
+  top-align a page (top-aligned pages land at a height that changes with the page size).
 
 ## v0.47.0 — 2026-12-11
 

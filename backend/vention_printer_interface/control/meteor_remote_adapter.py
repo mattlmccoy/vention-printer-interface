@@ -95,6 +95,12 @@ def map_job_path(path: str, path_map: tuple[str, str] | None) -> str | None:
     return base + (sep + rest.replace("/", sep) if rest else "")
 
 
+
+# Centre every page across the print bar, whatever MetPrint's own "Centre" setting or a version
+# default says (Remote API 4.8: "centre" or "top"; unset = "centre"). Top-aligned pages land at a
+# height that changes with page size, off the cylinder's centre (2026-12-12).
+Y_CENTRE = "centre"
+
 @dataclass
 class LayerConfirm:
     layer: int
@@ -212,7 +218,8 @@ class RemoteApiMeteorAdapter:
         filename = self.meteor_path(str(page))
         try:
             self.client.add_job(
-                jobid, filename, 1, jobname=job.name, firstpage=first, lastpage=last)
+                jobid, filename, 1, jobname=job.name, firstpage=first, lastpage=last,
+                yoffsetmode=Y_CENTRE)
         except MeteorError as e:
             if e.result != "FileExist":
                 raise
@@ -220,7 +227,8 @@ class RemoteApiMeteorAdapter:
             # Nothing was queued, so the same job id is still free.
             filename = self._hotfolder_name(job, page)
             self.client.add_job(
-                jobid, filename, 1, jobname=job.name, firstpage=first, lastpage=last)
+                jobid, filename, 1, jobname=job.name, firstpage=first, lastpage=last,
+                yoffsetmode=Y_CENTRE)
         self.queued_as = filename
         self.pages_per_layer = m
         # Return-pass jetting prints alternate strokes in reverse: start the job bidirectional,

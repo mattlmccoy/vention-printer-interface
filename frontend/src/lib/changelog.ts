@@ -16,6 +16,7 @@ export const CHANGELOG: Release[] = [
     changes: [
       "Priming drops the build piston 1 mm (Settle drop) right after raising it, so the print's first precoat no longer flips its direction and sinks the plane.",
       "Imaged layers no longer do a 0.1 mm up-seat: every build piston move in a print stays on the downstroke.",
+      "Every job is queued centred across the print bar (Meteor Y offset mode \"centre\"), whatever MetPrint's own setting says.",
     ],
   },
   {
