@@ -51,6 +51,7 @@ export function PrimingFields({ s, edit, setEdit, ok, save }: {
     <div className="pr-pf">
       <span className="grp">pistons</span>
       {field("part_top_mm", "Build piston top")}
+      {field("settle_drop_mm", "Settle drop after the top")}
       {field("feed_cavity_mm", "Feed cavity depth")}
       <span className="grp">thick precoats</span>
       {field("n_thick_precoats", "Number of thick precoats", "")}

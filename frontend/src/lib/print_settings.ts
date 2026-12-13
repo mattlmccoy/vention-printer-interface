@@ -21,7 +21,6 @@ const PART_DROP_PHASES = new Set<string>(["thin_precoat", "printing"]);
 // direction to the print-plane position (<1 mm), so an imaged layer must end its drop moving UP
 // (approach from below) — the same side the recoater/jet see — or the plane and image reference
 // shift between layers. Used only as a floor when build_backlash_mm is below it. Mirrors the backend.
-export const CAPTURE_SEAT_MM = 0.1;
 // The feed piston's hard floor (script FEED_HOME_POS): an advance to/below it cannot supply a layer.
 const FEED_FLOOR_MM = 0;
 
@@ -377,13 +376,9 @@ export function compilePrint(plan: PrintSettings): Step[] {
       // Anti-backlash: overshoot the drop DOWN by build_backlash_mm, then return UP to the target
       // (net descent = layer_thickness), so the drop is approached one-sided. Mirrors the backend.
       if (PART_DROP_PHASES.has(name)) {
-        // An imaged printing layer must end the drop on an UP move so the plane seats from the same
-        // side the recoater/jet see (capture plane == jetting plane). Force at least CAPTURE_SEAT_MM
-        // of up-seat for those layers even when backlash is 0. Net descent stays layer_thickness.
-        const capturesOn = plan.capture_stages && plan.capture_stages_enabled.length > 0;
-        const seat = name === "printing" && capturesOn
-          ? Math.max(plan.build_backlash_mm, CAPTURE_SEAT_MM)
-          : plan.build_backlash_mm;
+        // Downstroke only by default (Matt 2026-12-12: the plane repeats while the piston never
+        // reverses). build_backlash_mm > 0 is the opt-in up-return. Mirrors the backend.
+        const seat = plan.build_backlash_mm;
         if (plan.absolute_layer_seat) {
           // ABSOLUTE: seat_part carries the cumulative commanded height; the controller moves to
           // (primed datum + height). Overshoot to height+seat (down), return to height (up). Mirrors backend.

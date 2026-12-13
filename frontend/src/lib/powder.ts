@@ -51,7 +51,10 @@ export function pistonMaterialFrac(mm: number | null | undefined, travelMm: numb
 
 /** Feed spent by priming's thick precoats before the print starts: each raises the feed
  *  thick_feed_mm (control/priming.py compile_priming_setup). Missing values -> 0. */
-export function thickPrecoatFeedMm(nThickPrecoats: number | null | undefined, thickFeedMm: number | null | undefined): number {
+export function thickPrecoatFeedMm(nThickPrecoats: number | null | undefined, thickFeedMm: number | null | undefined,
+  settleDropMm?: number | null): number {
   if (typeof nThickPrecoats !== "number" || typeof thickFeedMm !== "number") return 0;
-  return Math.max(0, nThickPrecoats) * Math.max(0, thickFeedMm);
+  // the first coat also fills the settle drop's extra depth (control/priming.py)
+  const drop = typeof settleDropMm === "number" && nThickPrecoats > 0 ? Math.max(0, settleDropMm) : 0;
+  return Math.max(0, nThickPrecoats) * Math.max(0, thickFeedMm) + drop;
 }

@@ -324,24 +324,20 @@ def test_absolute_seat_off_keeps_relative_behavior() -> None:
     assert not any(s.kind == "seat_part" for s in compile_print(p))
 
 
-def test_captures_force_a_build_up_seat_even_when_backlash_is_zero() -> None:
-    from vention_printer_interface.control.print_settings import CAPTURE_SEAT_MM
-    # Mechanical slop couples build-piston direction to the print-plane position (<1 mm). The
-    # science cam must image the SAME plane the recoater/jet see, so an imaged layer's part drop
-    # must end on an UP move (approach from below) or the plane, and the image reference, shift
-    # between layers. When captures are on, force at least a CAPTURE_SEAT_MM up-seat even if
-    # backlash is 0. Net descent stays layer_thickness; the seat is BEFORE the recoat (no disturb).
-    assert CAPTURE_SEAT_MM == 0.1
+def test_captures_keep_every_build_move_on_the_downstroke() -> None:
+    # Matt, 2026-12-12: "as long as every move is on the same downstroke of the build piston, we
+    # should be fine with the imaging plane repeatability". Slop couples the piston's direction of
+    # travel to the plane (~1 mm), so the plane repeats only if the piston never reverses. Priming's
+    # settle drop starts it on the downstroke; every print layer drop must stay there — including
+    # imaged layers (this replaces the 2026-09 0.1 mm capture UP-seat, which reversed it each
+    # layer).
     cap = dataclasses.replace(one_layer(), capture_stages=True, build_backlash_mm=0.0)
     parts = [k for k in kinds_of(cap) if k[0] == "move_rel" and k[1] == PART]
-    assert parts == [
-        ("move_rel", PART, 2.0 + CAPTURE_SEAT_MM), ("move_rel", PART, -CAPTURE_SEAT_MM)
-    ]
-    # the up-seat is emitted before the recoater spread (so the imaged surface is undisturbed)
-    kinds = [(s.kind, s.axis, s.value) for s in compile_print(cap)]
-    assert kinds.index(("move_rel", PART, -CAPTURE_SEAT_MM)) < kinds.index(
-        ("move_abs", RECOATER, cap.recoater_end_mm)
-    )
+    assert parts == [("move_rel", PART, 2.0)]  # one downward drop of exactly the layer thickness
+    full = dataclasses.replace(PrintSettings(), capture_stages=True)
+    ups = [s for s in compile_print(full)
+           if s.axis == PART and s.kind == "move_rel" and (s.value or 0.0) < 0]
+    assert ups == []
     # captures OFF, backlash 0: unchanged single down move (no seat)
     off = dataclasses.replace(one_layer(), capture_stages=False, build_backlash_mm=0.0)
     assert [k for k in kinds_of(off) if k[0] == "move_rel" and k[1] == PART] == [

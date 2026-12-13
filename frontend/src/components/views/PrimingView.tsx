@@ -28,6 +28,7 @@ const STEP_INTRO: Record<string, string> = {
 };
 const MOVE_SUB: Record<string, string> = {
   part_top_mm: "absolute move",
+  settle_drop_mm: "absolute · top + drop · loads it downward",
   feed_cavity_mm: "absolute move · deeper = more powder",
   level_recoat_start_mm: "past the feed",
   thick_feed_mm: "relative · per coat",
@@ -75,7 +76,7 @@ export function PrimingView({ status, gates, call, onJob, onPrint }: { status: S
 
   const n = (v: string) => { const x = Number(v); return Number.isFinite(x) ? x : 0; };
   const target = (k: string): number | null => (s ? s[k] ?? null : null);
-  const thickFeedMm = thickPrecoatFeedMm(target("n_thick_precoats"), target("thick_feed_mm"));
+  const thickFeedMm = thickPrecoatFeedMm(target("n_thick_precoats"), target("thick_feed_mm"), target("settle_drop_mm"));
   const depth = fillDepthMm({ source, feedDemandMm: feedDemandMm ?? 0, thickPrecoatFeedMm: thickFeedMm, nLayers: n(nLayers), layerThicknessMm: n(layerThicknessMm), manualDepthMm: n(manualDepthMm), marginMm: n(marginMm) });
   const pct = cavityFillPct(depth);
   const fmt = (mm: number | null) => fmtMmAuto(mm);
@@ -244,7 +245,7 @@ export function PrimingView({ status, gates, call, onJob, onPrint }: { status: S
                   <div className="pr-sum">
                     {source === "job" && <>
                       <span className="lbl" data-tip="Feed the print consumes: feed advance per layer × layers (thin precoats + printing + postcoat if on). The feed rises more than the build drops each layer.">{status?.job ? "The job's feed" : "The print's feed (current settings)"}</span><span /><span className="val">{fmt(feedDemandMm)}</span>
-                      <span className="lbl" data-tip="Priming spends this before the print: thick precoats × feed per precoat.">Thick precoats</span><span className="lbl small">{target("n_thick_precoats") ?? "—"} × {fmt(target("thick_feed_mm"))}</span><span className="val">{fmt(thickFeedMm)}</span>
+                      <span className="lbl" data-tip="Priming spends this before the print: thick precoats × feed per precoat, plus the settle drop (the first coat refills it).">Thick precoats</span><span className="lbl small">{target("n_thick_precoats") ?? "—"} × {fmt(target("thick_feed_mm"))}{(target("settle_drop_mm") ?? 0) > 0 ? ` + ${fmt(target("settle_drop_mm"))} drop` : ""}</span><span className="val">{fmt(thickFeedMm)}</span>
                       <span className="lbl">Margin</span><span /><span className="val">{num(marginMm, setMarginMm)} mm</span>
                     </>}
                     {source === "layers" && <>

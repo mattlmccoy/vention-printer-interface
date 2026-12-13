@@ -3,6 +3,24 @@
 Notable changes to the Vention Printer Interface. Versions follow semantic versioning; each entry
 corresponds to a tagged merge to `main`.
 
+## v0.48.0 — 2026-12-11
+
+### Fixed
+- **Priming now settles the build piston downward.** After raising the build piston to the top,
+  priming drops it a little (**Settle drop**, default 1.0 mm, 0–5 mm, in Priming › Parameters ›
+  Pistons) so it is already loaded in the direction every print layer drop moves. Before this,
+  priming ended with the piston going UP and the print's first precoat dropped it DOWN: the
+  direction flip shifted the print plane ~1 mm and short-shotted the first precoat. The first thick
+  precoat feeds the extra depth, and the powder total on step 1 includes it. Step-by-step step 2 now
+  has both moves.
+- **Imaged layers stay on the build piston's downstroke.** With science captures on, each printing
+  layer used to drop 0.1 mm extra and come back up 0.1 mm (a 2026-09 "up-seat"), reversing the
+  piston every layer. The plane repeats as long as the piston never reverses, so that up-seat is gone:
+  every layer is one downward drop. (`build_backlash_mm` > 0 is still the opt-in up-return.)
+- **Every job is queued centred across the print bar.** The console now tells Meteor
+  `yoffsetmode: "centre"` with each job instead of relying on its default, so no MetPrint setting can
+  top-align a page (top-aligned pages land at a height that changes with the page size).
+
 ## v0.47.0 — 2026-12-11
 
 ### Added

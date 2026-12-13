@@ -380,3 +380,20 @@ def test_arm_refuses_a_group_name_the_hot_folder_holds_twice(
     assert [m["cmd"] for m in fake.received].count("AddPrintJobReq") == 1
     assert not any(m["cmd"] == "OperateJobReq" for m in fake.received)
     assert a.jobid is None
+
+
+def test_every_queued_job_is_centred_across_the_head(
+    client: MeteorClient, fake: FakeMetPrint, tmp_path: Path
+) -> None:
+    """2026-12-12: parts must land on the cylinder's centre across the print bar for every page
+    size. Meteor centres when yoffsetmode is unset (Remote API 4.8: "centre" or "top", default
+    "centre") — we say so explicitly so no MetPrint setting or version default can top-align it.
+    Both queue paths: full path, and the hot-folder group-name retry."""
+    (tmp_path / "a").mkdir()
+    (tmp_path / "b").mkdir()
+    RemoteApiMeteorAdapter(client, temp_range_c=(35.0, 45.0)).arm(_job(tmp_path / "a"))
+    fake.hotfolder_indexed = True
+    RemoteApiMeteorAdapter(client, temp_range_c=(35.0, 45.0)).arm(_job(tmp_path / "b"))
+    adds = [m for m in fake.received if m["cmd"] == "AddPrintJobReq"]
+    assert len(adds) == 3  # one direct, then FileExist + group-name retry
+    assert all(m.get("yoffsetmode") == "centre" for m in adds), [m.get("yoffsetmode") for m in adds]
