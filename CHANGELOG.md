@@ -3,6 +3,12 @@
 Notable changes to the Vention Printer Interface. Versions follow semantic versioning; each entry
 corresponds to a tagged merge to `main`.
 
+## v0.51.1 — 2026-12-14
+
+### Fixed
+- **The recoater can be set up to 400 mm/s.** Its hard cap was 300 mm/s (the default limit stays
+  200; raise it in Settings › Safety limits). The printhead gantry keeps its 300 mm/s cap.
+
 ## v0.51.0 — 2026-12-14
 
 ### Added

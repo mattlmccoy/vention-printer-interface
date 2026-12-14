@@ -11,6 +11,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.51.1",
+    date: "2026-12-14",
+    changes: [
+      "The recoater speed limit can go up to 400 mm/s (was capped at 300); raise it in Settings › Safety limits. The printhead stays capped at 300.",
+    ],
+  },
+  {
     version: "0.51.0",
     date: "2026-12-14",
     changes: [

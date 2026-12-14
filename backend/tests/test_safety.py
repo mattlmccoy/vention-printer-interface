@@ -176,3 +176,12 @@ def test_clamps() -> None:
     assert lim.clamp_position(2, -999) == lim.travel_min[2]
     with pytest.raises(ValueError):
         lim.clamp_speed(9, 1)
+
+
+def test_recoater_can_be_set_to_400_mm_s() -> None:
+    # 2026-12-14 (Matt): the recoater gantry runs ~400 mm/s; the 300 cap blocked it. The printhead
+    # gantry keeps its 300 cap.
+    lim = SafetyLimits.bounded(max_speed={4: 400.0, 3: 400.0})
+    assert lim.max_speed[4] == 400.0
+    assert lim.max_speed[3] == 300.0
+    assert SafetyLimits.bounded(max_speed={4: 450.0}).max_speed[4] == 400.0

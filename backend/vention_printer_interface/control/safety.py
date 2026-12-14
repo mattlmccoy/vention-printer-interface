@@ -24,7 +24,7 @@ MAX_SPEED_BOUNDS: dict[int, Bound] = {
     1: (0.1, 20.0),
     2: (0.1, 20.0),
     3: (0.1, 300.0),
-    4: (0.1, 300.0),
+    4: (0.1, 400.0),  # recoater gantry runs ~400 mm/s (Matt, 2026-12-14)
 }
 MAX_ACCEL_BOUNDS: dict[int, Bound] = {
     1: (1.0, 100.0),
