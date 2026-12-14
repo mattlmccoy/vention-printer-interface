@@ -11,6 +11,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.51.0",
+    date: "2026-12-14",
+    changes: [
+      "The Print page warns when the thin precoat or printing phase feeds less than 2x its build drop (1:1 short-shots the build), under the powder line and in the START confirmation.",
+      "Routine parameters label each feed by the phase it feeds (thin precoat / printing · feed per layer) and show its ratio to that phase's build drop.",
+    ],
+  },
+  {
     version: "0.50.0",
     date: "2026-12-14",
     changes: [

@@ -6,7 +6,7 @@ import { feedBudgetLine, type BudgetTone } from "../../lib/feed_budget.ts";
 import { printFlow, type PrimeStatus } from "../../lib/print_flow.ts";
 import { estimateDurationS } from "../../lib/estimate.ts";
 import { cleanNum, fmtSecs, type Gates } from "../../lib/format.ts";
-import { CAPTURE_STAGES, CAPTURE_STAGE_LABEL, multipassMismatch, spitScheduleLabel, toggleCaptureStage, totalLayers, totalThickness, validate, type PrintSettings } from "../../lib/print_settings.ts";
+import { CAPTURE_STAGES, CAPTURE_STAGE_LABEL, feedRatioWarnings, multipassMismatch, spitScheduleLabel, toggleCaptureStage, totalLayers, totalThickness, validate, type PrintSettings } from "../../lib/print_settings.ts";
 import type { StatusPayload } from "../../lib/telemetry.ts";
 import { NumberField } from "../NumberField.tsx";
 import { Toggle } from "../Toggle.tsx";
@@ -95,6 +95,7 @@ export function PrintConfigurator({ status, gates, call, onStarted, ep }: {
   const LAYER_HEIGHTS = LAYER_HEIGHTS_MM;
   const meteorOff = plan ? meteorOffWarning(meteor, plan.meteor_control) : null;
   const driveWarnings = meteor?.drive_warnings ?? [];
+  const ratioWarnings = plan ? feedRatioWarnings(plan) : [];
 
   const start = async () => {
     if (!plan) return;
@@ -111,7 +112,8 @@ export function PrintConfigurator({ status, gates, call, onStarted, ep }: {
     const primeRisk = primeOk ? "" : `\n\n⚠ Primed bed: ${ps?.reason ?? "the operator didn't report it"}. Start anyway?`;
     const risk = powder.tone === "ok" ? "" : "\n\n⚠ The powder budget isn't confirmed. Start anyway? A short feed stops the print safely when the powder runs out.";
     const off = meteorOffWarning(meteor, plan.meteor_control);
-    const offRisk = (off ? `\n\n⚠ ${off}` : "") + driveWarnings.map((w) => `\n\n⚠ Head voltage: ${w}`).join("");
+    const offRisk = (off ? `\n\n⚠ ${off}` : "") + driveWarnings.map((w) => `\n\n⚠ Head voltage: ${w}`).join("")
+      + feedRatioWarnings(plan).map((w) => `\n\n⚠ Feed: ${w}`).join("");
     // Paper mode: only the printhead moves over paper — no heater, powder or primed bed to confirm.
     const summary = plan.paper_mode
       ? `PAPER MODE — only the printhead moves\n${plan.printing.n_layers} printing layers · ~${fmtSecs(estimateDurationS(plan, minWait))}${offRisk}`
@@ -236,6 +238,7 @@ export function PrintConfigurator({ status, gates, call, onStarted, ep }: {
                 )}
                 {!running && paper && <div className="hint" data-testid="paper-mode-note">Paper mode · only the printhead moves · {plan.printing.n_layers} printing layer{plan.printing.n_layers === 1 ? "" : "s"}, no precoats, no powder</div>}
                 {!running && !paper && (() => { const l = feedBudgetLine(budget); return <div className={BUDGET_LINE_CLASS[l.tone]} data-tip="Feed powder this print consumes (feed per layer × layers) vs. the powder column in the feed piston now.">powder · {l.text}</div>; })()}
+                {!running && ratioWarnings.map((w) => <div key={w} className="warnline" data-tip="Each layer the feed must supply clearly more powder than the build drops: at 1:1 the blade's carry-over leaves the build short.">feed · {w}</div>)}
                 {!running && flow.startMode !== "go" && flow.steps[1].state === "current" && (
                   <div className={flow.startMode === "blocked" ? "errline" : "warnline"} style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
                     <span>{flow.startMode === "blocked" ? "⚠ " : ""}{flow.steps[1].note}</span>

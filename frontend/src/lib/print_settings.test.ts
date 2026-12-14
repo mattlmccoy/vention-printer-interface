@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CAPTURE_STAGES, DEFAULT_PLAN, compilePrint, describeStep, multipassMismatch, spitScheduleLabel, toggleCaptureStage, totalLayers, totalThickness, validate } from "./print_settings.ts";
+import { CAPTURE_STAGES, DEFAULT_PLAN, compilePrint, feedRatioLabel, feedRatioWarnings, describeStep, multipassMismatch, spitScheduleLabel, toggleCaptureStage, totalLayers, totalThickness, validate } from "./print_settings.ts";
 
 test("multipassMismatch warns only when the slicer declared a factor the print doesn't match", () => {
   assert.equal(multipassMismatch(3, 1), true);
@@ -288,4 +288,27 @@ test("the feed running dry pauses for a refill and carries on (mirrors the backe
   assert.deepEqual(steps.slice(hold - 4, hold).map((s) => [s.kind, s.axis, s.value]),
     [["move_abs", 4, p.recoater_home_mm], ["wait", null, null], ["move_abs", 2, p.feed_piston_max_mm], ["wait", null, null]]);
   assert.match(describeStep(steps[hold]), /refill/i);
+});
+
+test("feeding less than 2x the drop warns per phase (the 2026-12-14 1:1 precoat short shots)", () => {
+  const p = {
+    ...DEFAULT_PLAN, paper_mode: false,
+    thin_precoat: { ...DEFAULT_PLAN.thin_precoat, n_layers: 2, layer_thickness_mm: 0.4, feed_thickness_mm: 0.4 },
+    printing: { ...DEFAULT_PLAN.printing, n_layers: 254, layer_thickness_mm: 0.1, feed_thickness_mm: 0.4 },
+    postcoat: { ...DEFAULT_PLAN.postcoat, n_layers: 1, layer_thickness_mm: 5, feed_thickness_mm: 0 },
+  };
+  const w = feedRatioWarnings(p);
+  assert.equal(w.length, 1); // only the 1:1 thin precoat; printing is 4x; postcoat holds the part
+  assert.match(w[0], /thin precoat feeds 0\.4 mm per 0\.4 mm drop \(1x\)/);
+  assert.match(w[0], /at least 0\.8 mm/);
+  assert.deepEqual(feedRatioWarnings({ ...p, thin_precoat: { ...p.thin_precoat, feed_thickness_mm: 0.8 } }), []);
+  assert.deepEqual(feedRatioWarnings({ ...p, thin_precoat: { ...p.thin_precoat, n_layers: 0 } }), []);
+  assert.deepEqual(feedRatioWarnings({ ...p, paper_mode: true }), []); // paper: no powder
+});
+
+test("each feed field names its ratio to the drop it feeds", () => {
+  assert.equal(feedRatioLabel(1.5, 0.6), "2.5× the 0.6 mm drop");
+  assert.equal(feedRatioLabel(0.5, 0.1), "5× the 0.1 mm drop");
+  assert.equal(feedRatioLabel(0.4, 0.4), "1× the 0.4 mm drop — too little, feed ≥ 0.8");
+  assert.equal(feedRatioLabel(0.4, 0), ""); // no drop, nothing to compare
 });
