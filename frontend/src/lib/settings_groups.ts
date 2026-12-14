@@ -4,7 +4,7 @@
 export type SettingsKey =
   | "board" | "pose" | "calib" | "validate" | "history" | "manual" | "placement"
   | "assign" | "camset" | "unattended"
-  | "pistons" | "pacing"
+  | "pistons" | "pacing" | "limits"
   | "offload" | "remote" | "update";
 
 export type SettingsIcon =
@@ -32,6 +32,7 @@ export const SETTINGS_GROUPS: readonly SettingsGroup[] = [
   { id: "machine", title: "Machine", items: [
     { key: "pistons", title: "Pistons", sub: "Per-cylinder travel", icon: "piston" },
     { key: "pacing", title: "Print pacing", sub: "Wait between moves", icon: "timer" },
+    { key: "limits", title: "Speed limits", sub: "Max speed and acceleration per axis", icon: "sliders" },
   ] },
   { id: "data", title: "Data and access", items: [
     { key: "offload", title: "Data offload", sub: "Copy runs to a drive", icon: "drive" },

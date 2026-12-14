@@ -3,11 +3,17 @@
 Notable changes to the Vention Printer Interface. Versions follow semantic versioning; each entry
 corresponds to a tagged merge to `main`.
 
-## v0.51.1 — 2026-12-14
+## v0.52.0 — 2026-12-14
+
+### Added
+- **Settings › Machine › Speed limits.** Every jog and print speed is clamped to a per-axis limit,
+  but there was no way to change it since the first UI (a recoater speed of 250 snapped back to the
+  200 default). The new section lists max speed and acceleration for the recoater, printhead, build
+  and feed pistons, each with its hard cap; Save sends only what changed. Locked while a print runs.
 
 ### Fixed
-- **The recoater can be set up to 400 mm/s.** Its hard cap was 300 mm/s (the default limit stays
-  200; raise it in Settings › Safety limits). The printhead gantry keeps its 300 mm/s cap.
+- **The recoater can be set up to 400 mm/s.** Its hard cap was 300 mm/s. The printhead gantry keeps
+  its 300 mm/s cap; the default limits are unchanged (200 mm/s for both gantries).
 
 ## v0.51.0 — 2026-12-14
 

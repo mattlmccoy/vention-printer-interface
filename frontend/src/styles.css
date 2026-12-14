@@ -1069,3 +1069,7 @@ button.small.ghost { border-color: transparent; background: transparent; color: 
 .board-stack { display: grid; gap: 16px; }
 .sec-h-edit { display: flex; align-items: center; }
 .sec-h-edit .edit-page-btn { margin-left: auto; text-transform: none; letter-spacing: 0; }
+.lim-list { display: grid; gap: 10px; }
+.lim-axis { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+.lim-name { flex: 0 0 100%; font-weight: 500; }
+.lim-f { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
