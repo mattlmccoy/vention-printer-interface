@@ -179,7 +179,7 @@ export interface PrintSettingsPayload { plan: Record<string, unknown>; validatio
 export interface AxisMotion { max_speed: number | null; max_accel: number | null; bounds: { max_speed: [number, number]; max_accel: [number, number] }; limit_speed: number; limit_accel: number }
 /** GET /api/print/feed-budget (control/feed_budget.py). available/sufficient/layers_supported are null
  *  when the feed position can't be verified (not homed / no telemetry); unknown_reason says why. */
-export interface FeedBudgetPayload { demand_mm: number; available_mm: number | null; layers_total: number; layers_supported: number | null; sufficient: boolean | null; unknown_reason: string | null }
+export interface FeedBudgetPayload { demand_mm: number; available_mm: number | null; layers_total: number; layers_supported: number | null; sufficient: boolean | null; unknown_reason: string | null; refills?: number | null }
 /** One operator-side UVC control, read from the camera (GET /api/vision/uvc/{id}/controls). */
 export interface UvcControl {
   key: string; label: string; kind: "range" | "bool" | "menu"; auto_key: string | null;

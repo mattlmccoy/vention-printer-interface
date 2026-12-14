@@ -207,6 +207,7 @@ button.small { height: 34px; padding: 0 12px; border: 1px solid var(--line-contr
 .tl-now.paused { border-color: var(--line-control); background: var(--panel); }
 .tl-now-lbl { font: 11px var(--font-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--accent); }
 .tl-now.paused .tl-now-lbl { color: var(--muted); }
+.refill-prompt { align-self: center; padding: 6px 10px; border: 1px solid var(--warn); border-radius: 8px; background: var(--warn-bg); color: var(--warn); font-weight: 500; }
 .tl-now-action { font-size: 16px; font-weight: 600; color: var(--fg-strong); }
 .tl-now-group { font: 12px var(--font-mono); color: var(--muted); margin-left: auto; }
 

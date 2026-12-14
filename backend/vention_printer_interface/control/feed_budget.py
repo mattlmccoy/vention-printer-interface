@@ -30,6 +30,7 @@ class FeedBudget:
     layers_total: int  # layers the plan would run with unlimited powder
     layers_supported: int | None  # layers that run before the safe stop; None = unknown
     sufficient: bool | None  # None = unknown (never report "unknown" as enough)
+    refills: int | None = None  # refill pauses the print will make; None = unknown
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -46,21 +47,22 @@ def print_feed_demand_mm(plan: PrintSettings) -> float:
     return total
 
 
-def _layers_started(plan: PrintSettings, feed_start_mm: float | None) -> tuple[int, bool]:
+def _layers_started(plan: PrintSettings, feed_start_mm: float | None) -> tuple[int, bool, int]:
     steps = compile_print(plan, feed_start_mm=feed_start_mm)
     started = sum(1 for s in steps if s.kind == "mark" and s.label == "layer_start")
     exhausted = bool(steps) and steps[-1].kind == "mark" and steps[-1].label == "feed_exhausted"
-    return started, exhausted
+    refills = sum(1 for s in steps if s.kind == "hold")
+    return started, exhausted, refills
 
 
 def feed_budget(plan: PrintSettings, available_mm: float | None) -> FeedBudget:
     """Budget for ``plan`` given ``available_mm`` of powder in the feed (None = unknown)."""
     demand = print_feed_demand_mm(plan)
-    total, _ = _layers_started(plan, None)
+    total, _, _ = _layers_started(plan, None)
     if available_mm is None:
         return FeedBudget(demand, None, total, None, None)
-    supported, exhausted = _layers_started(plan, available_mm)
-    return FeedBudget(demand, available_mm, total, supported, not exhausted)
+    supported, exhausted, refills = _layers_started(plan, available_mm)
+    return FeedBudget(demand, available_mm, total, supported, not exhausted, refills)
 
 
 def live_feed_available_mm(snapshot: dict[str, Any]) -> tuple[float | None, str | None]:

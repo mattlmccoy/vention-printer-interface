@@ -11,6 +11,15 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.50.0",
+    date: "2026-12-14",
+    changes: [
+      "Tall jobs pause for a feed refill instead of stopping: when the powder is about to run out, the feed lowers to its max and the print waits for you to top it up and Resume.",
+      "The powder line counts the refill pauses a job needs; a paused refill shows its instruction next to RESUME.",
+      "Priming's job-sized fill is capped at the feed's max travel (about 84 mm), not 145 mm.",
+    ],
+  },
+  {
     version: "0.49.0",
     date: "2026-12-14",
     changes: [

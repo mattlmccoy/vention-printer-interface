@@ -692,9 +692,10 @@ def test_postcoat_is_a_precoat_style_cover_pass() -> None:
 # ---- (h) feed exhaustion -------------------------------------------------------------------------
 
 
-def test_feed_exhaustion_homes_recoater_marks_and_stops() -> None:
-    # Running feed starts at feed_end_mm (primed column top) 1.0 and drops 0.4 each printing layer:
-    # 1.0 -> 0.6 (layer 1), 0.6 -> 0.2 (layer 2); layer 3 would go 0.2 - 0.4 = -0.2 <= 0 -> exhaust.
+def test_feed_running_dry_pauses_for_a_refill_then_continues() -> None:
+    # Running feed starts at 1.0 and drops 0.4 per layer: layers 1-2 run, layer 3 would reach
+    # flush. Instead of stopping, the print parks the recoater, lowers the feed to its max travel,
+    # pauses for the operator to fill it to flush, and runs the remaining layers.
     p = dataclasses.replace(
         PrintSettings(),
         thin_precoat=PhasePlan(n_layers=0),
@@ -706,22 +707,21 @@ def test_feed_exhaustion_homes_recoater_marks_and_stops() -> None:
         heater_enabled=False,
     )
     steps = compile_print(p)
-    # exactly two printing layers completed
-    completed = [s for s in steps if s.label == "layer_end"]
-    assert len(completed) == 2
-    # the sequence ends with recoater home + a "feed_exhausted" mark (terminal safety stop)
-    assert steps[-1].kind == "mark" and steps[-1].label == "feed_exhausted"
-    assert steps[-2].kind == "wait"
-    assert (steps[-3].kind, steps[-3].axis, steps[-3].value) == (
-        "move_abs",
-        RECOATER,
-        p.recoater_home_mm,
-    )
-    # exhaustion is terminal: NO part -> max finish after the stop
-    assert not any(
-        s.kind == "move_abs" and s.axis == PART and s.value == p.part_max_mm for s in steps
-    )
-
+    assert len([s for s in steps if s.label == "layer_end"]) == 5
+    hold = next(i for i, s in enumerate(steps) if s.kind == "hold")
+    assert len([s for s in steps[:hold] if s.label == "layer_end"]) == 2
+    before = [(s.kind, s.axis, s.value) for s in steps[hold - 4:hold]]
+    assert before == [
+        ("move_abs", RECOATER, p.recoater_home_mm),
+        ("wait", None, None),
+        ("move_abs", FEED, p.feed_piston_max_mm),
+        ("wait", None, None),
+    ]
+    assert "refill" in steps[hold].label.lower()
+    assert not [s for s in steps if s.label == "feed_exhausted"]
+    # the layer after the refill starts with a plain feed-up (no clearance left to recover)
+    after = [s for s in steps[hold:] if s.kind == "move_rel" and s.axis == FEED]
+    assert after[0].value == -0.4
 
 def test_feed_advances_during_printing_user_override() -> None:
     # USER OVERRIDE: the feed piston advances every printing layer (it is the powder supply).

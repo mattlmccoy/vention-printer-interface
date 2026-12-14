@@ -273,3 +273,19 @@ test("the feed drops clear of the printhead after the spread, and the next feed-
   const j = off.findIndex((x) => x[0] === "move_abs" && x[1] === 4 && x[2] === two.recoater_home_mm);
   assert.equal(off[j + 1][1], 3); // off: the jet trails the spread concurrently, as before
 });
+
+test("the feed running dry pauses for a refill and carries on (mirrors the backend)", () => {
+  const p = {
+    ...DEFAULT_PLAN, capture_stages: false, heater_enabled: false, feed_end_mm: 1.0,
+    thin_precoat: { ...DEFAULT_PLAN.thin_precoat, n_layers: 0 },
+    printing: { ...DEFAULT_PLAN.printing, n_layers: 5, feed_thickness_mm: 0.4, layer_thickness_mm: 0.2 },
+    postcoat: { ...DEFAULT_PLAN.postcoat, n_layers: 0 },
+  };
+  const steps = compilePrint(p);
+  assert.equal(steps.filter((s) => s.label === "layer_end").length, 5);
+  const hold = steps.findIndex((s) => s.kind === "hold");
+  assert.equal(steps.slice(0, hold).filter((s) => s.label === "layer_end").length, 2);
+  assert.deepEqual(steps.slice(hold - 4, hold).map((s) => [s.kind, s.axis, s.value]),
+    [["move_abs", 4, p.recoater_home_mm], ["wait", null, null], ["move_abs", 2, p.feed_piston_max_mm], ["wait", null, null]]);
+  assert.match(describeStep(steps[hold]), /refill/i);
+});

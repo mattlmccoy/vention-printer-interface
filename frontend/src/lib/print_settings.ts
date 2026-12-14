@@ -137,7 +137,7 @@ export const DEFAULT_PLAN: PrintSettings = {
   capture_recoater_mm: 0, capture_settle_s: 0.5,
 };
 
-export type StepKind = "home" | "set_speed" | "set_accel" | "move_abs" | "move_rel" | "seat_part" | "wait" | "dwell" | "await_capture" | "heater" | "mark"
+export type StepKind = "hold" | "home" | "set_speed" | "set_accel" | "move_abs" | "move_rel" | "seat_part" | "wait" | "dwell" | "await_capture" | "heater" | "mark"
   | "meteor_arm" | "meteor_spit" | "meteor_trigger" | "meteor_confirm" | "meteor_end";
 export const METEOR_TRIGGERS = ["external", "force_pd"] as const;
 
@@ -360,13 +360,21 @@ export function compilePrint(plan: PrintSettings): Step[] {
     add(name, layerNo, "set_speed", RECOATER, ph.recoater_speed);
     add(name, layerNo, "set_accel", RECOATER, ph.recoater_accel);
     for (let idx = 0; idx < ph.n_layers; idx++) {
-      // Feed-exhaustion guard: if this layer's feed advance would reach/cross the floor, stop.
+      // Feed running dry: pause for a refill (the feed holds feed_piston_max_mm at most); stop only
+      // when even a full feed can't supply one layer. Mirrors backend compile_print.
       if (ph.feed_thickness_mm > 0 && feedPos - ph.feed_thickness_mm <= FEED_FLOOR_MM) {
         add(name, layerNo + 1, "move_abs", RECOATER, plan.recoater_home_mm);
         add(name, layerNo + 1, "wait");
-        add(name, layerNo + 1, "mark", null, null, "feed_exhausted");
-        exhausted = true;
-        break;
+        if (plan.feed_piston_max_mm - ph.feed_thickness_mm <= FEED_FLOOR_MM) {
+          add(name, layerNo + 1, "mark", null, null, "feed_exhausted");
+          exhausted = true;
+          break;
+        }
+        add(name, layerNo + 1, "move_abs", FEED, plan.feed_piston_max_mm, "lower feed for refill");
+        add(name, layerNo + 1, "wait");
+        add(name, layerNo + 1, "hold", null, null, "Feed refill: fill the feed with powder to flush, level it, then Resume");
+        feedPos = plan.feed_piston_max_mm;
+        feedLowered = 0; // the absolute move replaced any clearance drop
       }
       layerNo++;
       if (PART_DROP_PHASES.has(name)) height += ph.layer_thickness_mm;
@@ -516,6 +524,7 @@ export function describeStep(s: Step | null | undefined): string {
     case "seat_part": return `${ax} seat → ${n(s.value)} mm (abs)`;
     case "wait": return "wait for motion";
     case "dwell": return `dwell ${n(s.value)}s`;
+    case "hold": return s.label || "pause — Resume to continue";
     case "await_capture": return `wait for science still (≤ ${n(s.value)}s)`;
     case "heater": return s.value ? "heater ON" : "heater off";
     case "meteor_arm": return "Meteor: queue job + start";

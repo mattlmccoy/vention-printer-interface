@@ -5,6 +5,7 @@ import type { StatusPayload } from "../../lib/telemetry.ts";
 import { compilePrint, describeStep, type PrintSettings } from "../../lib/print_settings.ts";
 import { phrase, currentTimelineIndex, currentStage, PHASE_LABEL, TIMELINE_NOISE } from "../../lib/timeline.ts";
 import { estimateDurationS } from "../../lib/estimate.ts";
+import { refillPrompt } from "../../lib/feed_budget.ts";
 import { CrossSection } from "../CrossSection.tsx";
 import { RoutinePanel } from "../RoutinePanel.tsx";
 import { PrintConfigurator } from "./PrintConfigurator.tsx";
@@ -176,6 +177,7 @@ export function PrintView({ status, gates, call, base, onJob, onRuns, onMeteor }
             <div className="bar-lbl" style={{ marginTop: 4 }}>{pct}% · step {r?.step_index ?? 0} of {r?.n_steps ?? 0}{remaining !== null ? ` · ~${fmtSecs(remaining)} left` : ""}</div>
           </div>
         )}
+        {refillPrompt(r) && <div className="refill-prompt" role="alert">{refillPrompt(r)}</div>}
         <span className="spacer" />
         <div className="cmd-actions">
           {r?.state === "running" && <button className="cta sm danger" disabled={!gates.connected} onClick={() => call("pause", api.printPause)}>PAUSE</button>}

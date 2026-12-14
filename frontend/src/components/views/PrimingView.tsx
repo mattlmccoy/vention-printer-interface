@@ -57,6 +57,7 @@ export function PrimingView({ status, gates, call, onJob, onPrint }: { status: S
   const [layerThicknessMm, setLayerThicknessMm] = useState("");
   const [manualDepthMm, setManualDepthMm] = useState("");
   const [feedDemandMm, setFeedDemandMm] = useState<number | null>(null); // the print's feed consumption
+  const [feedMaxMm, setFeedMaxMm] = useState<number | null>(null); // feed travel cap (~84 mm); tall jobs refill mid-print
   const [primed, setPrimed] = useState<{ part_mm: number; feed_mm: number; captured_at: number } | null>(null);
   const [primeStatus, setPrimeStatus] = useState<PrimeStatus | null>(null);
   const [targets, setTargets] = useState<Record<string, string>>({}); // inline target edits, by setting key
@@ -68,7 +69,7 @@ export function PrimingView({ status, gates, call, onJob, onPrint }: { status: S
 
   useEffect(() => {
     let live = true;
-    api.printSettings().then((x) => live && setFeedDemandMm(x.feed_demand_mm ?? null)).catch(() => {});
+    api.printSettings().then((x) => { if (!live) return; setFeedDemandMm(x.feed_demand_mm ?? null); const fm = x.plan?.feed_piston_max_mm; setFeedMaxMm(typeof fm === "number" ? fm : null); }).catch(() => {});
     return () => { live = false; };
   }, [status?.job?.path]);
   const loadPrimed = () => api.primed().then((x) => { setPrimed(x.primed); setPrimeStatus(x.status ?? null); }).catch(() => {});
@@ -77,8 +78,8 @@ export function PrimingView({ status, gates, call, onJob, onPrint }: { status: S
   const n = (v: string) => { const x = Number(v); return Number.isFinite(x) ? x : 0; };
   const target = (k: string): number | null => (s ? s[k] ?? null : null);
   const thickFeedMm = thickPrecoatFeedMm(target("n_thick_precoats"), target("thick_feed_mm"), target("settle_drop_mm"));
-  const depth = fillDepthMm({ source, feedDemandMm: feedDemandMm ?? 0, thickPrecoatFeedMm: thickFeedMm, nLayers: n(nLayers), layerThicknessMm: n(layerThicknessMm), manualDepthMm: n(manualDepthMm), marginMm: n(marginMm) });
-  const pct = cavityFillPct(depth);
+  const depth = fillDepthMm({ source, feedDemandMm: feedDemandMm ?? 0, thickPrecoatFeedMm: thickFeedMm, nLayers: n(nLayers), layerThicknessMm: n(layerThicknessMm), manualDepthMm: n(manualDepthMm), marginMm: n(marginMm), feedTravelMm: feedMaxMm ?? undefined });
+  const pct = cavityFillPct(depth, feedMaxMm ?? undefined);
   const fmt = (mm: number | null) => fmtMmAuto(mm);
 
   // live: positions (trusted only once homed), the powder budget, the one macro status line
