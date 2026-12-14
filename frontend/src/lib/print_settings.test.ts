@@ -25,10 +25,10 @@ test("toggleCaptureStage drops unknown stages and can empty the set", () => {
 
 test("the default plan enables all three capture stages", () => {
   assert.deepEqual(DEFAULT_PLAN.capture_stages_enabled, [...CAPTURE_STAGES]);
-  assert.equal(DEFAULT_PLAN.capture_hold_s, 2);
+  assert.equal("capture_hold_s" in DEFAULT_PLAN, false); // the fixed hold was removed in 0.49.0
 });
 
-test("science stages stop at the calibrated pose and hold after each trigger", () => {
+test("science stages stop at the calibrated pose, then wait for the stored still (no fixed hold)", () => {
   const p = {
     ...DEFAULT_PLAN,
     thin_precoat: { ...DEFAULT_PLAN.thin_precoat, n_layers: 0 },
@@ -37,7 +37,6 @@ test("science stages stop at the calibrated pose and hold after each trigger", (
     capture_stages: true,
     capture_recoater_mm: 454.4,
     capture_settle_s: 0.5,
-    capture_hold_s: 2,
   };
   const steps = compilePrint(p);
   for (const stage of CAPTURE_STAGES) {
@@ -46,9 +45,8 @@ test("science stages stop at the calibrated pose and hold after each trigger", (
     assert.deepEqual([steps[i - 3].kind, steps[i - 3].axis, steps[i - 3].value], ["move_abs", 4, 454.4]);
     assert.equal(steps[i - 2].kind, "wait");
     assert.equal(steps[i - 1].label, "camera settle");
-    assert.equal(steps[i + 1].label, "camera capture hold");
-    // then hold until the operator has STORED the still (mirrors backend compile_print)
-    assert.deepEqual([steps[i + 2].kind, steps[i + 2].value, steps[i + 2].label], ["await_capture", 10, "wait for science still"]);
+    // hold until the operator has STORED the still (mirrors backend compile_print)
+    assert.deepEqual([steps[i + 1].kind, steps[i + 1].value, steps[i + 1].label], ["await_capture", 10, "wait for science still"]);
   }
 });
 
@@ -82,19 +80,19 @@ test("a build past the piston's max travel is flagged, honoring the settable per
   assert.ok(!validate(raised).some((r) => /max travel/.test(r)));
 });
 
-test("compile matches the backend order for one print layer (50 steps, heater on)", () => {
+test("compile matches the backend order for one print layer (53 steps, heater on)", () => {
   const one = { ...DEFAULT_PLAN, build_backlash_mm: 0, // V1.py-faithful baseline (default is now 0.15)
     thin_precoat: { ...DEFAULT_PLAN.thin_precoat, n_layers: 0 },
     printing: { ...DEFAULT_PLAN.printing, n_layers: 1 }, postcoat: { ...DEFAULT_PLAN.postcoat, n_layers: 0 }, heater_enabled: true };
   const steps = compilePrint(one);
-  // 12 setup (gantry homes + profiles, no printhead park) + 8 phase setup + 24 layer + 6 finish = 50.
+  // 12 setup (gantry homes + profiles, no printhead park) + 8 phase setup + 27 layer + 6 finish = 53 (the 3 = wait, feed clear of printhead, wait).
   // The layer is 24 (not 26): no end-of-layer recoater->950 reposition — it moves out to the spread
   // start only at the NEXT layer's start, after that layer's feed preload (anti-backlash bug fix).
-  assert.equal(steps.length, 50);
+  assert.equal(steps.length, 53);
   assert.equal(steps[20].label, "layer_start");
-  assert.equal(steps[43].label, "layer_end");
-  assert.equal(steps[43].part_height_mm, 2);
-  assert.deepEqual(steps.map((s) => s.index), [...Array(50).keys()]);
+  assert.equal(steps[46].label, "layer_end");
+  assert.equal(steps[46].part_height_mm, 2);
+  assert.deepEqual(steps.map((s) => s.index), [...Array(53).keys()]);
   // part drop is the FIRST layer move (V1.py order), before the recoater reposition
   const layer = steps.slice(20).map((s) => [s.kind, s.axis, s.value] as const);
   assert.deepEqual(layer[1], ["move_rel", 1, 2]);          // part drop 2.0 (PART=1)
@@ -256,4 +254,22 @@ test("paper mode counts only the printing layers", () => {
     postcoat: { ...DEFAULT_PLAN.postcoat, n_layers: 1 } };
   assert.equal(totalLayers(p), 4);
   assert.equal(totalLayers({ ...p, paper_mode: false }), 7);
+});
+
+test("the feed drops clear of the printhead after the spread, and the next feed-up adds it back", () => {
+  const two = {
+    ...DEFAULT_PLAN, capture_stages: false,
+    thin_precoat: { ...DEFAULT_PLAN.thin_precoat, n_layers: 0 },
+    printing: { ...DEFAULT_PLAN.printing, n_layers: 2 },
+    postcoat: { ...DEFAULT_PLAN.postcoat, n_layers: 0 },
+  };
+  assert.equal(DEFAULT_PLAN.feed_clear_mm, 0.5);
+  const k = compilePrint(two).map((s) => [s.kind, s.axis, s.value]);
+  const spread = k.findIndex((x) => x[0] === "move_abs" && x[1] === 4 && x[2] === two.recoater_home_mm);
+  assert.deepEqual(k.slice(spread + 1, spread + 5), [["wait", null, null], ["move_rel", 2, 0.5], ["wait", null, null], ["move_abs", 3, two.printhead_end_mm]]);
+  const feeds = k.filter((x) => x[0] === "move_rel" && x[1] === 2).map((x) => x[2]);
+  assert.deepEqual(feeds, [-0.4, 0.5, -0.9, 0.5]);
+  const off = compilePrint({ ...two, feed_clear_mm: 0 }).map((s) => [s.kind, s.axis, s.value]);
+  const j = off.findIndex((x) => x[0] === "move_abs" && x[1] === 4 && x[2] === two.recoater_home_mm);
+  assert.equal(off[j + 1][1], 3); // off: the jet trails the spread concurrently, as before
 });

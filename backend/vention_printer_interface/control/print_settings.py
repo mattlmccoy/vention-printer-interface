@@ -210,6 +210,11 @@ class PrintSettings:
     n_heater_passes: int = 1
     heater_enabled: bool = False
     settle_s: float = 0.4  # powder settle after the feed move (was V1.py's arbitrary 1 s); tunable
+    # After a printing layer's spread, drop the feed this much BEFORE the printhead passes, so the
+    # feed's powder sits below the jet path (2026-12-14: the heads were driven through powder). The
+    # next feed-up adds it back, so the net advance per layer is unchanged. 0 = off (the jet then
+    # trails the spread concurrently, as before).
+    feed_clear_mm: float = 0.5
     feed_backlash_mm: float = 0.0  # opt-in: drop the feed this much BEFORE the spread; the
     # post-spread feed-up covers it too (net advance unchanged, approached from below to take slop)
     # Anti-backlash on the BUILD-piston layer drop: overshoot DOWN past the layer target by this
@@ -242,10 +247,6 @@ class PrintSettings:
     # emit the capture mark in place, no capture move (the original behaviour).
     capture_recoater_mm: float = 0.0
     capture_settle_s: float = 0.3
-    # Hold the machine still after a browser capture trigger. The trigger is asynchronous; without
-    # this dwell, the next move can begin while the browser is exposing/transferring the frame. A
-    # still grab off the stream is fast, so 1 s is ample; raise it if captures come out blurred.
-    capture_hold_s: float = 1.0
 
     @property
     def total_thickness_mm(self) -> float:
@@ -327,6 +328,7 @@ class PrintSettings:
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> PrintSettings:
         d = dict(data)
+        d.pop("capture_hold_s", None)  # removed in 0.49.0; older saved settings still carry it
         base = cls()
         if "capture_stages_enabled" in d:  # asdict() emits a list; keep the field a tuple
             d["capture_stages_enabled"] = tuple(d["capture_stages_enabled"])
@@ -431,6 +433,7 @@ class PrintSettings:
             heater_enabled=bool(d.get("heater_enabled", base.heater_enabled)),
             settle_s=_clamp(num("settle_s", base.settle_s), 0.0, 30.0),
             feed_backlash_mm=_clamp(num("feed_backlash_mm", base.feed_backlash_mm), 0.0, 50.0),
+            feed_clear_mm=_clamp(num("feed_clear_mm", base.feed_clear_mm), 0.0, 5.0),
             build_backlash_mm=_clamp(num("build_backlash_mm", base.build_backlash_mm), 0.0, 5.0),
             purge_dwell_s=_clamp(num("purge_dwell_s", base.purge_dwell_s), 0.0, 60.0),
             purge_mode=p_mode,
@@ -474,7 +477,6 @@ class PrintSettings:
                 num("capture_recoater_mm", base.capture_recoater_mm), 0.0, base.recoater_end_mm
             ),
             capture_settle_s=_clamp(num("capture_settle_s", base.capture_settle_s), 0.0, 10.0),
-            capture_hold_s=_clamp(num("capture_hold_s", base.capture_hold_s), 0.0, 10.0),
         )
 
 
@@ -592,6 +594,7 @@ def compile_print(plan: PrintSettings, feed_start_mm: float | None = None) -> tu
     layer_no = 0
     print_layer = 0  # 1-based index of printing-phase layers (for the nozzle-purge schedule)
     exhausted = False
+    feed_lowered = 0.0  # feed_clear_mm drops not yet recovered by a feed-up
     for name in PHASES:
         if name == "postcoat" and not plan.postcoat_enabled:
             continue
@@ -658,7 +661,9 @@ def compile_print(plan: PrintSettings, feed_start_mm: float | None = None) -> tu
             # 3) FEED ADVANCE — every phase incl. printing (the feed piston is the powder supply).
             # Net advance stays feed_thickness; the up move also undoes the preload drop.
             if ph.feed_thickness_mm > 0:
-                add(name, layer_no, "move_rel", FEED, -(ph.feed_thickness_mm + preload), "feed up")
+                add(name, layer_no, "move_rel", FEED,
+                    -(ph.feed_thickness_mm + preload + feed_lowered), "feed up")
+                feed_lowered = 0.0
                 add(name, layer_no, "wait")
                 add(name, layer_no, "dwell", value=plan.settle_s)  # script's time.sleep(1)
                 feed_pos -= ph.feed_thickness_mm
@@ -700,17 +705,9 @@ def compile_print(plan: PrintSettings, feed_start_mm: float | None = None) -> tu
                     label=f"capture:{stage}",
                     print_layer=printing_layer,
                 )
-                if plan.capture_hold_s > 0:
-                    add(
-                        phase,
-                        absolute_layer,
-                        "dwell",
-                        value=plan.capture_hold_s,
-                        label="camera capture hold",
-                    )
-                # Then hold until the operator has STORED this still (or the timeout): an
-                # on-demand full-res open can outlast the fixed hold, and the carriage must not
-                # leave the pose mid-capture. Returns at once when nothing is capturing.
+                # Hold until the operator has STORED this still (or the timeout), so the carriage
+                # never leaves the pose mid-capture. Returns at once when nothing is capturing.
+                # (A fixed capture_hold_s dwell used to precede this; removed 2026-12-14.)
                 add(
                     phase,
                     absolute_layer,
@@ -726,6 +723,11 @@ def compile_print(plan: PrintSettings, feed_start_mm: float | None = None) -> tu
             # Concurrent jet + retract: recoater retracts home WHILE the printhead jets; ONE wait
             # covers both moves (the first printhead move's wait).
             add(name, layer_no, "move_abs", RECOATER, plan.recoater_home_mm)
+            if plan.feed_clear_mm > 0:  # spread done, feed dropped, THEN the printhead passes
+                add(name, layer_no, "wait")
+                add(name, layer_no, "move_rel", FEED, plan.feed_clear_mm, "feed clear of printhead")
+                add(name, layer_no, "wait")
+                feed_lowered += plan.feed_clear_mm
             _jet_passes(add, plan, name, layer_no, print_layer)
             if "post_jet" in cap_stages:
                 add_capture("post_jet")

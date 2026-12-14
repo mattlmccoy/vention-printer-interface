@@ -25,21 +25,27 @@ def _captures_plan() -> PrintSettings:
         printing=dataclasses.replace(base.printing, n_layers=2),
         capture_stages=("post_jet",),
         capture_stages_enabled=("post_jet",),
-        capture_hold_s=2.0,
     )
 
 
 # ---- compile_print ------------------------------------------------------------------------------
 
-def test_each_capture_hold_is_followed_by_a_wait_for_the_still() -> None:
+def test_each_capture_waits_for_the_still_with_no_fixed_hold() -> None:
+    # 2026-12-14: the fixed "camera capture hold" dwell is gone -- await_capture already holds the
+    # pose until the still is stored, so the dwell only added time to every capture.
     steps = compile_print(_captures_plan())
-    holds = [
-        i for i, s in enumerate(steps) if s.kind == "dwell" and s.label == "camera capture hold"
-    ]
-    assert len(holds) == 2  # one post_jet capture per printing layer
-    for i in holds:
+    marks = [i for i, s in enumerate(steps) if s.kind == "mark" and s.label == "capture:post_jet"]
+    assert len(marks) == 2  # one post_jet capture per printing layer
+    for i in marks:
         nxt = steps[i + 1]
         assert nxt.kind == "await_capture" and nxt.value == CAPTURE_TIMEOUT_S
+    assert not [s for s in steps if s.label == "camera capture hold"]
+
+
+def test_old_saved_settings_with_a_capture_hold_still_load() -> None:
+    saved = {**PrintSettings().to_dict(), "capture_hold_s": 2.0}  # the PC's pre-0.49 file
+    plan = PrintSettings.from_dict(saved)
+    assert "capture_hold_s" not in plan.to_dict()
 
 
 def test_no_captures_no_wait() -> None:

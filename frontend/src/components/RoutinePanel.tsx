@@ -40,6 +40,7 @@ interface Draft {
   printhead_multipass_return_mm: number;
   printhead_start_mm: number;
   feed_backlash_mm: number;
+  feed_clear_mm: number;
   purge_dwell_s: number;
   purge_position_mm: number | null;
   purge_mode: string;
@@ -68,7 +69,6 @@ interface Draft {
   capture_stages: boolean;
   capture_recoater_mm: number;
   capture_settle_s: number;
-  capture_hold_s: number;
 }
 
 function speedsOf(phase: Record<string, unknown>): Speeds {
@@ -106,6 +106,7 @@ function readDraft(plan: Record<string, unknown>): Draft {
     printhead_multipass_return_mm: n(plan.printhead_multipass_return_mm, 250),
     printhead_start_mm: n(plan.printhead_start_mm, 250),
     feed_backlash_mm: n(plan.feed_backlash_mm),
+    feed_clear_mm: n(plan.feed_clear_mm, 0.5),
     purge_dwell_s: n(plan.purge_dwell_s),
     purge_position_mm: typeof plan.purge_position_mm === "number" ? plan.purge_position_mm : null,
     purge_mode: typeof plan.purge_mode === "string" ? (plan.purge_mode as string) : "per_layer",
@@ -131,7 +132,6 @@ function readDraft(plan: Record<string, unknown>): Draft {
     capture_stages: typeof plan.capture_stages === "boolean" ? plan.capture_stages : false,
     capture_recoater_mm: n(plan.capture_recoater_mm),
     capture_settle_s: n(plan.capture_settle_s, 0.3),
-    capture_hold_s: n(plan.capture_hold_s, 1),
   };
 }
 
@@ -166,6 +166,7 @@ export function RoutinePanel({ gates, call }: { gates: Gates; call: Call }) {
       printhead_multipass_return_mm: d.printhead_multipass_return_mm,
       printhead_start_mm: d.printhead_start_mm,
       feed_backlash_mm: d.feed_backlash_mm,
+      feed_clear_mm: d.feed_clear_mm,
       purge_dwell_s: d.purge_dwell_s,
       purge_position_mm: d.purge_position_mm,
       purge_mode: d.purge_mode,
@@ -190,7 +191,6 @@ export function RoutinePanel({ gates, call }: { gates: Gates; call: Call }) {
       capture_stages: d.capture_stages,
       capture_recoater_mm: d.capture_recoater_mm,
       capture_settle_s: d.capture_settle_s,
-      capture_hold_s: d.capture_hold_s,
     };
     return api.setPrintSettings(patch).then((np) => { setP(np); setDraft(readDraft(np.plan)); setDirty(false); });
   });
@@ -215,6 +215,7 @@ export function RoutinePanel({ gates, call }: { gates: Gates; call: Call }) {
           <div className="rp-row"><span data-tip="Powder fed up per printing layer (mm) — usually a bit more than the layer height so the recoater always has enough to spread.">printing feed (mm)</span><span className="rv"><NumberField step="0.1" value={d.printing_feed_thickness_mm} disabled={!ok} onChange={(v) => setD({ printing_feed_thickness_mm: v })} /></span></div>
           <div className="rp-row"><span data-tip="Absolute recoater position (mm) it returns to after spreading a precoat layer (not fully home).">recoater return (mm)</span><span className="rv"><NumberField value={d.recoater_return_mm} disabled={!ok} onChange={(v) => setD({ recoater_return_mm: v })} /></span></div>
           <div className="rp-row"><span data-tip="Anti-backlash: drops the feed piston this much BEFORE the recoater spread, then the post-spread feed-up returns it from below to take up mechanical slop. 0 = off.">feed backlash (mm)</span><span className="rv"><NumberField step="0.1" value={d.feed_backlash_mm} disabled={!ok} onChange={(v) => setD({ feed_backlash_mm: v })} /></span></div>
+          <div className="rp-row"><span data-tip="After each printing layer's spread, drops the feed piston this much before the printhead passes over it, so the heads never meet powder. The next feed-up adds it back. Waits for the spread to finish first. 0 = off.">feed clearance (mm)</span><span className="rv"><NumberField step="0.1" value={d.feed_clear_mm} disabled={!ok} onChange={(v) => setD({ feed_clear_mm: v })} /></span></div>
           <div className="rp-row"><span data-tip="Spread capping layers over the finished part after the last printing layer.">postcoat</span><span className="rv"><Toggle checked={d.postcoat_enabled} disabled={!ok} onChange={(v) => setD({ postcoat_enabled: v })} /></span></div>
           {d.postcoat_enabled && <>
             <div className="rp-row"><span data-tip="Number of postcoat layers × the layer height — just like precoats. The part is held; each layer feeds + spreads powder to cap the build.">postcoat (n × mm)</span><span className="rv"><NumberField value={d.postcoat.n_layers} disabled={!ok} style={{ width: 46 }} onChange={(v) => setPh("postcoat", { n_layers: v })} /> × <NumberField step="0.1" value={d.postcoat.layer_thickness_mm} disabled={!ok} style={{ width: 64 }} onChange={(v) => setPh("postcoat", { layer_thickness_mm: v })} /></span></div>
@@ -303,7 +304,6 @@ export function RoutinePanel({ gates, call }: { gates: Gates; call: Call }) {
             <div className="rp-row"><span data-tip="Emit layerwise vision capture marks during the print (needs cameras).">capture stages</span><span className="rv"><Toggle checked={d.capture_stages} disabled={!ok} onChange={(v) => setD({ capture_stages: v })} /></span></div>
             <div className="rp-row"><span data-tip="Overhead science cam on the recoater: recoater ABSOLUTE position that centers it over the bed for a top-down shot. 0 = fixed camera (no capture move).">capture pose (mm)</span><span className="rv"><NumberField value={d.capture_recoater_mm} disabled={!ok} onChange={(v) => setD({ capture_recoater_mm: v })} /></span></div>
             <div className="rp-row"><span data-tip="Dwell after moving to the capture pose, before the shot, so the gantry vibration settles.">capture settle (s)</span><span className="rv"><NumberField step="0.1" value={d.capture_settle_s} disabled={!ok} onChange={(v) => setD({ capture_settle_s: v })} /></span></div>
-            <div className="rp-row"><span data-tip="Dwell after the capture trigger so the browser finishes exposing and transferring the frame before motion resumes.">capture hold (s)</span><span className="rv"><NumberField step="0.1" value={d.capture_hold_s} disabled={!ok} onChange={(v) => setD({ capture_hold_s: v })} /></span></div>
           </div>
         </div>
       </details>

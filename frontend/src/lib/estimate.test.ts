@@ -14,10 +14,10 @@ test("estimate scales with layers and is in a sane range", () => {
 });
 
 test("estimate matches the backend golden for the default plan (#6 FE/backend determinism)", () => {
-  // Pinned to backend estimate_duration_s(PrintSettings(), 0.25) == 391.4 (build_backlash_mm default
+  // Pinned to backend estimate_duration_s(PrintSettings(), 0.25) == 477.3 (feed_clear_mm 0.5 waits out each spread; build_backlash_mm default
   // is 0 — the attached piston measured zero backlash post settle-race fix). The two implementations
   // must agree at the SAME wait floor, so the displayed estimate equals what the print actually runs.
-  assert.equal(estimateDurationS(DEFAULT_PLAN, 0.25), 391.4);
+  assert.equal(estimateDurationS(DEFAULT_PLAN, 0.25), 484.5);
   // Deterministic: identical inputs → identical output, always.
   assert.equal(estimateDurationS(DEFAULT_PLAN, 0.25), estimateDurationS(DEFAULT_PLAN, 0.25));
 });

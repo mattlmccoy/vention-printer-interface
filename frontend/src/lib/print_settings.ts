@@ -82,6 +82,7 @@ export interface PrintSettings {
   heater_enabled: boolean;
   settle_s: number;
   feed_backlash_mm: number;
+  feed_clear_mm: number; // drop the feed this much after the spread, before the printhead passes
   build_backlash_mm: number; // build-piston anti-backlash: overshoot the drop, return to target
   absolute_layer_seat: boolean; // opt-in: position the build piston by ABSOLUTE seat (no drift); false = relative
   feed_fast_speed: number;
@@ -90,7 +91,6 @@ export interface PrintSettings {
   capture_stages_enabled: string[]; // which stages to capture when capture_stages is on (subset of CAPTURE_STAGES)
   capture_recoater_mm: number; // overhead science cam: recoater pose to center it over the bed (0 = fixed cam)
   capture_settle_s: number; // dwell after moving to the capture pose before the shot
-  capture_hold_s: number; // dwell after the trigger so the asynchronous browser exposure finishes
 }
 
 /** The three per-layer capture stages, in the canonical order the backend emits them. */
@@ -132,9 +132,9 @@ export const DEFAULT_PLAN: PrintSettings = {
   purge_dwell_s: 0, purge_mode: "per_layer", purge_every_n_layers: 5, purge_position_mm: null,
   meteor_control: false, paper_mode: false, return_pass_jetting: false, return_pass_trigger: "force_pd_far", meteor_trigger: "external", pd_park_mm: null, spit_count: 0, spit_settle_s: 0.2, meteor_confirm_timeout_s: 30,
   heater_speed: 50, heater_accel: 250, n_heater_passes: 1,
-  heater_enabled: false, settle_s: 1, feed_backlash_mm: 0, build_backlash_mm: 0, absolute_layer_seat: false, feed_fast_speed: 5, feed_fast_accel: 30,
+  heater_enabled: false, settle_s: 1, feed_backlash_mm: 0, feed_clear_mm: 0.5, build_backlash_mm: 0, absolute_layer_seat: false, feed_fast_speed: 5, feed_fast_accel: 30,
   capture_stages: false, capture_stages_enabled: ["pre_jet", "post_jet", "post_heat"],
-  capture_recoater_mm: 0, capture_settle_s: 0.5, capture_hold_s: 2,
+  capture_recoater_mm: 0, capture_settle_s: 0.5,
 };
 
 export type StepKind = "home" | "set_speed" | "set_accel" | "move_abs" | "move_rel" | "seat_part" | "wait" | "dwell" | "await_capture" | "heater" | "mark"
@@ -345,6 +345,7 @@ export function compilePrint(plan: PrintSettings): Step[] {
   let layerNo = 0;
   let printLayer = 0; // 1-based printing-layer index (for the nozzle-purge schedule)
   let exhausted = false;
+  let feedLowered = 0; // feed_clear_mm drops not yet recovered by a feed-up
   for (const name of PHASES) {
     if (name === "postcoat" && !plan.postcoat_enabled) continue;
     const ph = plan[name];
@@ -410,7 +411,8 @@ export function compilePrint(plan: PrintSettings): Step[] {
       // 3) FEED ADVANCE — every phase incl. printing (the feed piston is the powder supply).
       // Net advance stays feed_thickness; the up move also undoes the preload drop.
       if (ph.feed_thickness_mm > 0) {
-        add(name, layerNo, "move_rel", FEED, -(ph.feed_thickness_mm + preload), "feed up");
+        add(name, layerNo, "move_rel", FEED, -(ph.feed_thickness_mm + preload + feedLowered), "feed up");
+        feedLowered = 0;
         add(name, layerNo, "wait");
         add(name, layerNo, "dwell", null, plan.settle_s);
         feedPos -= ph.feed_thickness_mm;
@@ -434,13 +436,18 @@ export function compilePrint(plan: PrintSettings): Step[] {
           if (plan.capture_settle_s > 0) add(name, layerNo, "dwell", null, plan.capture_settle_s, "camera settle");
         }
         add(name, layerNo, "mark", null, null, `capture:${stage}`);
-        if (plan.capture_hold_s > 0) add(name, layerNo, "dwell", null, plan.capture_hold_s, "camera capture hold");
         // then hold until the operator has STORED the still (or the timeout) — mirrors the backend
         add(name, layerNo, "await_capture", null, CAPTURE_TIMEOUT_S, "wait for science still");
       };
       if (capStages.includes("pre_jet")) addCapture("pre_jet");
       // Concurrent jet + retract: recoater home WHILE the printhead jets; ONE wait covers both.
       add(name, layerNo, "move_abs", RECOATER, plan.recoater_home_mm);
+      if (plan.feed_clear_mm > 0) { // spread done, feed dropped, THEN the printhead passes
+        add(name, layerNo, "wait");
+        add(name, layerNo, "move_rel", FEED, plan.feed_clear_mm, "feed clear of printhead");
+        add(name, layerNo, "wait");
+        feedLowered += plan.feed_clear_mm;
+      }
       jetPasses(add, plan, name, layerNo, printLayer);
       if (capStages.includes("post_jet")) addCapture("post_jet");
       if (plan.pre_heater_drop_mm > 0) {
