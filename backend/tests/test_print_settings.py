@@ -245,9 +245,10 @@ def test_feed_backlash_preload_drops_feed_before_spread() -> None:
     # post-spread feed-up covers that drop plus the advance — net advance unchanged, approached from
     # below so mechanical backlash is taken up in one direction. Default 0 => no behavior change.
     assert PrintSettings().feed_backlash_mm == 0.0
-    feeds0 = [k for k in kinds_of(one_layer()) if k[0] == "move_rel" and k[1] == FEED]
+    base = dataclasses.replace(one_layer(), feed_clear_mm=0.0)  # isolate the preload
+    feeds0 = [k for k in kinds_of(base) if k[0] == "move_rel" and k[1] == FEED]
     assert feeds0 == [("move_rel", FEED, -0.4)]  # off: single up move (feed_thickness 0.4)
-    p = dataclasses.replace(one_layer(), feed_backlash_mm=2.0)
+    p = dataclasses.replace(base, feed_backlash_mm=2.0)
     ks = kinds_of(p)
     feeds = [k for k in ks if k[0] == "move_rel" and k[1] == FEED]
     assert feeds == [("move_rel", FEED, 2.0), ("move_rel", FEED, -2.4)]  # down +2, then up -(0.4+2)
@@ -527,8 +528,11 @@ def test_compile_one_printing_layer_full_sequence() -> None:
         ("move_rel", FEED, -0.4),          # feed advance (the feed piston supplies powder)
         ("wait", None, None),
         ("dwell", None, 0.4),
-        ("move_abs", RECOATER, 5.0),       # recoater home = SPREAD  \  concurrent: two moves,
-        ("move_abs", PRINTHEAD, 900.0),    # printhead jet, trailing  /  then ONE wait
+        ("move_abs", RECOATER, 5.0),       # recoater home = SPREAD
+        ("wait", None, None),              # spread done ...
+        ("move_rel", FEED, 0.5),           # ... feed drops clear of the printhead (feed_clear_mm)
+        ("wait", None, None),
+        ("move_abs", PRINTHEAD, 900.0),    # printhead jet
         ("wait", None, None),
         ("move_abs", PRINTHEAD, 5.0),      # printhead home
         ("wait", None, None),
@@ -555,14 +559,8 @@ def test_compile_one_printing_layer_full_sequence() -> None:
     assert layer_start.part_height_mm == 2.0
     i += len(layer)
 
-    # concurrency: the recoater-home and printhead-end moves are adjacent with the wait AFTER both.
-    j = next(
-        k
-        for k in range(len(kinds))
-        if kinds[k] == ("move_abs", RECOATER, 5.0)
-    )
-    assert kinds[j + 1] == ("move_abs", PRINTHEAD, 900.0)
-    assert kinds[j + 2] == ("wait", None, None)
+    # With feed_clear_mm on (default), the spread finishes and the feed drops before the jet; the
+    # concurrent spread + jet with feed_clear_mm = 0 is pinned in its own test.
 
     # (d) finish: home printhead, home recoater, drive part -> part_max (72)
     finish = kinds[i:]
@@ -771,11 +769,11 @@ def test_overhead_capture_moves_recoater_to_pose_then_settles() -> None:
     fixed = compile_print(dataclasses.replace(base, capture_recoater_mm=0.0))
     i = next(k for k, s in enumerate(fixed) if s.label == "capture:post_jet")
     assert fixed[i - 1].kind != "dwell"  # no camera-settle dwell; the mark fires in place
-    assert fixed[i + 1].kind == "dwell" and fixed[i + 1].label == "camera capture hold"
+    assert fixed[i + 1].kind == "await_capture"  # no fixed hold: wait for the stored still
 
     over = compile_print(
         dataclasses.replace(
-            base, capture_recoater_mm=475.0, capture_settle_s=0.3, capture_hold_s=1.8
+            base, capture_recoater_mm=475.0, capture_settle_s=0.3
         )
     )
     for stage in ("pre_jet", "post_jet", "post_heat"):
@@ -788,8 +786,7 @@ def test_overhead_capture_moves_recoater_to_pose_then_settles() -> None:
         assert over[j - 2].kind == "wait"
         assert over[j - 1].kind == "dwell" and over[j - 1].value == 0.3
         assert over[j - 1].label == "camera settle"
-        assert over[j + 1].kind == "dwell" and over[j + 1].value == 1.8
-        assert over[j + 1].label == "camera capture hold"
+        assert over[j + 1].kind == "await_capture"
 
 
 def test_capture_marks_carry_the_printing_layer_index() -> None:
@@ -926,8 +923,6 @@ def test_bounded_passes_through_capture_stages() -> None:
     assert PrintSettings.bounded({"capture_stages": False}, lim).capture_stages is False
     assert PrintSettings.bounded({"capture_stages": True}, lim).capture_stages is True
     assert PrintSettings.bounded({}, lim).capture_stages is False  # default unchanged (off)
-    assert PrintSettings.bounded({"capture_hold_s": 99}, lim).capture_hold_s == 10.0
-    assert PrintSettings.bounded({"capture_hold_s": -1}, lim).capture_hold_s == 0.0
 
 
 def test_estimate_duration_is_positive_and_scales_with_layers() -> None:
@@ -947,8 +942,43 @@ def test_estimate_duration_is_deterministic_and_pins_frontend_parity() -> None:
     # #6: the estimate is a deterministic constant-velocity model. This golden pins BOTH that the
     # backend value is stable AND the exact number the frontend estimateDurationS must reproduce for
     # the default plan at the default operator wait floor (0.25) — they diverged when UI used 0.5.
-    assert estimate_duration_s(PrintSettings(), 0.25) == 384.2  # build_backlash_mm default 0 (off)
+    assert estimate_duration_s(PrintSettings(), 0.25) == 477.3  # feed_clear waits out each spread
     # Same plan is byte-identical run to run (pure function of the plan + wait floor).
     assert estimate_duration_s(PrintSettings(), 0.25) == estimate_duration_s(PrintSettings(), 0.25)
     # A larger wait floor only ever raises the estimate (waits take max(pending, floor)).
     assert estimate_duration_s(PrintSettings(), 0.5) >= estimate_duration_s(PrintSettings(), 0.25)
+
+
+def two_layers() -> PrintSettings:
+    p = one_layer()
+    return dataclasses.replace(p, printing=dataclasses.replace(p.printing, n_layers=2))
+
+
+def test_feed_drops_clear_of_the_printhead_after_the_spread() -> None:
+    # 2026-12-14: the printhead was driven through powder. After the spread, the feed piston drops
+    # feed_clear_mm BEFORE the printhead moves, so its powder sits below the jet path; the next
+    # layer's feed-up adds it back (net advance per layer unchanged).
+    p = two_layers()
+    assert p.feed_clear_mm == 0.5
+    kinds = [(s.kind, s.axis, s.value) for s in compile_print(p)]
+    spread = kinds.index(("move_abs", RECOATER, p.recoater_home_mm))
+    drop = kinds.index(("move_rel", FEED, 0.5))
+    first_head = next(i for i, k in enumerate(kinds) if i > spread and k[1] == PRINTHEAD)
+    assert spread < drop < first_head
+    assert kinds[spread + 1] == ("wait", None, None)  # the spread has finished before the drop
+    assert kinds[drop + 1] == ("wait", None, None)  # and the drop before the printhead moves
+    feeds = [k[2] for k in kinds if k[0] == "move_rel" and k[1] == FEED]
+    assert feeds == [-0.4, 0.5, -0.9, 0.5]  # layer 2's feed-up also recovers layer 1's drop
+
+
+def test_feed_clearance_is_only_for_jetted_layers() -> None:
+    # Precoats never jet, so they keep the plain feed-up.
+    feeds = [s.value for s in compile_print(thin_only()) if s.kind == "move_rel" and s.axis == FEED]
+    assert feeds == [-thin_only().thin_precoat.feed_thickness_mm]
+
+
+def test_feed_clearance_zero_keeps_the_concurrent_spread_and_jet() -> None:
+    p = dataclasses.replace(two_layers(), feed_clear_mm=0.0)
+    kinds = [(s.kind, s.axis, s.value) for s in compile_print(p)]
+    spread = kinds.index(("move_abs", RECOATER, p.recoater_home_mm))
+    assert kinds[spread + 1][1] == PRINTHEAD  # no wait: jet trails the spread, as before

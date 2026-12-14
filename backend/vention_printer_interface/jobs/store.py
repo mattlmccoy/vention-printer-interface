@@ -93,14 +93,15 @@ class JobInfo:
         return "2D" if self.layer_count <= 1 else "3D"
 
     def print_settings_patch(self) -> dict[str, Any]:
-        """What the job dictates: ONLY the print phase's layer COUNT.
-
-        The slicer's ``height_mm / layer_count`` is a derived, non-standard value (e.g. 0.3013 mm),
-        so selecting a job must NOT force it onto the print. The operator's selected/standard
-        ``layer_thickness_mm`` is kept; ``layer_height_mm`` stays on JobInfo only for the
-        informational "slicer: X mm" display.
+        """What the job dictates: the print phase's layer COUNT, plus its layer DROP when the
+        slicer's ``height_mm / layer_count`` lands on the 0.1 mm build-piston grid (0.1, 0.2 ...).
+        A derived, off-grid value (e.g. 0.3013 mm) can't be placed, so the operator's drop stays.
         """
-        return {"printing": {"n_layers": self.layer_count}}
+        printing: dict[str, Any] = {"n_layers": self.layer_count}
+        tenths = round(self.layer_height_mm * 10)
+        if tenths >= 1 and abs(self.layer_height_mm - tenths / 10) < 1e-3:
+            printing["layer_thickness_mm"] = round(tenths / 10, 1)
+        return {"printing": printing}
 
     def to_dict(self) -> dict[str, Any]:
         return {

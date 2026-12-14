@@ -3,6 +3,21 @@
 Notable changes to the Vention Printer Interface. Versions follow semantic versioning; each entry
 corresponds to a tagged merge to `main`.
 
+## v0.49.0 — 2026-12-14
+
+### Fixed
+- **The feed piston drops clear of the printhead before every jet pass.** After a printing layer's
+  spread finishes, the feed drops **Feed clearance** (default 0.5 mm, 0–5 mm, in Routine parameters)
+  so its powder sits below the jet path; the next layer's feed-up adds it back, so the net feed per
+  layer is unchanged. The printhead now waits for the spread to finish (about 9 s per layer when no
+  spit or PD park already waits there). 0 turns it off and restores the concurrent spread + jet.
+- **A job sliced on the 0.1 mm grid now sets the print's layer drop**, not just its layer count.
+  Recent jobs are sliced at 0.1 mm while the print could still be set to another drop; an off-grid
+  slicer height (e.g. 0.3013 mm) still leaves the operator's drop alone.
+- **Science stills no longer add a fixed hold.** The print already waits at the capture pose until
+  each still is stored (10 s timeout), so the extra "capture hold" dwell (1-2 s per still, up to three
+  stills per layer) is gone, along with its Routine parameters field. Older saved settings still load.
+
 ## v0.48.0 — 2026-12-11
 
 ### Fixed

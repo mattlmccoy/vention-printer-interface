@@ -11,6 +11,15 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.49.0",
+    date: "2026-12-14",
+    changes: [
+      "After each printing layer's spread, the feed piston drops 0.5 mm (Feed clearance, Routine parameters) before the printhead passes over it, and the next feed-up adds it back. The jet now waits for the spread to finish.",
+      "Selecting a job sliced at 0.1 mm (or 0.2, 0.3...) now sets the print's layer drop as well as its layer count.",
+      "Science stills no longer add a fixed capture hold: the print still waits at the pose until each still is stored, but not a second longer.",
+    ],
+  },
+  {
     version: "0.48.0",
     date: "2026-12-11",
     changes: [
