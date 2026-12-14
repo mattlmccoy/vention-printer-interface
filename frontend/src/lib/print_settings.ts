@@ -535,3 +535,24 @@ export function describeStep(s: Step | null | undefined): string {
     case "mark": return s.label === "layer_start" ? `layer ${s.layer} start` : s.label === "feed_exhausted" ? "feed exhausted — stopped" : `layer ${s.layer} done`;
   }
 }
+
+/** Minimum feed : drop ratio before the Print page warns. At 1:1 any powder the blade carries past
+ *  the cylinder short-shots the build (2026-12-14: 0.4 mm feed per 0.4 mm precoat drop left layers
+ *  1-2 short until the 4x printing layers caught up at layer 5-6). */
+export const MIN_FEED_RATIO = 2;
+
+/** One warning per phase that drops the build piston but feeds less than MIN_FEED_RATIO x its drop. */
+export function feedRatioWarnings(p: PrintSettings): string[] {
+  if (p.paper_mode) return [];
+  const names: Record<string, string> = { thin_precoat: "thin precoat", printing: "printing" };
+  const out: string[] = [];
+  for (const ph of PHASES) {
+    const s = p[ph];
+    if (!PART_DROP_PHASES.has(ph) || s.n_layers <= 0 || s.layer_thickness_mm <= 0) continue;
+    const ratio = s.feed_thickness_mm / s.layer_thickness_mm;
+    if (ratio >= MIN_FEED_RATIO) continue;
+    const want = cleanNum(MIN_FEED_RATIO * s.layer_thickness_mm);
+    out.push(`${names[ph]} feeds ${cleanNum(s.feed_thickness_mm)} mm per ${cleanNum(s.layer_thickness_mm)} mm drop (${cleanNum(Math.round(ratio * 10) / 10)}x) — the build will short-shot; feed at least ${want} mm`);
+  }
+  return out;
+}

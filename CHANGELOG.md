@@ -3,6 +3,15 @@
 Notable changes to the Vention Printer Interface. Versions follow semantic versioning; each entry
 corresponds to a tagged merge to `main`.
 
+## v0.51.0 — 2026-12-14
+
+### Added
+- **The Print page warns when a phase feeds less than 2x its build drop.** At 1:1 the powder the
+  blade carries past the cylinder leaves the build short: 0.4 mm feed per 0.4 mm thin-precoat drop
+  short-shotted layers 1-2 until the 4x printing layers caught up around layer 5-6. Each offending
+  phase gets a line under the powder budget ("feed at least X mm") and a line in the START
+  confirmation. Postcoat (no drop) and paper mode are exempt.
+
 ## v0.50.0 — 2026-12-14
 
 ### Fixed
