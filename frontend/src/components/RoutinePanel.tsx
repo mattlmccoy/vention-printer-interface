@@ -3,6 +3,7 @@ import { api, type PrintSettingsPayload } from "../lib/api.ts";
 import type { Gates } from "../lib/format.ts";
 import type { Call } from "./views/types.ts";
 import { NumberField } from "./NumberField.tsx";
+import { feedRatioLabel } from "../lib/print_settings.ts";
 import { Toggle } from "./Toggle.tsx";
 
 /** Edit the print routine (thin precoat, printing multi-pass, postcoat) plus the heater-exposure
@@ -205,14 +206,20 @@ export function RoutinePanel({ gates, call }: { gates: Gates; call: Call }) {
   );
   if (!p || !d) return <div className="hint">loading routine…</div>;
   const exp = p.exposure;
+  // The printing drop comes from the job (not edited here); shown beside its feed as a ratio.
+  const printingDrop = n(((p.plan?.printing ?? {}) as Record<string, unknown>).layer_thickness_mm);
+  const ratio = (feed: number, drop: number) => {
+    const t = feedRatioLabel(feed, drop);
+    return t ? <span className={t.includes("too little") ? "warnline" : "hint"} style={{ marginLeft: 6 }}>{t}</span> : null;
+  };
   return (
     <>
       <div className="rp-grid">
         <div className="rp-card">
           <h4>powder handling</h4>
-          <div className="rp-row"><span data-tip="Thin precoat layers laid before printing — count × layer thickness (mm). Kept thin to establish a fresh, level bed.">thin precoat (n × mm)</span><span className="rv"><NumberField value={d.thin_precoat.n_layers} disabled={!ok} style={{ width: 46 }} onChange={(v) => setPh("thin_precoat", { n_layers: v })} /> × <NumberField step="0.1" value={d.thin_precoat.layer_thickness_mm} disabled={!ok} style={{ width: 64 }} onChange={(v) => setPh("thin_precoat", { layer_thickness_mm: v })} /></span></div>
-          <div className="rp-row"><span data-tip="Powder fed up from the feed piston for each thin-precoat layer (mm) before the recoater spreads it.">precoat feed (mm)</span><span className="rv"><NumberField step="0.1" value={d.thin_precoat.feed_thickness_mm} disabled={!ok} onChange={(v) => setPh("thin_precoat", { feed_thickness_mm: v })} /></span></div>
-          <div className="rp-row"><span data-tip="Powder fed up per printing layer (mm) — usually a bit more than the layer height so the recoater always has enough to spread.">printing feed (mm)</span><span className="rv"><NumberField step="0.1" value={d.printing_feed_thickness_mm} disabled={!ok} onChange={(v) => setD({ printing_feed_thickness_mm: v })} /></span></div>
+          <div className="rp-row"><span data-tip="Thin precoat layers laid before printing: how many × how far the BUILD piston drops for each (mm).">thin precoat · layers × build drop (mm)</span><span className="rv"><NumberField value={d.thin_precoat.n_layers} disabled={!ok} style={{ width: 46 }} onChange={(v) => setPh("thin_precoat", { n_layers: v })} /> × <NumberField step="0.1" value={d.thin_precoat.layer_thickness_mm} disabled={!ok} style={{ width: 64 }} onChange={(v) => setPh("thin_precoat", { layer_thickness_mm: v })} /></span></div>
+          <div className="rp-row"><span data-tip="How far the FEED piston rises for each thin-precoat layer (mm). Must be well above that layer's build drop (2.5× or more for precoats); at 1:1 the build short-shots. Not priming's thick precoats.">thin precoat · feed per layer (mm)</span><span className="rv"><NumberField step="0.1" value={d.thin_precoat.feed_thickness_mm} disabled={!ok} onChange={(v) => setPh("thin_precoat", { feed_thickness_mm: v })} />{ratio(d.thin_precoat.feed_thickness_mm, d.thin_precoat.layer_thickness_mm)}</span></div>
+          <div className="rp-row"><span data-tip="How far the FEED piston rises for each printing layer (mm). The printing build drop comes from the job (its slicer layer height). Keep the feed at least 2× that drop.">printing · feed per layer (mm)</span><span className="rv"><NumberField step="0.1" value={d.printing_feed_thickness_mm} disabled={!ok} onChange={(v) => setD({ printing_feed_thickness_mm: v })} />{ratio(d.printing_feed_thickness_mm, printingDrop)}</span></div>
           <div className="rp-row"><span data-tip="Absolute recoater position (mm) it returns to after spreading a precoat layer (not fully home).">recoater return (mm)</span><span className="rv"><NumberField value={d.recoater_return_mm} disabled={!ok} onChange={(v) => setD({ recoater_return_mm: v })} /></span></div>
           <div className="rp-row"><span data-tip="Anti-backlash: drops the feed piston this much BEFORE the recoater spread, then the post-spread feed-up returns it from below to take up mechanical slop. 0 = off.">feed backlash (mm)</span><span className="rv"><NumberField step="0.1" value={d.feed_backlash_mm} disabled={!ok} onChange={(v) => setD({ feed_backlash_mm: v })} /></span></div>
           <div className="rp-row"><span data-tip="After each printing layer's spread, drops the feed piston this much before the printhead passes over it, so the heads never meet powder. The next feed-up adds it back. Waits for the spread to finish first. 0 = off.">feed clearance (mm)</span><span className="rv"><NumberField step="0.1" value={d.feed_clear_mm} disabled={!ok} onChange={(v) => setD({ feed_clear_mm: v })} /></span></div>

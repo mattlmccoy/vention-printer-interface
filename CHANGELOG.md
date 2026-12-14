@@ -11,6 +11,10 @@ corresponds to a tagged merge to `main`.
   short-shotted layers 1-2 until the 4x printing layers caught up around layer 5-6. Each offending
   phase gets a line under the powder budget ("feed at least X mm") and a line in the START
   confirmation. Postcoat (no drop) and paper mode are exempt.
+- **Routine parameters name what each feed is for.** "precoat feed" read like priming's thick
+  precoats; the rows are now "thin precoat · layers × build drop", "thin precoat · feed per layer"
+  and "printing · feed per layer", and each feed shows its ratio to the drop it feeds
+  ("2.5× the 0.6 mm drop", or "too little, feed ≥ 1.2" in warning colour).
 
 ## v0.50.0 — 2026-12-14
 

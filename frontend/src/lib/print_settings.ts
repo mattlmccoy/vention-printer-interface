@@ -556,3 +556,11 @@ export function feedRatioWarnings(p: PrintSettings): string[] {
   }
   return out;
 }
+
+/** "2.5× the 0.6 mm drop" beside a feed field, so the feed is always read against the drop it feeds. */
+export function feedRatioLabel(feedMm: number, dropMm: number): string {
+  if (!(dropMm > 0)) return "";
+  const ratio = cleanNum(Math.round((feedMm / dropMm) * 10) / 10);
+  const base = `${ratio}× the ${cleanNum(dropMm)} mm drop`;
+  return feedMm / dropMm >= MIN_FEED_RATIO ? base : `${base} — too little, feed ≥ ${cleanNum(MIN_FEED_RATIO * dropMm)}`;
+}

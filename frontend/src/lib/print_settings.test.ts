@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CAPTURE_STAGES, DEFAULT_PLAN, compilePrint, feedRatioWarnings, describeStep, multipassMismatch, spitScheduleLabel, toggleCaptureStage, totalLayers, totalThickness, validate } from "./print_settings.ts";
+import { CAPTURE_STAGES, DEFAULT_PLAN, compilePrint, feedRatioLabel, feedRatioWarnings, describeStep, multipassMismatch, spitScheduleLabel, toggleCaptureStage, totalLayers, totalThickness, validate } from "./print_settings.ts";
 
 test("multipassMismatch warns only when the slicer declared a factor the print doesn't match", () => {
   assert.equal(multipassMismatch(3, 1), true);
@@ -304,4 +304,11 @@ test("feeding less than 2x the drop warns per phase (the 2026-12-14 1:1 precoat 
   assert.deepEqual(feedRatioWarnings({ ...p, thin_precoat: { ...p.thin_precoat, feed_thickness_mm: 0.8 } }), []);
   assert.deepEqual(feedRatioWarnings({ ...p, thin_precoat: { ...p.thin_precoat, n_layers: 0 } }), []);
   assert.deepEqual(feedRatioWarnings({ ...p, paper_mode: true }), []); // paper: no powder
+});
+
+test("each feed field names its ratio to the drop it feeds", () => {
+  assert.equal(feedRatioLabel(1.5, 0.6), "2.5× the 0.6 mm drop");
+  assert.equal(feedRatioLabel(0.5, 0.1), "5× the 0.1 mm drop");
+  assert.equal(feedRatioLabel(0.4, 0.4), "1× the 0.4 mm drop — too little, feed ≥ 0.8");
+  assert.equal(feedRatioLabel(0.4, 0), ""); // no drop, nothing to compare
 });
