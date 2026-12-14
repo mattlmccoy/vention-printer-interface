@@ -13,6 +13,12 @@ export function feedBudgetLine(b: FeedBudgetPayload | null): BudgetLine {
     return { tone: "warn", text: `${need} · can't verify the feed: ${b.unknown_reason ?? "position unknown"}` };
   }
   const have = `${fmtMmAuto(b.available_mm, 1)} in the feed`;
+  const refills = b.refills ?? 0;
+  if (b.sufficient && refills > 0) {
+    // The feed holds ~84 mm at most: a tall job pauses for top-ups instead of fitting in one fill.
+    const n = `${refills} refill pause${refills === 1 ? "" : "s"}`;
+    return { tone: "warn", text: `${need} · ${have} — ${n} (the print waits for you to top up the feed)` };
+  }
   if (b.sufficient) return { tone: "ok", text: `${need} · ${have}` };
   return { tone: "bad", text: `${need} · ${have} — stops after layer ${b.layers_supported} of ${b.layers_total}` };
 }
@@ -22,4 +28,10 @@ export function feedBudgetLine(b: FeedBudgetPayload | null): BudgetLine {
 export function isFeedBudgetRefusal(e: unknown): boolean {
   const msg = e instanceof Error ? e.message : "";
   return /^409 (Not enough powder in the feed|Can't check the powder in the feed)/.test(msg);
+}
+
+/** The instruction to show while the print is paused at a refill hold (compile_print), else null. */
+export function refillPrompt(r: { state: string; current_step: { kind: string; label: string } | null } | null | undefined): string | null {
+  if (!r || r.state !== "paused" || r.current_step?.kind !== "hold") return null;
+  return r.current_step.label;
 }

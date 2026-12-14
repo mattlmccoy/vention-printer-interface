@@ -587,8 +587,10 @@ def compile_print(plan: PrintSettings, feed_start_mm: float | None = None) -> tu
 
     # Running feed position: starts at the primed feed column top (feed_end_mm) and drops by each
     # feed advance. Mirrors the script's ``current_feed_pos`` guard: when the next advance would
-    # reach/cross FEED_FLOOR the powder cannot supply another layer, so we home the recoater, mark
-    # "feed_exhausted", and stop compiling (a terminal safety stop; the operator re-primes).
+    # reach/cross FEED_FLOOR the powder cannot supply another layer. The feed holds at most
+    # feed_piston_max_mm (~84 mm), so a tall job can't fit in one fill: the print parks the
+    # recoater, lowers the feed to its max and PAUSES for a refill, then carries on (2026-12-14).
+    # Only when even a full feed can't supply one layer does it mark "feed_exhausted" and stop.
     feed_pos = plan.feed_end_mm if feed_start_mm is None else feed_start_mm
 
     layer_no = 0
@@ -616,9 +618,17 @@ def compile_print(plan: PrintSettings, feed_start_mm: float | None = None) -> tu
             if ph.feed_thickness_mm > 0 and feed_pos - ph.feed_thickness_mm <= FEED_FLOOR_MM:
                 add(name, layer_no + 1, "move_abs", RECOATER, plan.recoater_home_mm)
                 add(name, layer_no + 1, "wait")
-                add(name, layer_no + 1, "mark", label="feed_exhausted")
-                exhausted = True
-                break
+                if plan.feed_piston_max_mm - ph.feed_thickness_mm <= FEED_FLOOR_MM:
+                    add(name, layer_no + 1, "mark", label="feed_exhausted")
+                    exhausted = True
+                    break
+                add(name, layer_no + 1, "move_abs", FEED, plan.feed_piston_max_mm,
+                    "lower feed for refill")
+                add(name, layer_no + 1, "wait")
+                add(name, layer_no + 1, "hold",
+                    label="Feed refill: fill the feed with powder to flush, level it, then Resume")
+                feed_pos = plan.feed_piston_max_mm
+                feed_lowered = 0.0  # the absolute move replaced any clearance drop
             layer_no += 1
             if name in _PART_DROP_PHASES:
                 height += ph.layer_thickness_mm

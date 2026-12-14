@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { feedBudgetLine, isFeedBudgetRefusal } from "./feed_budget.ts";
+import { feedBudgetLine, isFeedBudgetRefusal, refillPrompt } from "./feed_budget.ts";
 
 const base = { demand_mm: 74.4, layers_total: 186, unknown_reason: null };
 
@@ -32,4 +32,19 @@ test("recognises the start endpoint's powder refusals (and nothing else)", () =>
   assert.equal(isFeedBudgetRefusal(new Error("409 Can't check the powder in the feed: the feed piston hasn't been homed")), true);
   assert.equal(isFeedBudgetRefusal(new Error("409 not armed — press ARM")), false);
   assert.equal(isFeedBudgetRefusal("nope"), false);
+});
+
+test("a job taller than one fill reads as refill pauses, not a stop (2026-12-14)", () => {
+  const l = feedBudgetLine({ ...base, available_mm: 60, sufficient: true, layers_supported: 186, refills: 2 });
+  assert.equal(l.tone, "warn");
+  assert.match(l.text, /74\.4 mm needed · 60 mm in the feed — 2 refill pauses/);
+  assert.equal(feedBudgetLine({ ...base, available_mm: 60, sufficient: true, layers_supported: 186, refills: 1 }).text.includes("1 refill pause "), true);
+});
+
+test("a paused refill hold surfaces its instruction; other pauses don't", () => {
+  const hold = { index: 9, kind: "hold", axis: null, value: null, label: "Feed refill: fill the feed" };
+  assert.equal(refillPrompt({ state: "paused", current_step: hold }), "Feed refill: fill the feed");
+  assert.equal(refillPrompt({ state: "running", current_step: hold }), null);
+  assert.equal(refillPrompt({ state: "paused", current_step: { ...hold, kind: "move_abs" } }), null);
+  assert.equal(refillPrompt(null), null);
 });

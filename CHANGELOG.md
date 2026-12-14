@@ -3,6 +3,18 @@
 Notable changes to the Vention Printer Interface. Versions follow semantic versioning; each entry
 corresponds to a tagged merge to `main`.
 
+## v0.50.0 — 2026-12-14
+
+### Fixed
+- **Tall jobs pause for a feed refill instead of stopping.** The feed piston holds about 84 mm and
+  priming spends ~23 mm of it, so a 25 mm job at 3-4x feed can't fit in one fill. When the powder is
+  about to run out, the print parks the recoater, lowers the feed to its max travel
+  (`feed_piston_max_mm`) and pauses: fill the feed to flush, level it, then Resume. A job that fits
+  in one fill runs unchanged. The print stops only if even a full feed can't supply one layer.
+- The powder line on the Print page says how many refill pauses the job needs instead of "stops
+  after layer N", and the paused print shows the refill instruction next to RESUME.
+- Priming's "paired to job" fill is capped at the feed's max travel instead of 145 mm.
+
 ## v0.49.0 — 2026-12-14
 
 ### Fixed

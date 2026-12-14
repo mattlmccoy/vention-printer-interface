@@ -102,16 +102,15 @@ def test_enough_feed_starts_normally(client: TestClient) -> None:
     assert client.post("/api/print/start", json={}).status_code == 200
 
 
-def test_short_feed_is_refused_then_a_partial_print_stops_safely(client: TestClient) -> None:
+def test_short_feed_starts_and_pauses_for_a_refill(client: TestClient) -> None:
+    # 2026-12-14: the feed holds ~84 mm at most, so a short column is no longer refused -- the
+    # print runs what it can, pauses for a refill, then finishes.
     _connect_arm_prime(client)
     _feed_at(client, 2.0)  # 2.0 mm of powder vs 2.5 mm needed -> layer 4 would reach flush
     b = client.get("/api/print/feed-budget").json()
-    assert b["sufficient"] is False and b["layers_supported"] == 3 and b["layers_total"] == 5
-    r = client.post("/api/print/start", json={})
-    assert r.status_code == 409
-    assert "powder" in r.json()["detail"] and "layer 3 of 5" in r.json()["detail"]
-    full_steps = client.get("/api/print-settings").json()["n_steps"]
-    started = client.post("/api/print/start", json={"accept_feed_risk": True})
+    assert b["sufficient"] is True and b["refills"] == 1 and b["layers_supported"] == 5
+    started = client.post("/api/print/start", json={})
     assert started.status_code == 200
-    # compiled from the REAL feed position: the safe stop cuts the sequence short
-    assert started.json()["n_steps"] < full_steps
+    full_steps = client.get("/api/print-settings").json()["n_steps"]
+    # compiled from the REAL feed position: the refill pause adds its steps
+    assert started.json()["n_steps"] > full_steps
