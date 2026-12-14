@@ -67,3 +67,9 @@ test("placement row: calibrated distance, the software-PD edge, or not calibrate
   assert.deepEqual(rowStatus("placement", { ...real, placement: { geometry: geo, trigger: { mode: "software", park_mm: 250 } } }), { text: "Calibrated · edge at 720 mm", tone: "ok" });
   assert.deepEqual(rowStatus("placement", { ...real, placement: { geometry: { ...geo, pd_to_edge_mm: null }, trigger: { mode: "sensor" } } }), { text: "Not calibrated", tone: "warn" });
 });
+
+test("the speed-limits row shows the gantry limits", () => {
+  const st = rowStatus("limits", { siteVersion: "0", siteBuild: "", limits: { max_speed: { "3": 200, "4": 300 } } });
+  assert.equal(st.text, "Recoater 300 · printhead 200 mm/s");
+  assert.equal(rowStatus("limits", { siteVersion: "0", siteBuild: "" }).text, "Max speed and acceleration per axis");
+});

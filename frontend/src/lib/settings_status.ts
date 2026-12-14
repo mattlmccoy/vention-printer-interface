@@ -25,6 +25,8 @@ export interface SettingsSources {
   latest?: string | null;
   /** Placement in the cylinder (GET /api/placement); only geometry + trigger are read. */
   placement?: Pick<PlacementStatus, "geometry" | "trigger"> | null;
+  /** Per-axis limits (GET /api/safety-limits); only max_speed is read for the row. */
+  limits?: { max_speed?: Record<string, unknown> } | null;
 }
 
 const describe = (key: SettingsKey): RowStatus => ({ text: SETTINGS_ITEMS.find((i) => i.key === key)!.sub, tone: "neutral" });
@@ -35,6 +37,10 @@ const active = (s: SettingsSources) => s.calibrations?.find((c) => c.active) ?? 
 
 export function rowStatus(key: SettingsKey, s: SettingsSources): RowStatus {
   switch (key) {
+    case "limits": {
+      const rc = num(s.limits?.max_speed?.["4"]), ph = num(s.limits?.max_speed?.["3"]);
+      return rc != null && ph != null ? { text: `Recoater ${cleanNum(rc)} · printhead ${cleanNum(ph)} mm/s`, tone: "neutral" } : describe(key);
+    }
     case "pistons": {
       const feed = num(s.plan?.feed_piston_max_mm), build = num(s.plan?.build_piston_max_mm);
       return feed != null && build != null ? { text: `Feed ${feed.toFixed(1)} · build ${build.toFixed(1)} mm`, tone: "neutral" } : describe(key);

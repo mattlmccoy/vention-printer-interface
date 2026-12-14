@@ -11,6 +11,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.52.0",
+    date: "2026-12-14",
+    changes: [
+      "New Settings › Machine › Speed limits: set each axis's max speed and acceleration (every jog and print speed is clamped to these — a print speed above the limit snaps back to it).",
+      "The recoater limit can go up to 400 mm/s (was capped at 300). The printhead stays capped at 300.",
+    ],
+  },
+  {
     version: "0.51.0",
     date: "2026-12-14",
     changes: [
