@@ -14,6 +14,9 @@ const FEED_FLOOR_MM = 0;
 
 export function flippedLayers(out: Step[], plan: PrintSettings, setHeight: (h: number) => void, add: Add, jetPasses: JetPasses): Step[] {
   const [build, feed] = roles(plan);
+  const need = [plan.flip_spread_start_mm, plan.flip_spread_end_mm, plan.flip_capture_mm, plan.flip_printhead_end_mm]
+    .concat(plan.heater_enabled ? [plan.flip_heater_start_mm, plan.flip_heater_end_mm] : []);
+  if (need.some((v) => v == null)) return out; // validate() refuses START until measured
   const jetPlan = { ...plan, printhead_end_mm: plan.flip_printhead_end_mm ?? plan.printhead_end_mm };
   const feedMax = plan.bed_layout === "flipped" ? plan.build_piston_max_mm : plan.feed_piston_max_mm;
   const captures = plan.capture_stages && plan.capture_stages_enabled.includes("post_jet");
@@ -110,12 +113,12 @@ export function flippedLayers(out: Step[], plan: PrintSettings, setHeight: (h: n
       add(name, layerNo, "mark", null, null, "layer_end");
     }
     if (exhausted) break;
+    if (name === "printing" && captures && printLayer > 0) capture("printing", layerNo, plan.printing.recoater_speed); // before any postcoat
   }
   if (exhausted) {
     if (plan.meteor_control) add("finish", layerNo, "meteor_end", null, null, "stop + clear Meteor job");
     return out;
   }
-  if (captures && printLayer > 0) capture("printing", layerNo, plan.printing.recoater_speed);
   if (plan.meteor_control) add("finish", layerNo, "meteor_end", null, null, "stop + clear Meteor job");
   add("finish", layerNo, "home", PRINTHEAD); add("finish", layerNo, "wait");
   add("finish", layerNo, "home", RECOATER); add("finish", layerNo, "wait");

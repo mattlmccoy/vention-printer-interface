@@ -380,3 +380,13 @@ test("flipped: START refused until the positions are measured; standard ignores 
   const plain = compilePrint(DEFAULT_PLAN).map((s) => [s.kind, s.axis, s.value, s.label]);
   assert.deepEqual(compilePrint({ ...DEFAULT_PLAN, ...FLIP_POS, flip_reseat_before_jet: true }).map((s) => [s.kind, s.axis, s.value, s.label]), plain);
 });
+
+test("flipped: an unmeasured plan compiles setup only, and the last still precedes the postcoat", () => {
+  const bare = compilePrint({ ...DEFAULT_PLAN, bed_layout: "flipped" });
+  assert.equal(bare.filter((s) => s.label === "layer_start").length, 0);
+  assert.ok(bare.every((s) => s.value === null || Number.isFinite(s.value)));
+  const steps = compilePrint(flippedPlan(2, { capture_stages: true, capture_stages_enabled: ["post_jet"], postcoat_enabled: true }));
+  const lastCap = Math.max(...steps.filter((s) => s.label === "capture:post_jet").map((s) => s.index));
+  const firstPost = Math.min(...steps.filter((s) => s.phase === "postcoat" && s.label === "layer_start").map((s) => s.index));
+  assert.ok(lastCap < firstPost);
+});

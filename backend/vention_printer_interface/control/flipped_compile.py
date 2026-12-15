@@ -13,6 +13,7 @@ last printing layer gets one more stop after it. Only the ``post_jet`` stage exi
 from __future__ import annotations
 
 import dataclasses
+from typing import Any
 
 from vention_printer_interface.control.capture_gate import CAPTURE_TIMEOUT_S
 from vention_printer_interface.control.print_settings import (
@@ -46,8 +47,11 @@ def flipped_layers(out: list[Step], add: AddStep, plan: PrintSettings,
     """Emit the flipped layers + finish after ``compile_print``'s shared setup. ``height_ref[0]``
     is the cumulative commanded build height every emitted step records."""
     build, feed = roles(plan)
-    assert plan.flip_spread_start_mm is not None and plan.flip_spread_end_mm is not None
-    assert plan.flip_capture_mm is not None and plan.flip_printhead_end_mm is not None
+    if _unmeasured(plan):
+        # validate() refuses START with "measure these positions first"; the page (print
+        # settings, estimate, feed budget) still compiles, so it shows that instead of a 500.
+        return tuple(out)
+    assert plan.flip_printhead_end_mm is not None  # _unmeasured() returned False
     jet_plan = dataclasses.replace(plan, printhead_end_mm=plan.flip_printhead_end_mm)
     feed_max = role_max_mm(plan, "feed")
     captures = plan.capture_stages and "post_jet" in plan.capture_stages_enabled
@@ -161,8 +165,6 @@ def flipped_layers(out: list[Step], add: AddStep, plan: PrintSettings,
                 add(name, layer_no, "move_rel", build, plan.pre_heater_drop_mm, "pre-heater drop")
                 add(name, layer_no, "wait")
             if plan.heater_enabled:
-                assert plan.flip_heater_start_mm is not None
-                assert plan.flip_heater_end_mm is not None
                 add(name, layer_no, "move_abs", RECOATER, plan.flip_heater_start_mm)
                 add(name, layer_no, "wait")
                 add(name, layer_no, "heater", value=1.0)
@@ -184,13 +186,14 @@ def flipped_layers(out: list[Step], add: AddStep, plan: PrintSettings,
             add(name, layer_no, "mark", label="layer_end")
         if exhausted:
             break
+        if name == "printing" and captures and print_layer > 0:
+            # the last printed layer's still, before any postcoat buries it
+            capture("printing", layer_no, print_layer, plan.printing.recoater_speed)
 
     if exhausted:
         if plan.meteor_control:
             add("finish", layer_no, "meteor_end", label="stop + clear Meteor job")
         return tuple(out)
-    if captures and print_layer > 0:  # the last printed layer's still
-        capture("printing", layer_no, print_layer, plan.printing.recoater_speed)
     if plan.meteor_control:
         add("finish", layer_no, "meteor_end", label="stop + clear Meteor job")
     add("finish", layer_no, "home", PRINTHEAD)
@@ -200,3 +203,32 @@ def flipped_layers(out: list[Step], add: AddStep, plan: PrintSettings,
     add("finish", layer_no, "move_abs", build, plan.part_max_mm)
     add("finish", layer_no, "wait")
     return tuple(out)
+
+
+def _unmeasured(plan: PrintSettings) -> bool:
+    """A position the flipped sequence moves to hasn't been measured yet."""
+    need = [plan.flip_spread_start_mm, plan.flip_spread_end_mm, plan.flip_capture_mm,
+            plan.flip_printhead_end_mm]
+    if plan.heater_enabled:
+        need += [plan.flip_heater_start_mm, plan.flip_heater_end_mm]
+    return any(v is None for v in need)
+
+
+def flipped_start_blockers(plan: PrintSettings, placement_auto: bool) -> list[str]:
+    """START refusals specific to the flipped layout that live outside the plan itself."""
+    if plan.bed_layout != "flipped" or not placement_auto:
+        return []
+    return ["automatic placement is calibrated for the middle (standard) cylinder, not the left "
+            "one — turn automatic placement off, or calibrate placement for the flipped layout"]
+
+
+def calibration_for_layout(plan: PrintSettings, calibration: Any) -> Any:
+    """The camera calibration to register a still with: none in flipped (it was fitted over the
+    middle cylinder), so flipped stills are stored raw and marked uncalibrated."""
+    return None if plan.bed_layout == "flipped" else calibration
+
+
+def axis_labels(plan: PrintSettings) -> dict[int, str]:
+    """Names for the four motors' positions in capture metadata, by role."""
+    build, feed = roles(plan)
+    return {build: "build", feed: "feed", 3: "printhead", 4: "recoater"}

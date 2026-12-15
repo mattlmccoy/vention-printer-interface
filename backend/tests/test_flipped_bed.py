@@ -283,3 +283,71 @@ def test_flipped_layer_accuracy_uses_motor_2(tmp_path: Path) -> None:
 def test_primed_capture_by_role() -> None:
     assert primed_positions({"1": 30.0, "2": 2.0}, flipped()) == (2.0, 30.0)
     assert primed_positions({"1": 30.0, "2": 2.0}, PrintSettings()) == (30.0, 2.0)
+
+
+# ---- review fixes (2026-12-14 whole-branch review) ---------------------------------------------
+
+from collections.abc import Iterator  # noqa: E402
+
+import pytest  # noqa: E402
+from fastapi.testclient import TestClient  # noqa: E402
+
+from vention_printer_interface.api.app import create_app  # noqa: E402
+from vention_printer_interface.control.flipped_compile import (  # noqa: E402
+    axis_labels,
+    calibration_for_layout,
+    flipped_start_blockers,
+)
+
+
+@pytest.fixture
+def client(tmp_path: Path) -> Iterator[TestClient]:
+    app = create_app(backend="none", experiments_root=tmp_path, poll_interval_s=0.05,
+                     print_min_wait_s=0.1, print_step_timeout_s=5.0)
+    with TestClient(app) as c:
+        yield c
+
+
+def test_unmeasured_flipped_plan_compiles_without_raising() -> None:
+    bare = dataclasses.replace(PrintSettings(), bed_layout="flipped")
+    steps = compile_print(bare)  # must not raise: the page shows "measure these positions"
+    assert not [s for s in steps if s.label == "layer_start"]
+
+
+def test_saving_a_flipped_plan_before_measuring_keeps_the_page_working(
+        client: TestClient) -> None:
+    assert client.put("/api/print-settings", json={"bed_layout": "flipped"}).status_code == 200
+    r = client.get("/api/print-settings")
+    assert r.status_code == 200
+    assert any("flip_spread_start_mm" in x for x in r.json()["validation"])
+    assert client.get("/api/print/feed-budget").status_code == 200
+
+
+def test_flipped_priming_refuses_until_spread_positions_are_measured(client: TestClient) -> None:
+    client.put("/api/print-settings", json={"bed_layout": "flipped"})
+    r = client.post("/api/priming/run")
+    assert r.status_code == 409 and "flip_spread_start_mm" in r.json()["detail"]
+
+
+def test_final_capture_comes_before_the_postcoat() -> None:
+    p = flipped_plan(n_print=2, capture_stages=True, capture_stages_enabled=("post_jet",),
+                     postcoat_enabled=True)
+    steps = compile_print(p)
+    last_capture = max(i for i, s in enumerate(steps) if s.label == "capture:post_jet")
+    first_post = min(i for i, s in enumerate(steps)
+                     if s.phase == "postcoat" and s.label == "layer_start")
+    assert last_capture < first_post  # photographed before the postcoat buries it
+
+
+def test_flipped_start_refuses_standard_placement() -> None:
+    assert flipped_start_blockers(flipped(), placement_auto=True)  # placement is middle-cylinder
+    assert flipped_start_blockers(flipped(), placement_auto=False) == []
+    assert flipped_start_blockers(PrintSettings(), placement_auto=True) == []
+
+
+def test_flipped_captures_are_stored_uncalibrated_with_role_labels() -> None:
+    cal = object()
+    assert calibration_for_layout(flipped(), cal) is None  # fitted over the middle cylinder
+    assert calibration_for_layout(PrintSettings(), cal) is cal
+    assert axis_labels(flipped())[2] == "build" and axis_labels(flipped())[1] == "feed"
+    assert axis_labels(PrintSettings())[1] == "build"

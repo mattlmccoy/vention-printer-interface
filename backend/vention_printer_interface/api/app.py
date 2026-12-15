@@ -82,6 +82,7 @@ from vention_printer_interface.api.remote_routes import build_remote_router
 from vention_printer_interface.api.uvc_routes import register_uvc_routes
 from vention_printer_interface.build_info import operator_build
 from vention_printer_interface.control import encoder_calibration as encoder_cal
+from vention_printer_interface.control import placement as pl_store
 from vention_printer_interface.control.backlash_cal import (
     BacklashResult,
     default_positions,
@@ -113,6 +114,11 @@ from vention_printer_interface.control.feed_budget import (
     feed_budget,
     live_feed_available_mm,
     print_feed_demand_mm,
+)
+from vention_printer_interface.control.flipped_compile import (
+    axis_labels,
+    calibration_for_layout,
+    flipped_start_blockers,
 )
 from vention_printer_interface.control.heater_model import exposure
 from vention_printer_interface.control.limits_store import load_limits, save_limits
@@ -2051,6 +2057,10 @@ def create_app(
         feed_mm = None if plan.paper_mode else _check_feed_budget(plan, body.accept_feed_risk)
         # Automatic placement: put this job's image where its part sits in the cylinder (sets and
         # reads back Meteor's Image X). Refuses the start if it can't, before any run is opened.
+        blockers = flipped_start_blockers(
+            plan, placement_auto=bool(pl_store.load_placement(root / ".calibrations")["auto"]))
+        if blockers:
+            raise HTTPException(409, "; ".join(blockers))
         placed = apply_placement_for_print()
         heads = _meteor_head_config()
         for w in (heads or {}).get("drive_warnings") or []:
@@ -2533,6 +2543,14 @@ def create_app(
     def run_priming() -> dict[str, Any]:
         settings: PrimingSettings = app.state.priming
         reasons = settings.validate(ctrl().limits)
+        plan_now: PrintSettings = app.state.print_settings
+        if plan_now.bed_layout == "flipped":
+            # Flipped priming spreads between the measured flipped positions; without them it
+            # would sweep the standard way and push the powder off the bed.
+            missing = [f for f in ("flip_spread_start_mm", "flip_spread_end_mm")
+                       if getattr(plan_now, f) is None]
+            if missing:
+                reasons.append("flipped bed: measure these positions first: " + ", ".join(missing))
         if reasons:
             raise HTTPException(409, "priming settings invalid: " + "; ".join(reasons))
         guarded(printer().start_macro, "priming",
@@ -3898,6 +3916,10 @@ def create_app(
         calibration = vision.calibration if vision is not None else load_calibration(
             vision_calibration_path
         )
+        # The plan being printed (else the saved one): flipped stills are stored uncalibrated and
+        # their motor positions are labelled by role.
+        shot_plan = printer().plan or app.state.print_settings
+        calibration = calibration_for_layout(shot_plan, calibration)
         body = await request.body()
         if not body:
             raise HTTPException(400, "empty image body")
@@ -3917,7 +3939,7 @@ def create_app(
             ctrl = getattr(app.state, "controller", None)
             tel = ctrl.snapshot().get("telemetry") if ctrl is not None else None
             if tel and tel.get("positions"):
-                names = {1: "build", 2: "feed", 3: "printhead", 4: "recoater"}
+                names = axis_labels(shot_plan)
                 axis = {names.get(int(k), str(k)): float(v) for k, v in tel["positions"].items()}
         except Exception:  # noqa: BLE001 - axis positions are best-effort metadata
             axis = {}
