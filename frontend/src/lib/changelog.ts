@@ -11,6 +11,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.57.0",
+    date: "2026-12-15",
+    changes: [
+      "The step-by-step Priming page follows the flipped bed: build on motor 2, feed on motor 1, spreading between the measured flipped positions.",
+      "A flipped paper test only needs the jet end measured.",
+    ],
+  },
+  {
     version: "0.56.0",
     date: "2026-12-15",
     changes: [

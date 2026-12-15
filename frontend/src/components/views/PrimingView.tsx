@@ -1,3 +1,4 @@
+import { primingForLayout } from "../../lib/priming_page.ts";
 import { useEffect, useState, type ReactNode } from "react";
 import { api } from "../../lib/api.ts";
 import { fmtMmAuto, gantryJogLabels, type Gates } from "../../lib/format.ts";
@@ -57,7 +58,8 @@ export function PrimingView({ status, gates, call, onJob, onPrint }: { status: S
   const [layerThicknessMm, setLayerThicknessMm] = useState("");
   const [manualDepthMm, setManualDepthMm] = useState("");
   const [feedDemandMm, setFeedDemandMm] = useState<number | null>(null); // the print's feed consumption
-  const [feedMaxMm, setFeedMaxMm] = useState<number | null>(null); // feed travel cap (~84 mm); tall jobs refill mid-print
+  const [feedMaxMm, setFeedMaxMm] = useState<number | null>(null);
+  const [planLayout, setPlanLayout] = useState<Record<string, unknown> | null>(null); // bed layout + flipped spread positions // feed travel cap (~84 mm); tall jobs refill mid-print
   const [primed, setPrimed] = useState<{ part_mm: number; feed_mm: number; captured_at: number } | null>(null);
   const [primeStatus, setPrimeStatus] = useState<PrimeStatus | null>(null);
   const [targets, setTargets] = useState<Record<string, string>>({}); // inline target edits, by setting key
@@ -69,7 +71,7 @@ export function PrimingView({ status, gates, call, onJob, onPrint }: { status: S
 
   useEffect(() => {
     let live = true;
-    api.printSettings().then((x) => { if (!live) return; setFeedDemandMm(x.feed_demand_mm ?? null); const fm = x.plan?.feed_piston_max_mm; setFeedMaxMm(typeof fm === "number" ? fm : null); }).catch(() => {});
+    api.printSettings().then((x) => { if (!live) return; setFeedDemandMm(x.feed_demand_mm ?? null); const fm = x.plan?.feed_piston_max_mm; setFeedMaxMm(typeof fm === "number" ? fm : null); setPlanLayout(x.plan ?? null); }).catch(() => {});
     return () => { live = false; };
   }, [status?.job?.path]);
   const loadPrimed = () => api.primed().then((x) => { setPrimed(x.primed); setPrimeStatus(x.status ?? null); }).catch(() => {});
@@ -88,19 +90,21 @@ export function PrimingView({ status, gates, call, onJob, onPrint }: { status: S
   // narrows the need to the print alone.
   const afterPrecoats = mode === "steps" && step >= LEVEL_STEP;
   const posOf = (axis: number): number | null => tel?.positions?.[String(axis)] ?? null;
+  // Flipped bed: motor 2 builds, motor 1 feeds, the recoater spreads between the flipped positions.
+  const lay = primingForLayout(s, planLayout);
   const refOf = (axis: number): boolean | null => (tel?.referenced ? tel.referenced[String(axis)] === true : null);
   const budget = primingBudget({
     feedDemandMm, thickFeedMm, marginMm: n(marginMm),
-    feedPosMm: posOf(2), feedReferenced: refOf(2) === true,
+    feedPosMm: posOf(lay.feed), feedReferenced: refOf(lay.feed) === true,
     afterPrecoats,
   });
   const alert = powderAlert(budget, afterPrecoats);
   const results = stepResults({
-    s, budget, pos: { part: posOf(1), feed: posOf(2), recoater: posOf(4) },
-    referenced: { part: refOf(1) === true, feed: refOf(2) === true, recoater: refOf(4) === true }, prime: primeStatus,
+    s: lay.s, budget, pos: { part: posOf(lay.build), feed: posOf(lay.feed), recoater: posOf(4) },
+    referenced: { part: refOf(lay.build) === true, feed: refOf(lay.feed) === true, recoater: refOf(4) === true }, prime: primeStatus,
   });
   // Pouring is only safe once the recoater is verified past the feed (it moves in Open feed cavity).
-  const rc = recoaterClear({ start: target("level_recoat_start_mm"), pos: posOf(4), referenced: refOf(4) === true });
+  const rc = recoaterClear({ start: lay.s?.level_recoat_start_mm ?? null, pos: posOf(4), referenced: refOf(4) === true });
   const barPct = (mm: number | null) => (mm == null ? 0 : Math.min(100, (100 * mm) / FEED_TRAVEL_MM));
   const line = primingStatusLine(r, gates.connected);
   // The state cell only when it says something: plain "ready" stays out of the crowded strip.
@@ -138,7 +142,7 @@ export function PrimingView({ status, gates, call, onJob, onPrint }: { status: S
         <div className="l">
           <b>{m.label}</b>
           <span>{MOVE_SUB[m.key] ?? ""}</span>
-          <span className={`now ${now.tone}`}>{AXIS_NAME[m.axis]} now {now.value}{now.tone ? ` · ${now.sub}` : ""}</span>
+          <span className={`now ${now.tone}`}>{m.axis === lay.build ? "build" : m.axis === lay.feed ? "feed" : AXIS_NAME[m.axis]} now {now.value}{now.tone ? ` · ${now.sub}` : ""}</span>
         </div>
         <span className="tgt">
           <input type="number" inputMode="decimal" aria-label={`${m.label} (mm)`}
@@ -158,7 +162,7 @@ export function PrimingView({ status, gates, call, onJob, onPrint }: { status: S
       </div>
     );
   };
-  const moves = stepMoves(cur.id, s, feedOverride);
+  const moves = stepMoves(cur.id, lay.s, feedOverride, lay);
   const action = (no: number, title: string, sub: string, btn: ReactNode) => (
     <div className="pr-mv" key={title}><span className="no">{no}</span><div className="l"><b>{title}</b><span>{sub}</span></div><span /><span className="go">{btn}</span></div>
   );
@@ -188,8 +192,8 @@ export function PrimingView({ status, gates, call, onJob, onPrint }: { status: S
           <div className="bar"><i className={`b-${budget.tone}`} style={{ width: `${barPct(budget.haveMm)}%` }} />{budget.needMm != null && <span className="need-mark" style={{ left: `${barPct(budget.needMm)}%` }} />}</div>
           <span className={`v tone-${budget.tone}`} title={budget.text}>{budget.haveMm != null ? `${fmtMmAuto(budget.haveMm, 1)} in the feed` : "not verified"}<small>{budget.needMm != null ? `│ need ${fmtMmAuto(budget.needMm, 1)}` : "need unknown"}</small></span>
         </div>
-        {stat("Feed piston", axisCell(posOf(2), refOf(2)))}
-        {stat("Build piston", axisCell(posOf(1), refOf(1)))}
+        {stat(lay.feed === 1 ? "Feed piston (motor 1)" : "Feed piston", axisCell(posOf(lay.feed), refOf(lay.feed)))}
+        {stat(lay.build === 2 ? "Build piston (motor 2)" : "Build piston", axisCell(posOf(lay.build), refOf(lay.build)))}
         {stat("Recoater", axisCell(posOf(4), refOf(4)))}
         {showState && <div className={`mtr-actions pr-state tone-${line.tone}`} role="status" title={line.tip}>
           <span className="txt">{line.text}</span>
@@ -229,7 +233,7 @@ export function PrimingView({ status, gates, call, onJob, onPrint }: { status: S
               <h3>Automatic priming <span>the whole routine in one go</span></h3>
               <p className="pr-sub">Uses the parameters beside this. It stops once, for you to pour powder, and waits for Resume. Pistons are never homed.</p>
               <ol className="pr-phases">
-                {autoPhases(s).map((ph, i) => <li key={i} className={ph.pause ? "pause" : ""}><i>{ph.pause ? "Ⅱ" : i + 1 - (i > 3 ? 1 : 0)}</i><span>{ph.text}</span></li>)}
+                {autoPhases(lay.s).map((ph, i) => <li key={i} className={ph.pause ? "pause" : ""}><i>{ph.pause ? "Ⅱ" : i + 1 - (i > 3 ? 1 : 0)}</i><span>{ph.text}</span></li>)}
               </ol>
               <div className="pr-nav">
                 <button className="cta primary" disabled={!ok || invalid} onClick={runPriming}>Run priming…</button>
@@ -279,7 +283,7 @@ export function PrimingView({ status, gates, call, onJob, onPrint }: { status: S
                       <span>{rc.text}</span>
                     </div>
                   )}
-                  {!rc.ok && moveRow(stepMoves("open-feed", s, null)[0])}
+                  {!rc.ok && moveRow(stepMoves("open-feed", lay.s, null, lay)[0])}
                   {action(rc.ok ? 1 : 2, "Pour powder until the cavity is full and level", rc.ok ? "by hand · the recoater is out of the way" : "by hand · after the recoater is at the start",
                     <button className="cta primary" disabled={!rc.ok} onClick={next}>Powder loaded ✓</button>)}
                 </>

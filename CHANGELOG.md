@@ -3,6 +3,17 @@
 Notable changes to the Vention Printer Interface. Versions follow semantic versioning; each entry
 corresponds to a tagged merge to `main`.
 
+## v0.57.0 — 2026-12-15
+
+### Fixed
+- **The step-by-step Priming page follows the flipped bed layout.** Its moves used motor 1 as the
+  build and motor 2 as the feed and the standard recoater positions, so in flipped they would have
+  moved the wrong pistons. Now (flipped) the build is motor 2, the feed motor 1, the recoater
+  spreads between the measured flipped positions (a move whose position isn't measured can't run),
+  the "recoater is past the feed" check uses the flipped start, and the pistons are labelled by role.
+- **A flipped paper test only needs the jet end.** Paper mode moves only the printhead, so it no
+  longer asks for the spread, camera or heater positions.
+
 ## v0.56.0 — 2026-12-15
 
 ### Added

@@ -14,13 +14,27 @@ const get = (s: Record<string, number> | null, k: string): number | null =>
  *  (control/priming.py): a thick precoat is recoater to start (past the feed) → feed UP by the
  *  feed amount (a NEGATIVE relative move: position is depth below flush) → spread across. The
  *  build piston never moves during precoats. `feedOverride` is the operator's per-coat amount. */
-export function stepMoves(id: string, s: Record<string, number> | null, feedOverride: number | null): StepMove[] {
+/** The priming settings this bed layout actually uses, and which motors are build/feed. Flipped
+ *  (spec 2026-12-14-flipped-bed-design.md): motor 2 builds, motor 1 feeds, and the recoater spreads
+ *  between the MEASURED flipped positions — absent until measured, so those moves can't run. */
+export function primingForLayout(s: Record<string, number> | null, plan: { bed_layout?: unknown; flip_spread_start_mm?: unknown; flip_spread_end_mm?: unknown } | null | undefined): { s: Record<string, number> | null; build: number; feed: number } {
+  if (!plan || plan.bed_layout !== "flipped" || !s) return { s, build: 1, feed: 2 };
+  const out: Record<string, number> = { ...s };
+  delete out.level_recoat_start_mm;
+  delete out.level_recoat_end_mm;
+  if (typeof plan.flip_spread_start_mm === "number") out.level_recoat_start_mm = plan.flip_spread_start_mm;
+  if (typeof plan.flip_spread_end_mm === "number") out.level_recoat_end_mm = plan.flip_spread_end_mm;
+  return { s: out, build: 2, feed: 1 };
+}
+
+export function stepMoves(id: string, s: Record<string, number> | null, feedOverride: number | null,
+  ax: { build: number; feed: number } = { build: 1, feed: 2 }): StepMove[] {
   if (id === "build-up") {
     const top = get(s, "part_top_mm");
     const drop = get(s, "settle_drop_mm") ?? 0;  // absent = an operator without the setting
-    const moves: StepMove[] = [{ n: 1, label: "Build piston to the top", axis: 1, mode: "abs", value: top, key: "part_top_mm" }];
+    const moves: StepMove[] = [{ n: 1, label: "Build piston to the top", axis: ax.build, mode: "abs", value: top, key: "part_top_mm" }];
     // Load the piston downward — the direction every print layer drop moves (2026-12-11 plane shift).
-    if (drop > 0) moves.push({ n: 2, label: "Settle drop — load it downward", axis: 1, mode: "abs", value: top == null ? null : top + drop, key: "settle_drop_mm" });
+    if (drop > 0) moves.push({ n: 2, label: "Settle drop — load it downward", axis: ax.build, mode: "abs", value: top == null ? null : top + drop, key: "settle_drop_mm" });
     return moves;
   }
   if (id === "open-feed") {
@@ -28,14 +42,14 @@ export function stepMoves(id: string, s: Record<string, number> | null, feedOver
     // cavity pushes the mound off the printer (2026-12-14). Keyed to the setting, not a side.
     return [
       { n: 1, label: "Recoater to start (past the feed)", axis: 4, mode: "abs", value: get(s, "level_recoat_start_mm"), key: "level_recoat_start_mm" },
-      { n: 2, label: "Feed piston down to open the cavity", axis: 2, mode: "abs", value: get(s, "feed_cavity_mm"), key: "feed_cavity_mm" },
+      { n: 2, label: "Feed piston down to open the cavity", axis: ax.feed, mode: "abs", value: get(s, "feed_cavity_mm"), key: "feed_cavity_mm" },
     ];
   }
   if (id === "level") {
     const feed = feedOverride != null && feedOverride > 0 ? feedOverride : get(s, "thick_feed_mm");
     return [
       { n: 1, label: "Recoater to start (past the feed)", axis: 4, mode: "abs", value: get(s, "level_recoat_start_mm"), key: "level_recoat_start_mm" },
-      { n: 2, label: "Feed up — supply powder", axis: 2, mode: "rel", value: feed == null ? null : -feed, key: "thick_feed_mm" },
+      { n: 2, label: "Feed up — supply powder", axis: ax.feed, mode: "rel", value: feed == null ? null : -feed, key: "thick_feed_mm" },
       { n: 3, label: "Spread across the bed", axis: 4, mode: "abs", value: get(s, "level_recoat_end_mm"), key: "level_recoat_end_mm" },
     ];
   }

@@ -345,7 +345,9 @@ class PrintSettings:
         and printhead stops must come before the flipped jet end."""
         need = ["flip_spread_start_mm", "flip_spread_end_mm", "flip_capture_mm",
                 "flip_printhead_end_mm"]
-        if self.heater_enabled:
+        if self.paper_mode:  # only the printhead moves on paper
+            need = ["flip_printhead_end_mm"]
+        elif self.heater_enabled:
             need += ["flip_heater_start_mm", "flip_heater_end_mm"]
         missing = [f for f in need if getattr(self, f) is None]
         out: list[str] = []
