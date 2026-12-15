@@ -22,7 +22,7 @@ pure `lib/ruler.ts` (pick resolution, copy) + a rebuilt `PlacementCalibration.ts
   8 grey levels (ink = 7). Agreement threshold 2 mm; width tolerance 2 mm.
 - American English in every string written (center, gray, color). JSON key `centred` unchanged.
 - Public repo: no real job names / Windows user paths in fixtures or docs.
-- Version 0.53.0 (next free minor) in `backend/pyproject.toml`, `__init__.__version__` if present,
+- Version 0.54.0 (next free minor; main took 0.53.0 meanwhile) in `backend/pyproject.toml`, `__init__.__version__` if present,
   CHANGELOG.md, `frontend/src/lib/changelog.ts`.
 - Gates: `uv run pytest -q -p no:warnings -o addopts=""`, `uv run ruff check .`,
   `uv run mypy vention_printer_interface`, `./node_modules/.bin/tsc -p tsconfig.json --noEmit`,

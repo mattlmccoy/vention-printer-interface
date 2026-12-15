@@ -37,7 +37,7 @@ export function PlacementCalibration({ status, gates, call }: { status: StatusPa
   const layout: BedLayout = st.layout ?? "standard";
   const soft = st.trigger.mode === "software";
   const single = (soft ? st.geometry.edge_gantry_mm : st.geometry.pd_to_edge_mm) != null;
-  // Older operators (before 0.53.0) don't report layouts: show the one geometry they have.
+  // Older operators (before 0.54.0) don't report layouts: show the one geometry they have.
   const layouts: Partial<NonNullable<PlacementStatus["layouts"]>> = st.layouts
     ?? { [layout]: { calibrated: single, source: st.geometry.source, saved_at: st.geometry.saved_at } };
   return (
