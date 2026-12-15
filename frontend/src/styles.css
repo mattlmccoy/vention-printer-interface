@@ -1073,3 +1073,30 @@ button.small.ghost { border-color: transparent; background: transparent; color: 
 .lim-axis { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
 .lim-name { flex: 0 0 100%; font-weight: 500; }
 .lim-f { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+
+/* ---- placement ruler (Settings › Calibration › Placement) ---- */
+.ruler-layouts { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin: 12px 0 14px; }
+.ruler-layout { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; font-size: 13px; }
+.ruler-layout.cur { border-color: var(--line-control); }
+.ruler-layout b { font: 600 12px var(--font-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--label); }
+.ruler-layout .tag { font: 11px var(--font-mono); color: var(--faint); margin-left: 6px; }
+.ruler-layout .ok, .ruler-checks .ok, .ruler-lines .ok { color: var(--live); }
+.ruler-layout .warn, .ruler-checks .warn, .ruler-lines .warn { color: var(--warn); }
+.ruler-step .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.ruler-h { margin: 0 0 10px; font: 600 12px var(--font-mono); letter-spacing: .09em; text-transform: uppercase; color: var(--label); }
+.ruler-paper { display: flex; flex-wrap: wrap; gap: 18px; align-items: center; margin: 4px 0 12px; }
+.ruler-checks { list-style: none; padding: 0; margin: 10px 0 16px; display: grid; gap: 4px; font: 13px var(--font-mono); }
+.ruler-seg { align-items: center; }
+.ruler-seg button { height: 40px; padding: 0 14px; border: 1px solid var(--line-control); background: transparent; color: var(--fg); font: 13px var(--font-mono); border-radius: var(--radius); cursor: pointer; }
+.ruler-seg button.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.ruler-seg button .v { opacity: .75; margin-left: 6px; }
+.ruler-svg { width: 100%; height: auto; display: block; cursor: crosshair; margin: 6px 0; font-family: var(--font-mono); touch-action: manipulation; }
+.ruler-nudge { justify-content: center; }
+.ruler-now { font: 600 18px var(--font-mono); min-width: 90px; text-align: center; color: var(--fg-strong); }
+.ruler-result { border-radius: 10px; padding: 12px 14px; margin: 14px 0; }
+.ruler-result.ok { background: var(--live-bg); border: 1px solid rgba(92, 255, 138, .35); }
+.ruler-result.warn { background: var(--warn-bg); border: 1px solid rgba(255, 180, 84, .45); }
+.ruler-result .big { font: 600 19px var(--font-mono); color: var(--fg-strong); }
+.ruler-lines { font: 13px var(--font-mono); color: var(--muted); margin-top: 6px; }
+.ruler-lines b { color: var(--fg-strong); }
+.ruler-wait { margin: 0 0 8px; color: var(--warn); }

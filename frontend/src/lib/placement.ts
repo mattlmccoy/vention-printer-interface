@@ -16,8 +16,22 @@ export interface PlacementPlan {
 
 export type PlacementTrigger = { mode: "software"; park_mm: number } | { mode: "sensor" };
 
+export type BedLayout = "standard" | "flipped";
+
+/** A ruler printed and waiting to be read (POST /api/placement/ruler/print). */
+export interface PendingRuler {
+  folder: string; layout: BedLayout; predicted: boolean; cylinder_diameter_mm: number;
+  image_x_meteor_mm: number; before_mm: number; printed_at: number;
+}
+
 export interface PlacementStatus {
   geometry: PlacementGeometry;
+  /** The bed layout in use, each layout's calibration, and a ruler waiting to be read. Older
+   *  operators (before 0.53.0) send none of these. */
+  layout?: BedLayout;
+  layouts?: Record<BedLayout, { calibrated: boolean; source: string | null; saved_at: number | null }>;
+  ruler?: PendingRuler | null;
+  warning?: string;
   history: { changes: Record<string, unknown>; result: PlacementGeometry }[];
   auto: boolean;
   trigger: PlacementTrigger;
@@ -35,7 +49,7 @@ export type GeometryBody =
   | { method: "jog" };
 
 /** The cylinder seen from above, scan running left to right: the bore, the part's footprint
- *  (centred across the scan), and the leading edge where the distances start. */
+ *  (centered across the scan), and the leading edge where the distances start. */
 export function diagram(dia: number, bx: number, by: number, partX: number, size = 220) {
   const pad = 14;
   const s = (size - 2 * pad) / dia;
@@ -68,7 +82,7 @@ export function placementLine(st: PlacementStatus): { text: string; tone: "ok" |
   if (cal == null) return { text: "not calibrated — Settings › Calibration › Placement", tone: "warn" };
   const p = st.plan;
   if ((p.fit_problems?.length ?? 0) > 0) return { text: p.fit_problems![0], tone: "bad" };
-  const where = `${p.centred ? "centred" : "placed"} · ${p.part_x_mm != null ? p.part_x_mm.toFixed(1) : "—"} mm in`;
+  const where = `${p.centred ? "centered" : "placed"} · ${p.part_x_mm != null ? p.part_x_mm.toFixed(1) : "—"} mm in`;
   const match = meteorMatches(st);
   if (match) return { text: `${where} · Meteor matches`, tone: "ok" };
   if (match === false && st.auto) return { text: `${where} · Image X set at print start`, tone: "ok" };

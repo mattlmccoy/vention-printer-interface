@@ -6,7 +6,7 @@ const num = (v: string) => (v.trim() === "" ? null : Number(v));
 const H3 = { font: "600 12px var(--font-mono)", letterSpacing: ".09em", textTransform: "uppercase", color: "var(--label)" } as const;
 
 /** Print › the selected job: ONE line saying where its part sits in the cylinder and whether
- *  Meteor's Image X is in step (placementLine); the per-job controls (move the part, centre it,
+ *  Meteor's Image X is in step (placementLine); the per-job controls (move the part, center it,
  *  set Image X now, the diagram) open under "change for this job". The one-time calibration lives
  *  in Settings › Calibration › Placement (moved there 2026-12-10). Changes to Meteor ask first. */
 export function PlacementCard({ disabled }: { disabled?: boolean }) {
@@ -70,7 +70,7 @@ export function PlacementCard({ disabled }: { disabled?: boolean }) {
             <button type="button" className="mtr-btn" disabled={disabled || busy || num(partX) == null}
               onClick={() => { run(api.placementJob(num(partX))); setPartX(""); }}>Set</button>
             <button type="button" className="mtr-btn ghost" disabled={disabled || busy || p.centred}
-              onClick={() => run(api.placementJob(null))}>Centre</button>
+              onClick={() => run(api.placementJob(null))}>Center</button>
           </div>
           <div className="mtr-note">
             {p.centred ? "Centred" : "Placed"}: {p.part_x_mm?.toFixed(2)} mm in · page {p.bbox_x_mm?.toFixed(1)} × {p.bbox_y_mm?.toFixed(1)} mm · cylinder Ø{p.cylinder_diameter_mm.toFixed(1)} mm
