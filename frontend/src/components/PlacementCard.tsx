@@ -41,8 +41,8 @@ export function PlacementCard({ disabled }: { disabled?: boolean }) {
       <div className="row" style={{ justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
         <span className="row" style={{ gap: 10 }}><span style={H3}>Placement</span>
           <span className={`plc-line ${line.tone}`} data-testid="placement-line">{line.text}</span></span>
-        <span className="mtr-note" title="Set in MetIndustrial (Setup › X/Y Axis). VPI reads these and never changes them.">
-          Meteor Image X {st.meteor.x_mm != null ? fmtImageX(st.meteor.x_mm) : "—"} · Y {st.meteor.y ?? "—"} <span className="muted">(MetIndustrial)</span>
+        <span className="mtr-note" title="VPI sets Image X for each job at print start (Y stays as set in MetIndustrial).">
+          Meteor Image X {st.meteor.x_mm != null ? fmtImageX(st.meteor.x_mm) : "—"} · Y {st.meteor.y ?? "—"} <span className="muted">(VPI sets X for each job at print start)</span>
         </span>
       </div>
 
@@ -76,18 +76,18 @@ export function PlacementCard({ disabled }: { disabled?: boolean }) {
           {fitBad && <ul className="enc-problems" style={{ color: "var(--err)" }}>{p.fit_problems!.map((x) => <li key={x}>{x}</li>)}</ul>}
           {(p.warnings?.length ?? 0) > 0 && <ul className="enc-problems">{p.warnings!.map((x) => <li key={x}>{x}</li>)}</ul>}
           <div className="enc-grid" style={{ margin: 0 }}>
-            <div className="mtr-stat"><span className="k">Image X that centers this job</span>
+            <div className="mtr-stat"><span className="k">Image X for this job (set at print start)</span>
               <span className="v">{fmtImageX(ix?.meteor_mm)}<small>{ix ? `${p.origin_to_edge_mm?.toFixed(2)} (${soft ? "park → edge" : "PD → edge"}) + ${p.part_x_mm?.toFixed(2)} mm${ix.scale_ppm ? ` · encoder ${ix.scale_ppm >= 0 ? "+" : ""}${ix.scale_ppm.toFixed(0)} ppm` : ""}` : p.problems.join("; ")}</small></span></div>
             <div className="mtr-stat"><span className="k">Meteor now</span>
               <span className="v" style={match === false ? { color: "var(--warn)" } : match ? { color: "var(--live)" } : undefined}>
                 {st.meteor.x_mm != null ? fmtImageX(st.meteor.x_mm) : "—"}
-                <small>{st.meteor.error ?? (match ? "matches this job" : fitBad ? "the part doesn't fit as planned" : match === false ? "different — set it in MetIndustrial to place this job as planned" : "")}</small></span></div>
+                <small>{st.meteor.error ?? (match ? "matches this job" : fitBad ? "the page overhangs the bore (blank margin) — still set at print start" : match === false ? "set for this job at print start" : "")}</small></span></div>
           </div>
         </div>
       </div>
 
       </details>
-      {calValue == null && <div className="hint" style={{ marginTop: 6 }}>Calibrate it once in <b>Settings › Calibration › Placement in the cylinder</b>; until then the job prints wherever Meteor's Image X puts it.</div>}
+      {calValue == null && <div className="hint" style={{ marginTop: 6 }}>Calibrate it once in <b>Settings › Calibration › Placement in the cylinder</b>; until then the job prints at Meteor's current Image X.</div>}
       {msg && <div className="mtr-result">{msg}</div>}
     </div>
   );

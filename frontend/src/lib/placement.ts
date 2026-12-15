@@ -74,21 +74,17 @@ export function meteorMatches(st: PlacementStatus): boolean | null {
 }
 
 
-/** The one line Print shows for the job's placement: where the part LANDS with Meteor's own
- *  Image X (set in MetIndustrial; VPI never writes it, 2026-12-15), against where it should be,
- *  and the Image X that would put it there. */
+/** The one line Print shows for the job's placement: where the part goes and the Image X VPI sets
+ *  for it at print start (automatic once calibrated, Matt 2026-12-15). A page wider than the
+ *  bore only warns: it is blank margin around a smaller part. */
 export function placementLine(st: PlacementStatus): { text: string; tone: "ok" | "warn" | "bad" } {
   const soft = st.trigger.mode === "software";
   const cal = soft ? st.geometry.edge_gantry_mm : st.geometry.pd_to_edge_mm;
-  if (cal == null) return { text: "not calibrated — Settings › Calibration › Placement", tone: "warn" };
+  if (cal == null) return { text: "not calibrated — prints at Meteor's current Image X · Settings › Calibration › Placement", tone: "warn" };
   const p = st.plan;
-  if ((p.fit_problems?.length ?? 0) > 0) return { text: p.fit_problems![0], tone: "bad" };
-  const kind = p.centred ? "centered" : "placed";
-  const want = p.part_x_mm, ix = p.image_x, have = st.meteor.x_mm;
-  if (want == null || ix == null || have == null) return { text: `${kind} · ${want != null ? want.toFixed(1) : "—"} mm in`, tone: "ok" };
-  // Meteor's Image X counts encoder pixels; true mm = meteor mm × (1 + scale)
-  const landed = want + have * (1 + (ix.scale_ppm ?? 0) * 1e-6) - ix.true_mm;
-  const off = landed - want;
-  if (Math.abs(off) < 0.5) return { text: `${kind} · lands ${landed.toFixed(1)} mm in, as planned`, tone: "ok" };
-  return { text: `${kind} · lands ${landed.toFixed(1)} mm in, ${Math.abs(off).toFixed(1)} mm ${off > 0 ? "late" : "early"} — Image X ${fmtImageX(ix.meteor_mm)} in MetIndustrial would put it there`, tone: "warn" };
+  const where = `${p.centred ? "centered" : "placed"} · ${p.part_x_mm != null ? p.part_x_mm.toFixed(1) : "—"} mm in`;
+  const ix = p.image_x ? ` · Image X ${fmtImageX(p.image_x.meteor_mm)} (set at print start)` : "";
+  const fit = p.fit_problems?.[0];
+  if (fit) return { text: `${where}${ix} · page overhangs the bore: ${fit}`, tone: "warn" };
+  return { text: `${where}${ix}`, tone: "ok" };
 }

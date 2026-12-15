@@ -144,11 +144,36 @@ def test_scale_correction_is_in_the_computed_image_x(rig: Rig) -> None:
     assert d["plan"]["image_x"]["meteor_mm"] == pytest.approx(325.0 / 1.001, abs=0.01)
 
 
-def test_print_start_never_writes_image_x_even_if_auto_was_saved_on(rig: Rig) -> None:
-    rig.c.post("/api/placement/geometry", json={"method": "manual", "pd_to_edge_mm": 315.0})
-    pl.save_placement(rig.folder, {"auto": True, "jobs": {}})  # saved by 0.58-0.62
-    assert rig.apply_for_print() is None
+def test_print_start_sets_image_x_for_each_job_once_calibrated(rig: Rig) -> None:
+    # Matt 2026-12-15: center every job automatically — VPI sets Image X at each print start
+    assert rig.apply_for_print() is None  # not calibrated: Meteor's value is left alone
     assert rig.client.image_positions == "355.00,0"
+    rig.c.post("/api/placement/geometry", json={"method": "manual", "pd_to_edge_mm": 315.0})
+    done = rig.apply_for_print()
+    plan = rig.c.get("/api/placement").json()["plan"]
+    assert done is not None and done["reason"] == "print start"
+    assert rig.client.image_positions == f"{plan['image_x']['meteor_mm']:.2f},0"
+    assert plan["image_x"]["meteor_mm"] == pytest.approx(
+        315.0 + plan["default_part_x_mm"], abs=0.01)
+
+
+def test_a_page_wider_than_the_bore_still_prints_centered(rig: Rig) -> None:
+    # the GT logo: a 110 mm page around a 34 mm part — the page overflowing the bore is a warning
+    rig.c.post("/api/placement/geometry", json={"method": "manual", "pd_to_edge_mm": 315.0})
+    rig.c.put("/api/placement/settings", json={"cylinder_diameter_mm": 50.0})
+    assert rig.c.get("/api/placement").json()["plan"]["fit_problems"]
+    assert rig.apply_for_print() is not None
+
+
+def test_meteor_refusing_the_image_x_refuses_the_print_start(rig: Rig) -> None:
+    rig.c.post("/api/placement/geometry", json={"method": "manual", "pd_to_edge_mm": 315.0})
+    rig.client.refuse = "CommandUnavailable"
+    with pytest.raises(HTTPException) as ei:
+        rig.apply_for_print()
+    assert ei.value.status_code == 409 and "Setup window" in str(ei.value.detail)
+    rig.client.refuse = None
+    rig.meteor = None  # no Meteor on this operator: nothing to set
+    assert rig.apply_for_print() is None
 
 
 def test_guards(rig: Rig) -> None:
@@ -246,11 +271,11 @@ def test_ruler_prints_at_meteors_own_image_x_even_when_calibrated(rig: Rig) -> N
     assert extra["ruler"]["folder"] == r["folder"]
 
 
-def test_vpi_never_writes_meteors_image_x(rig: Rig) -> None:
+def test_no_manual_image_x_button_or_switch(rig: Rig) -> None:
+    # Image X is set automatically at print start; there is nothing to press or turn on
     rig.c.post("/api/placement/geometry", json={"method": "manual", "pd_to_edge_mm": 300.0})
     assert rig.c.post("/api/placement/apply").status_code == 410
     assert rig.c.put("/api/placement/settings", json={"auto": True}).status_code == 410
-    assert rig.apply_for_print() is None
     assert rig.client.image_positions == "355.00,0"
 
 
