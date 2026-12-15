@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { landsText, nearestTick, resolvePick } from "./ruler.ts";
+import { landsText, nearestTick, resolvePick, rulerPrintProblem } from "./ruler.ts";
 
 const D = 99.2;
 
@@ -59,4 +59,14 @@ test("taps snap to the nearest 1 mm tick, inside the ruler", () => {
   assert.equal(nearestTick(-2.6), -3);
   assert.equal(nearestTick(80.6), 80);
   assert.equal(nearestTick(-95), -80);
+});
+
+// Lab 2026-12-15: the ruler's print faulted at the spit (head never moved) and step 2 still said
+// "read the ruler" — a failed print must say so instead.
+test("a ruler print that faulted or was aborted is reported, with the reason", () => {
+  assert.equal(rulerPrintProblem("fault", "printhead at 3.10 mm, spittoon at 0.00 +/- 2.0 mm -- refusing to spit onto the bed"),
+    "The ruler didn't print: printhead at 3.10 mm, spittoon at 0.00 +/- 2.0 mm -- refusing to spit onto the bed");
+  assert.equal(rulerPrintProblem("aborted", ""), "The ruler didn't print: the print was stopped");
+  assert.equal(rulerPrintProblem("done", ""), null);
+  assert.equal(rulerPrintProblem("running", ""), null);
 });

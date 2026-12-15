@@ -5,6 +5,7 @@ import type { BedLayout, PlacementStatus } from "../lib/placement.ts";
 import type { StatusPayload } from "../lib/telemetry.ts";
 import { PlacementOtherWays } from "./PlacementOtherWays.tsx";
 import { LAYOUT_NAME, RulerPaperStep, RulerPickStep } from "./RulerSteps.tsx";
+import { rulerPrintProblem } from "../lib/ruler.ts";
 import type { Call } from "./views/types.ts";
 
 const day = (t: number | null) => (t == null ? "" : new Date(t * 1000).toLocaleDateString(undefined, { month: "short", day: "numeric" }));
@@ -35,6 +36,7 @@ export function PlacementCalibration({ status, gates, call }: { status: StatusPa
   if (st.ruler) {
     const lay = st.ruler.layout;
     return <RulerPickStep st={st} printing={printing}
+      problem={rulerPrintProblem(status?.print.state ?? "", status?.print.reason ?? "")}
       onDone={(r, saved) => { apply(r); setPaper(false); setMsg(r.warning ?? (saved ? `Saved for the ${LAYOUT_NAME[lay]}.` : "Canceled. Nothing was saved.")); }}
       onReprint={() => { gen.current += 1; setPaper(true); load(); }} />;
   }

@@ -51,3 +51,10 @@ export function nearestTick(x: number): number {
 }
 
 export const fmtTick = (v: number | null) => (v == null ? "—" : v > 0 ? `+${v}` : v < 0 ? `−${Math.abs(v)}` : "0");
+
+/** While a ruler waits to be read, a faulted or stopped print can only be the ruler's own: say so
+ *  (with the operator's reason) instead of asking to read a blank page. */
+export function rulerPrintProblem(state: string, reason: string): string | null {
+  if (state !== "fault" && state !== "aborted") return null;
+  return `The ruler didn't print: ${reason.trim() || "the print was stopped"}`;
+}
