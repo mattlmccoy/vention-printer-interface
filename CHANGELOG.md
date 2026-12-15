@@ -38,6 +38,10 @@ corresponds to a tagged merge to `main`.
   accuracy and the primed-bed capture follow the build/feed roles; piston max values swap with
   them. The Print page shows a FLIPPED BED badge. Standard printing is unchanged.
 
+### Fixed
+- A paper print's layer counter counted precoat and postcoat layers that paper mode never prints
+  ("layer 1/4" for a one-layer ruler). It now counts only the printing layers.
+
 ## v0.53.0 — 2026-12-14
 
 ### Fixed

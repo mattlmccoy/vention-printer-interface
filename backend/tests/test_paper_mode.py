@@ -102,3 +102,16 @@ def test_a_paper_print_leaves_the_primed_bed_unused(client: TestClient) -> None:
     client.post("/api/print/abort")
     assert client.put("/api/print-settings", json={**PLAN, "paper_mode": False}).status_code == 200
     assert client.get("/api/primed").json()["status"]["state"] == "ready"
+
+
+def test_a_paper_print_counts_only_its_printing_layers(client: TestClient) -> None:
+    """Paper mode prints only the printing layers, so the layer counter (layer n of N) must not
+    count precoats or postcoats it never runs."""
+    _connect_arm(client)
+    precoat = {**PLAN.get("thin_precoat", {}), "n_layers": 2}
+    body = {**PLAN, "paper_mode": True, "thin_precoat": precoat}
+    assert client.put("/api/print-settings", json=body).status_code == 200
+    plan = PrintSettings.from_dict(client.get("/api/print-settings").json()["plan"])
+    assert plan.total_layers > plan.printing.n_layers  # the bug needs precoat/postcoat layers
+    assert client.post("/api/print/start", json={}).status_code == 200
+    assert client.get("/api/status").json()["print"]["n_layers"] == plan.printing.n_layers
