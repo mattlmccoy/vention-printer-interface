@@ -238,6 +238,7 @@ export function PrintConfigurator({ status, gates, call, onStarted, ep }: {
                 )}
                 {!running && paper && <div className="hint" data-testid="paper-mode-note">Paper mode · only the printhead moves · {plan.printing.n_layers} printing layer{plan.printing.n_layers === 1 ? "" : "s"}, no precoats, no powder</div>}
                 {!running && !paper && (() => { const l = feedBudgetLine(budget); return <div className={BUDGET_LINE_CLASS[l.tone]} data-tip="Feed powder this print consumes (feed per layer × layers) vs. the powder column in the feed piston now.">powder · {l.text}</div>; })()}
+                {plan?.bed_layout === "flipped" && <div className="warnline flipped-badge" data-tip="Bed layout is flipped (Routine parameters › bed layout): the left cylinder builds, the middle one feeds, the recoater spreads right to left.">FLIPPED BED — build on motor 2 (left cylinder)</div>}
                 {!running && ratioWarnings.map((w) => <div key={w} className="warnline" data-tip="Each layer the feed must supply clearly more powder than the build drops: at 1:1 the blade's carry-over leaves the build short.">feed · {w}</div>)}
                 {!running && flow.startMode !== "go" && flow.steps[1].state === "current" && (
                   <div className={flow.startMode === "blocked" ? "errline" : "warnline"} style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>

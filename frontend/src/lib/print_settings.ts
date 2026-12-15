@@ -1,4 +1,5 @@
 import { cleanNum } from "./format.ts";
+import { flippedLayers } from "./flipped_compile.ts";
 /** Mirror of backend/vention_printer_interface/control/print_settings.py: the same plan shape, the
  *  same defaults (V1.py constants) and the same step order, so the UI can preview a print_settings and
  *  show the printability verdict before asking the operator. The backend is the authority. */
@@ -91,7 +92,24 @@ export interface PrintSettings {
   capture_stages_enabled: string[]; // which stages to capture when capture_stages is on (subset of CAPTURE_STAGES)
   capture_recoater_mm: number; // overhead science cam: recoater pose to center it over the bed (0 = fixed cam)
   capture_settle_s: number; // dwell after moving to the capture pose before the shot
+  // Bed layout (spec 2026-12-14-flipped-bed-design.md): "flipped" = motor 2 (left) builds, motor 1
+  // feeds, spread right -> left, jet only over the left cylinder. flip_* are measured by jogging.
+  bed_layout: string;
+  flip_spread_start_mm: number | null;
+  flip_spread_end_mm: number | null;
+  flip_capture_mm: number | null;
+  flip_printhead_end_mm: number | null;
+  flip_heater_start_mm: number | null;
+  flip_heater_end_mm: number | null;
+  flip_reseat_before_jet: boolean;
 }
+
+/** (build_axis, feed_axis): standard [1, 2]; flipped [2, 1] — the left cylinder builds. */
+export function roles(p: Pick<PrintSettings, "bed_layout">): [number, number] {
+  return p.bed_layout === "flipped" ? [FEED, PART] : [PART, FEED];
+}
+/** Recoater hard cap requested for camera moves; the operator clamps it to its limit. */
+export const CAMERA_TRAVEL_SPEED = 400;
 
 /** The three per-layer capture stages, in the canonical order the backend emits them. */
 export const CAPTURE_STAGES = ["pre_jet", "post_jet", "post_heat"] as const;
@@ -135,6 +153,8 @@ export const DEFAULT_PLAN: PrintSettings = {
   heater_enabled: false, settle_s: 1, feed_backlash_mm: 0, feed_clear_mm: 0.5, build_backlash_mm: 0, absolute_layer_seat: false, feed_fast_speed: 5, feed_fast_accel: 30,
   capture_stages: false, capture_stages_enabled: ["pre_jet", "post_jet", "post_heat"],
   capture_recoater_mm: 0, capture_settle_s: 0.5,
+  bed_layout: "standard", flip_spread_start_mm: null, flip_spread_end_mm: null, flip_capture_mm: null,
+  flip_printhead_end_mm: null, flip_heater_start_mm: null, flip_heater_end_mm: null, flip_reseat_before_jet: false,
 };
 
 export type StepKind = "hold" | "home" | "set_speed" | "set_accel" | "move_abs" | "move_rel" | "seat_part" | "wait" | "dwell" | "await_capture" | "heater" | "mark"
@@ -189,8 +209,10 @@ export function validate(p: PrintSettings, travelMax: Record<number, number> = {
   if (total > p.feed_end_mm)
     reasons.push(`total thickness ${total.toFixed(1)} mm exceeds feed travel ${p.feed_end_mm.toFixed(1)} mm (V1.py printability check)`);
   const deepestPart = Math.max(total, p.part_max_mm);
-  if (deepestPart > p.build_piston_max_mm)
-    reasons.push(`build reaches ${deepestPart.toFixed(1)} mm but the build piston's max travel is ${p.build_piston_max_mm.toFixed(1)} mm from home — it stops there, so the part would not finish (silent under-build)`);
+  // Piston max fields are per MOTOR (build_piston_max_mm = motor 1); flipping swaps the roles.
+  const buildMax = p.bed_layout === "flipped" ? p.feed_piston_max_mm : p.build_piston_max_mm;
+  if (deepestPart > buildMax)
+    reasons.push(`build reaches ${deepestPart.toFixed(1)} mm but the build piston's max travel is ${buildMax.toFixed(1)} mm from home — it stops there, so the part would not finish (silent under-build)`);
   for (const ph of PHASES) if (p[ph].n_layers > 0 && p[ph].layer_thickness_mm <= 0) reasons.push(`${ph}.layer_thickness_mm must be > 0 when n_layers > 0`);
   const positions: Array<[string, number, number]> = [
     ["feed_end_mm", FEED, p.feed_end_mm], ["recoater_home_mm", RECOATER, p.recoater_home_mm],
@@ -209,8 +231,20 @@ export function validate(p: PrintSettings, travelMax: Record<number, number> = {
     if (!p.meteor_control) reasons.push("jetting on the return pass needs Meteor control");
     if (p.n_jet_passes < 2 || p.n_jet_passes % 2) reasons.push("jetting on the return pass needs an even number of jet passes (page 1 out, page 2 back)");
   }
-  if (p.meteor_control && p.meteor_trigger === "force_pd" && pdParkPosition(p) >= p.printhead_end_mm)
-    reasons.push(`the software-PD park (${pdParkPosition(p)} mm) must be before the end of the jet pass (${p.printhead_end_mm} mm): the image is counted from there`);
+  let jetEnd = p.printhead_end_mm;
+  if (p.bed_layout === "flipped") {
+    const need = ["flip_spread_start_mm", "flip_spread_end_mm", "flip_capture_mm", "flip_printhead_end_mm"]
+      .concat(p.heater_enabled ? ["flip_heater_start_mm", "flip_heater_end_mm"] : []) as (keyof PrintSettings)[];
+    const missing = need.filter((f) => p[f] == null);
+    if (missing.length) reasons.push(`flipped bed: measure these positions first (jog the axis, then set it): ${missing.join(", ")}`);
+    if (p.flip_printhead_end_mm != null) {
+      jetEnd = p.flip_printhead_end_mm;
+      if (p.n_jet_passes > 1 && p.printhead_multipass_return_mm >= jetEnd)
+        reasons.push(`flipped bed: the multipass return (${p.printhead_multipass_return_mm} mm) must be before the flipped jet end (flip_printhead_end_mm ${jetEnd})`);
+    }
+  }
+  if (p.meteor_control && p.meteor_trigger === "force_pd" && pdParkPosition(p) >= jetEnd)
+    reasons.push(`the software-PD park (${pdParkPosition(p)} mm) must be before the end of the jet pass (${jetEnd} mm): the image is counted from there`);
   return reasons;
 }
 
@@ -317,7 +351,10 @@ function compilePaper(plan: PrintSettings): Step[] {
 }
 
 export function compilePrint(plan: PrintSettings): Step[] {
-  if (plan.paper_mode) return compilePaper(plan);
+  if (plan.paper_mode) {
+    return compilePaper(plan.bed_layout === "flipped" && plan.flip_printhead_end_mm != null
+      ? { ...plan, printhead_end_mm: plan.flip_printhead_end_mm } : plan);
+  }
   const out: Step[] = [];
   let height = 0;
   const add = (phase: string, layer: number, kind: StepKind, axis: number | null = null, value: number | null = null, label = "") =>
@@ -329,10 +366,11 @@ export function compilePrint(plan: PrintSettings): Step[] {
   add("setup", 0, "home", RECOATER);
   add("setup", 0, "wait");
   const base = plan.thin_precoat; // a representative base profile for all four axes
-  add("setup", 0, "set_speed", PART, base.part_speed);
-  add("setup", 0, "set_accel", PART, base.part_accel);
-  add("setup", 0, "set_speed", FEED, base.feed_speed);
-  add("setup", 0, "set_accel", FEED, base.feed_accel);
+  const [buildAxis, feedAxis] = roles(plan);
+  add("setup", 0, "set_speed", buildAxis, base.part_speed);
+  add("setup", 0, "set_accel", buildAxis, base.part_accel);
+  add("setup", 0, "set_speed", feedAxis, base.feed_speed);
+  add("setup", 0, "set_accel", feedAxis, base.feed_accel);
   add("setup", 0, "set_speed", RECOATER, base.recoater_speed);
   add("setup", 0, "set_accel", RECOATER, base.recoater_accel);
   add("setup", 0, "set_speed", PRINTHEAD, base.printhead_speed);
@@ -340,6 +378,7 @@ export function compilePrint(plan: PrintSettings): Step[] {
   // No printhead park: after homing it stays home (5). Parking it mid-bed (250) would sit it right
   // in the recoater's spread path and block coating. The pistons stay at the primed bed.
   if (plan.meteor_control) add("setup", 0, "meteor_arm", null, null, "queue job on Meteor");
+  if (plan.bed_layout === "flipped") return flippedLayers(out, plan, (h) => { height = h; }, add, jetPasses);
 
   let feedPos = plan.feed_end_mm; // running feed column top; drops by each feed advance
   let layerNo = 0;

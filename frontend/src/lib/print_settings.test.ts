@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CAPTURE_STAGES, DEFAULT_PLAN, compilePrint, feedRatioLabel, feedRatioWarnings, describeStep, multipassMismatch, spitScheduleLabel, toggleCaptureStage, totalLayers, totalThickness, validate } from "./print_settings.ts";
+import { CAMERA_TRAVEL_SPEED, CAPTURE_STAGES, DEFAULT_PLAN, compilePrint, feedRatioLabel, feedRatioWarnings, roles, describeStep, multipassMismatch, spitScheduleLabel, toggleCaptureStage, totalLayers, totalThickness, validate } from "./print_settings.ts";
 
 test("multipassMismatch warns only when the slicer declared a factor the print doesn't match", () => {
   assert.equal(multipassMismatch(3, 1), true);
@@ -311,4 +311,72 @@ test("each feed field names its ratio to the drop it feeds", () => {
   assert.equal(feedRatioLabel(0.5, 0.1), "5× the 0.1 mm drop");
   assert.equal(feedRatioLabel(0.4, 0.4), "1× the 0.4 mm drop — too little, feed ≥ 0.8");
   assert.equal(feedRatioLabel(0.4, 0), ""); // no drop, nothing to compare
+});
+
+// ---- flipped bed layout (mirrors backend tests/test_flipped_bed.py) ----------------------------
+const FLIP_POS = { flip_spread_start_mm: 250, flip_spread_end_mm: 960, flip_capture_mm: 860, flip_printhead_end_mm: 400 };
+const flippedPlan = (nPrint = 2, extra: Partial<typeof DEFAULT_PLAN> = {}) => ({
+  ...DEFAULT_PLAN, ...FLIP_POS, bed_layout: "flipped", heater_enabled: false, capture_stages: false, postcoat_enabled: false,
+  thin_precoat: { ...DEFAULT_PLAN.thin_precoat, n_layers: 0 },
+  printing: { ...DEFAULT_PLAN.printing, n_layers: nPrint, layer_thickness_mm: 0.1, feed_thickness_mm: 0.3 },
+  ...extra,
+});
+const ks = (p: typeof DEFAULT_PLAN) => compilePrint(p).map((s) => [s.kind, s.axis, s.value] as [string, number | null, number | null]);
+
+test("flipped: roles swap and the build (motor 2) only drops, the feed (motor 1) only rises", () => {
+  assert.deepEqual(roles(DEFAULT_PLAN), [1, 2]);
+  assert.deepEqual(roles(flippedPlan()), [2, 1]);
+  const k = ks(flippedPlan());
+  const build = k.filter((x) => x[0] === "move_rel" && x[1] === 2);
+  const feed = k.filter((x) => x[0] === "move_rel" && x[1] === 1);
+  assert.ok(build.length > 0 && build.every((x) => (x[2] ?? 0) > 0));
+  assert.ok(feed.length > 0 && feed.every((x) => (x[2] ?? 0) < 0));
+});
+
+test("flipped: layer order is start, feed up, spread, drop, then return with the jet", () => {
+  const p = flippedPlan();
+  const k = compilePrint(p).filter((s) => s.layer === 2).map((s) => [s.kind, s.axis, s.value]);
+  const idx = (t: unknown[]) => k.findIndex((x) => JSON.stringify(x) === JSON.stringify(t));
+  const start = idx(["move_abs", 4, 250]), spread = idx(["move_abs", 4, 960]), back = idx(["move_abs", 4, p.recoater_home_mm]);
+  const feedUp = k.findIndex((x) => x[0] === "move_rel" && x[1] === 1);
+  const drop = k.findIndex((x) => x[0] === "move_rel" && x[1] === 2);
+  assert.ok(start < feedUp && feedUp < spread && spread < drop && drop < back);
+  assert.deepEqual(k[back + 1], ["move_abs", 3, 400]);
+  assert.ok(!ks(p).some((x) => x[0] === "move_abs" && x[1] === 3 && x[2] === 900));
+});
+
+test("flipped: total descent is every layer plus one, the first drop before the first spread", () => {
+  const p = flippedPlan(3, { thin_precoat: { ...DEFAULT_PLAN.thin_precoat, n_layers: 2, layer_thickness_mm: 0.2, feed_thickness_mm: 0.6 } });
+  const k = ks(p);
+  const sum = k.filter((x) => x[0] === "move_rel" && x[1] === 2).reduce((a, x) => a + (x[2] ?? 0), 0);
+  assert.ok(Math.abs(sum - 0.8) < 1e-9);
+  assert.ok(k.findIndex((x) => x[0] === "move_rel" && x[1] === 2) < k.findIndex((x) => x[0] === "move_abs" && x[1] === 4 && x[2] === 960));
+});
+
+test("flipped: captures at max recoater speed, one per printing layer, the last after the final layer", () => {
+  const p = flippedPlan(3, { capture_stages: true, capture_stages_enabled: ["post_jet"] });
+  const steps = compilePrint(p);
+  const marks = steps.filter((s) => s.label === "capture:post_jet");
+  assert.equal(marks.length, 3);
+  const lastEnd = Math.max(...steps.filter((s) => s.label === "layer_end").map((s) => s.index));
+  assert.ok(marks[2].index > lastEnd);
+  for (const m of marks) {
+    const speeds = steps.slice(0, m.index).filter((s) => s.kind === "set_speed" && s.axis === 4);
+    assert.equal(speeds[speeds.length - 1].value, CAMERA_TRAVEL_SPEED);
+  }
+});
+
+test("flipped: heater sweeps the left cylinder", () => {
+  const k = ks(flippedPlan(2, { heater_enabled: true, flip_heater_start_mm: 820, flip_heater_end_mm: 900 }));
+  assert.ok(k.some((x) => x[0] === "move_abs" && x[1] === 4 && x[2] === 820));
+  assert.ok(!k.some((x) => x[0] === "move_abs" && x[1] === 4 && x[2] === DEFAULT_PLAN.heater_start_mm));
+});
+
+test("flipped: START refused until the positions are measured; standard ignores them", () => {
+  const bare = { ...DEFAULT_PLAN, bed_layout: "flipped" };
+  const r = validate(bare).join(" ");
+  for (const f of Object.keys(FLIP_POS)) assert.match(r, new RegExp(f));
+  assert.ok(!validate(flippedPlan()).some((x) => x.includes("flip")));
+  const plain = compilePrint(DEFAULT_PLAN).map((s) => [s.kind, s.axis, s.value, s.label]);
+  assert.deepEqual(compilePrint({ ...DEFAULT_PLAN, ...FLIP_POS, flip_reseat_before_jet: true }).map((s) => [s.kind, s.axis, s.value, s.label]), plain);
 });
