@@ -211,3 +211,31 @@ def test_flipped_paper_mode_jets_only_over_the_left_cylinder() -> None:
     ks = k(compile_print(flipped_plan(paper_mode=True)))
     assert ("move_abs", PRINTHEAD, 400.0) in ks
     assert ("move_abs", PRINTHEAD, 900.0) not in ks
+
+
+# ---- Task 3: flipped priming -------------------------------------------------------------------
+
+from vention_printer_interface.control.priming import (  # noqa: E402
+    PrimingSettings,
+    compile_priming_setup,
+)
+
+
+def test_flipped_priming_raises_motor_2_and_feeds_from_motor_1() -> None:
+    s = PrimingSettings()
+    steps = compile_priming_setup(s, SafetyLimits(), flipped())
+    ks = k(steps)
+    first_piston = next(x for x in ks if x[0] in ("move_abs", "move_rel") and x[1] in (PART, FEED))
+    assert first_piston == ("move_abs", FEED, s.part_top_mm)  # build (motor 2) up first
+    assert ("move_abs", FEED, s.part_top_mm + s.settle_drop_mm) in ks  # settle drop on motor 2
+    assert ("move_abs", PART, s.feed_cavity_mm) in ks  # feed cavity opened on motor 1
+    assert ("move_abs", RECOATER, 250.0) in ks and ("move_abs", RECOATER, 960.0) in ks
+    assert ("move_abs", RECOATER, s.level_recoat_start_mm) not in ks
+    feeds = [x for x in ks if x[0] == "move_rel"]
+    assert feeds and all(x[1] == PART and (x[2] or 0) < 0 for x in feeds)
+
+
+def test_priming_without_plan_is_unchanged() -> None:
+    s = PrimingSettings()
+    assert k(compile_priming_setup(s, SafetyLimits())) == k(
+        compile_priming_setup(s, SafetyLimits(), PrintSettings()))

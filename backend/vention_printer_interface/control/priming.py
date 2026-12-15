@@ -15,7 +15,14 @@ import dataclasses
 from dataclasses import dataclass
 from typing import Any
 
-from vention_printer_interface.control.print_settings import FEED, PART, RECOATER, Step
+from vention_printer_interface.control.print_settings import (
+    FEED,
+    PART,
+    RECOATER,
+    PrintSettings,
+    Step,
+    roles,
+)
 from vention_printer_interface.control.safety import SafetyLimits
 
 MAX_THICK_PRECOATS = 20
@@ -111,50 +118,58 @@ class PrimingSettings:
         )
 
 
-def compile_priming_setup(s: PrimingSettings, limits: SafetyLimits) -> tuple[Step, ...]:
+def compile_priming_setup(s: PrimingSettings, limits: SafetyLimits,
+                          plan: PrintSettings | None = None) -> tuple[Step, ...]:
     """Position pistons -> HOLD for the powder load -> THICK PRECOATS that fill the runway and the
     part cavity. Each thick precoat spreads powder across the bed and advances the feed piston; the
     build piston NEVER moves (it stays fixed to backfill). The spread IS the leveling — there is no
     separate level step. Never homes a piston."""
     out: list[Step] = []
+    flipped = plan is not None and plan.bed_layout == "flipped"
+    build_ax, feed_ax = roles(plan) if plan is not None else (PART, FEED)
+    # Flipped: spread right -> left with the measured flipped positions (validated before START).
+    rc_start = plan.flip_spread_start_mm if flipped and plan and plan.flip_spread_start_mm \
+        is not None else s.level_recoat_start_mm
+    rc_end = plan.flip_spread_end_mm if flipped and plan and plan.flip_spread_end_mm \
+        is not None else s.level_recoat_end_mm
 
     def add(kind: str, axis: int | None = None, value: float | None = None,
             label: str = "") -> None:
         out.append(Step(len(out), "setup", 0, kind, axis, value, label, 0.0))
 
-    add("set_speed", PART, limits.clamp_speed(PART, s.part_speed))
-    add("set_accel", PART, limits.clamp_accel(PART, s.part_accel))
-    add("set_speed", FEED, limits.clamp_speed(FEED, s.feed_speed))
-    add("set_accel", FEED, limits.clamp_accel(FEED, s.feed_accel))
+    add("set_speed", build_ax, limits.clamp_speed(build_ax, s.part_speed))
+    add("set_accel", build_ax, limits.clamp_accel(build_ax, s.part_accel))
+    add("set_speed", feed_ax, limits.clamp_speed(feed_ax, s.feed_speed))
+    add("set_accel", feed_ax, limits.clamp_accel(feed_ax, s.feed_accel))
     add("set_speed", RECOATER, limits.clamp_speed(RECOATER, s.recoater_speed))
     add("set_accel", RECOATER, limits.clamp_accel(RECOATER, s.recoater_accel))
 
     # 1) Home BOTH pistons UP to 0 (flush), then drop the feed to the set cavity distance.
-    add("move_abs", PART, s.part_top_mm, "build piston up")
+    add("move_abs", build_ax, s.part_top_mm, "build piston up")
     add("wait")
     if s.settle_drop_mm > 0:  # load the piston downward, the print's drop direction
-        add("move_abs", PART, s.part_top_mm + s.settle_drop_mm, "build piston settle drop")
+        add("move_abs", build_ax, s.part_top_mm + s.settle_drop_mm, "build piston settle drop")
         add("wait")
-    add("move_abs", FEED, 0.0, "feed piston up")
+    add("move_abs", feed_ax, 0.0, "feed piston up")
     add("wait")
-    add("move_abs", FEED, s.feed_cavity_mm, "feed piston down (open powder cavity)")
+    add("move_abs", feed_ax, s.feed_cavity_mm, "feed piston down (open powder cavity)")
     add("wait")
     # 2) Park the recoater at the start (left of the feed piston) BEFORE the powder load, so it is
     # out of the way and positioned to sweep across on the first spread.
-    add("move_abs", RECOATER, s.level_recoat_start_mm, "recoater to start (left of feed)")
+    add("move_abs", RECOATER, rc_start, "recoater to start (left of feed)")
     add("wait")
     add("hold", None, None, "Load powder into the feed cavity, then Resume")
     # 3) Fill, N times, in the SAME order as the manual level step: recoater to start (past the feed
     # piston) -> feed up (raise powder ABOVE the bed BEFORE spreading) -> spread across. The build
     # piston stays FIXED (backfill); the feed advance supplies the powder; it first drops in print.
     for i in range(s.n_thick_precoats):
-        add("move_abs", RECOATER, s.level_recoat_start_mm, "recoater to start (past feed)")
+        add("move_abs", RECOATER, rc_start, "recoater to start (past feed)")
         add("wait")
         # the first coat also fills the settle drop's extra depth
         feed = s.thick_feed_mm + (s.settle_drop_mm if i == 0 else 0.0)
-        add("move_rel", FEED, -feed, "feed up — supply powder")  # build FIXED
+        add("move_rel", feed_ax, -feed, "feed up — supply powder")  # build FIXED
         add("wait")
-        add("move_abs", RECOATER, s.level_recoat_end_mm, "spread across the bed")
+        add("move_abs", RECOATER, rc_end, "spread across the bed")
         add("wait")
         add("dwell", value=s.settle_s)
     add("mark", label="priming_done")

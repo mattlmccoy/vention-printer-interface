@@ -1492,7 +1492,7 @@ def create_app(
 
     def priming_payload() -> dict[str, Any]:
         s: PrimingSettings = app.state.priming
-        steps = compile_priming_setup(s, ctrl().limits)
+        steps = compile_priming_setup(s, ctrl().limits, app.state.print_settings)
         return {
             "settings": s.to_dict(),
             "validation": s.validate(ctrl().limits),
@@ -2532,7 +2532,8 @@ def create_app(
         reasons = settings.validate(ctrl().limits)
         if reasons:
             raise HTTPException(409, "priming settings invalid: " + "; ".join(reasons))
-        guarded(printer().start_macro, "priming", compile_priming_setup(settings, ctrl().limits))
+        guarded(printer().start_macro, "priming",
+                compile_priming_setup(settings, ctrl().limits, app.state.print_settings))
         return printer().snapshot()
 
     # ---- primed bed state (piston snapshot a print starts from) ----------------------------
