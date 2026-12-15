@@ -94,22 +94,25 @@ def test_the_labels_stay_on_the_page() -> None:
 _margin = round(1 * PX)
 
 
-def test_each_ruler_gets_its_own_file_group_name(tmp_path: Path) -> None:
-    # MetPrint's hot folder groups pages by file name: two rulers both named PLACEMENTRULER made
-    # it refuse to print either (lab 2026-12-15)
+def test_the_ruler_job_is_reused_while_its_revision_is_current(tmp_path: Path) -> None:
     a = ruler.write_ruler_job(tmp_path)
+    page = next(a.glob("*.tif"))
+    stamp = page.stat().st_mtime_ns
     b = ruler.write_ruler_job(tmp_path)
-    stems = {next(d.glob("*.tif")).name.split("_Page")[0] for d in (a, b) if d.exists()}
-    assert b.exists() and len({p.name.split("_Page")[0] for p in b.glob("*.tif")}) == 1
-    assert next(b.glob("*.tif")).name.split("_Page")[0] != "PLACEMENTRULER"
-    assert next(b.glob("*.tif")).name.startswith("PLACEMENTRULER")
-    assert len(stems) == len([d for d in (a, b) if d.exists()])
+    assert b == a and next(b.glob("*.tif")).stat().st_mtime_ns == stamp  # not rewritten
+    # the name carries the revision: never the plain "PLACEMENTRULER" MetPrint saw duplicated
+    assert page.name.split("_Page")[0] == f"PLACEMENTRULER_R{ruler.RULER_REV}"
+    assert len([d for d in tmp_path.iterdir() if d.is_dir()]) == 1
 
 
-def test_a_new_ruler_clears_old_rulers_but_not_jobs(tmp_path: Path) -> None:
-    old = ruler.write_ruler_job(tmp_path)
+def test_an_old_revision_is_replaced_and_other_jobs_left_alone(tmp_path: Path) -> None:
+    old = tmp_path / "20261215_124320_PLACEMENTRULER"  # a 0.56-0.62 ruler: no revision recorded
+    old.mkdir()
+    (old / "job_info.json").write_text(json.dumps({"kind": "placement_ruler", "layer_count": 1}))
+    (old / "PLACEMENTRULER_Page1_Clr1.tif").write_bytes(b"x")
     job = tmp_path / "20261215_000000_SOMEPART"
     job.mkdir()
     (job / "job_info.json").write_text(json.dumps({"kind": "sliced", "layer_count": 1}))
     new = ruler.write_ruler_job(tmp_path)
     assert new.exists() and not old.exists() and job.exists()
+    assert json.loads((new / "job_info.json").read_text())["ruler_rev"] == ruler.RULER_REV

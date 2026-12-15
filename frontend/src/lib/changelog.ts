@@ -14,7 +14,7 @@ export const CHANGELOG: Release[] = [
     version: "0.62.0",
     date: "2026-12-15",
     changes: [
-      "The placement ruler prints every time: each ruler gets its own file name (MetPrint refused a second PLACEMENTRULER), and old ruler jobs are cleared.",
+      "The placement ruler prints every time: one ruler job per revision, reused on every print (MetPrint refused duplicate PLACEMENTRULER copies); old rulers are cleared.",
     ],
   },
   {

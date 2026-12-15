@@ -8,9 +8,9 @@ corresponds to a tagged merge to `main`.
 ### Fixed
 - **The placement ruler prints every time, not just the first time.** Every ruler wrote its page
   as `PLACEMENTRULER_Page1_Clr1.tif`; MetPrint's hot folder groups pages by file name, so from the
-  second ruler on it found several groups called PLACEMENTRULER and refused to print. Each ruler
-  now has its own name (`PLACEMENTRULER<time>`), and writing a new ruler removes the old ruler jobs
-  (only VPI's own, marked as rulers).
+  second ruler on it found several groups called PLACEMENTRULER and refused to print. Now there is
+  one ruler job per ruler revision (`PLACEMENTRULER_R2`), reused on every print; it is only
+  rewritten when the ruler drawing changes, and older rulers (VPI's own only) are removed.
 
 ## v0.61.0 — 2026-12-15
 

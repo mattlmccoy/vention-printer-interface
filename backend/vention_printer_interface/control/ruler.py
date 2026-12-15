@@ -15,8 +15,8 @@ from __future__ import annotations
 import json
 import shutil
 import time
-from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
@@ -29,6 +29,8 @@ ZERO_OFFSET_MM = 92.0  # 12 mm margin past each end, so +80's label fits and 0 i
 PAGE_MM = (2 * ZERO_OFFSET_MM, 60.0)
 JOB_NAME = "PLACEMENTRULER"
 KIND = "placement_ruler"
+# Bump when the ruler drawing changes (2 = 0.58.0: centered 0 on a 184 mm page, stored rotated).
+RULER_REV = 2
 _LINE_PX = 3
 _SHORT_MM, _MID_MM = 3.0, 6.0
 _LABEL_MM = 4.0
@@ -72,32 +74,41 @@ def ruler_levels(dpi: int = 720, ink: int = 7) -> np.ndarray:
     return np.ascontiguousarray(np.rot90(drawn, 2))  # the machine prints pages upside down
 
 
-def _clear_old_rulers(root: Path) -> None:
-    """Remove earlier ruler jobs (VPI's own, marked kind=placement_ruler) from the hot folder."""
+def _ruler_dirs(root: Path) -> list[tuple[Path, dict[str, Any]]]:
+    """VPI's own ruler jobs in ``root`` (job_info kind=placement_ruler) with their job_info."""
+    out = []
     for d in Path(root).iterdir():
         info = d / "job_info.json"
-        if not (d.is_dir() and info.is_file()):
-            continue
-        try:
-            if json.loads(info.read_text()).get("kind") == KIND:
-                shutil.rmtree(d)
-        except (OSError, ValueError):
-            continue  # not ours to judge, or busy: leave it
+        if d.is_dir() and info.is_file():
+            try:
+                ji = json.loads(info.read_text())
+            except (OSError, ValueError):
+                continue
+            if ji.get("kind") == KIND:
+                out.append((d, ji))
+    return out
 
 
 def write_ruler_job(root: Path, *, dpi: int = 720, bpp: int = 4, grey_levels: int = 8) -> Path:
-    """A ruler job folder in ``root`` (the hot folder), shaped like a sliced job. Each ruler gets
-    its own page-file name: MetPrint's hot folder groups pages by file name and refuses to print
-    when two groups share one (lab 2026-12-15), so earlier rulers are also cleared."""
-    _clear_old_rulers(Path(root))
-    now = datetime.now()
-    name = f"{JOB_NAME}{now:%m%d%H%M%S}{now.microsecond // 1000:03d}"
-    d = Path(root) / f"{now:%Y%m%d_%H%M%S}_{name}"
+    """The ruler job folder in ``root`` (the hot folder), shaped like a sliced job. The ruler page
+    never changes within a revision, so an existing current one is reused; only a new revision
+    (or another dpi/bpp/grey) writes a new one, and older rulers are removed. One stable name per
+    revision: MetPrint's hot folder groups pages by file name and refuses to print when two
+    groups share one (lab 2026-12-15)."""
+    name = f"{JOB_NAME}_R{RULER_REV}"
+    want = {"ruler_rev": RULER_REV, "dpi": dpi, "bpp": bpp, "grey_levels": grey_levels}
+    for d, ji in _ruler_dirs(Path(root)):
+        current = all(ji.get(k) == v for k, v in want.items())
+        if current and (d / f"{name}_Page1_Clr1.tif").is_file():
+            return d
+        shutil.rmtree(d, ignore_errors=True)
+    d = Path(root) / f"{time.strftime('%Y%m%d_%H%M%S')}_{name}"
     d.mkdir(parents=True, exist_ok=False)
     levels = ruler_levels(dpi, grey_levels - 1)
     write_levels_tiff(d / f"{name}_Page1_Clr1.tif", levels, bpp=bpp, dpi=dpi)
     (d / "job_info.json").write_text(json.dumps({
         "generated_by": "VPI placement ruler", "job_name": name, "kind": KIND,
+        "ruler_rev": RULER_REV,
         "layer_count": 1, "tiff_count": 1, "dpi": dpi, "bpp": bpp, "grey_levels": grey_levels,
         "bbox_mm": {"x_mm": PAGE_MM[0], "y_mm": PAGE_MM[1], "z_mm": 0.1},
         "height_mm": 0.1, "layer_height_mm": 0.1, "compression": "none", "color_plane": 1,
