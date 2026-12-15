@@ -278,6 +278,17 @@ def _run_was_jumped(run: Path) -> bool:
     return any(e.get("label") == "print_seeked" for e in events if isinstance(events, list))
 
 
+def part_axis_for(run: Path) -> int:
+    """The build piston's motor for this run: 2 when its plan (metadata.json
+    experiment.print_settings) used the flipped bed layout, else 1 (also when unreadable)."""
+    try:
+        meta = json.loads((run / "metadata.json").read_text())
+        layout = meta["experiment"]["print_settings"].get("bed_layout")
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return 1
+    return 2 if layout == "flipped" else 1
+
+
 def _write_layer_accuracy(run: Path) -> None:
     """Write layer_accuracy.csv from the just-closed telemetry.csv + layers.csv (build-piston)."""
     rows = layer_accuracy_rows(
@@ -285,6 +296,7 @@ def _write_layer_accuracy(run: Path) -> None:
         _read_csv_rows(run / "layers.csv"),
         layer_start_ts=_layer_start_timestamps(run),
         jumped=_run_was_jumped(run),
+        part_axis=part_axis_for(run),
     )
     with (run / "layer_accuracy.csv").open("w", newline="") as f:
         writer = csv.writer(f)

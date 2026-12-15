@@ -67,6 +67,13 @@ def save_primed(root: Path, state: PrimedState) -> None:
     (root / STATE_NAME).write_text(json.dumps(state.to_dict(), indent=2))
 
 
+def primed_positions(positions: dict[str, float], plan: PrintSettings) -> tuple[float, float]:
+    """(part_mm, feed_mm) from telemetry positions, by the plan's build/feed roles."""
+    from vention_printer_interface.control.print_settings import roles
+    build_axis, feed_axis = roles(plan)
+    return float(positions[str(build_axis)]), float(positions[str(feed_axis)])
+
+
 def plan_fingerprint(plan: PrintSettings) -> str:
     """A short hash of the plan fields that decide how much powder the bed and feed need:
     per-phase layer count / layer thickness / feed thickness, and whether the postcoat runs.

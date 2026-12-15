@@ -130,6 +130,7 @@ from vention_printer_interface.control.primed_state import (
     PrimedState,
     load_primed,
     plan_fingerprint,
+    primed_positions,
     primed_status,
     save_primed,
 )
@@ -141,6 +142,7 @@ from vention_printer_interface.control.print_settings import (
     PrintSettings,
     compile_print,
     estimate_duration_s,
+    roles,
 )
 from vention_printer_interface.control.print_settings_store import (
     load_print_settings,
@@ -1986,7 +1988,7 @@ def create_app(
         Returns the verified feed position to compile from (so the exhaustion guard counts down
         from the REAL powder column), or None when it can't be verified and the operator accepted.
         """
-        feed_mm, why = live_feed_available_mm(ctrl().snapshot())
+        feed_mm, why = live_feed_available_mm(ctrl().snapshot(), roles(plan)[1])
         if accept_risk:
             return feed_mm
         if feed_mm is None:
@@ -2008,7 +2010,8 @@ def create_app(
 
     @app.get("/api/print/feed-budget")
     def print_feed_budget() -> dict[str, Any]:
-        feed_mm, why = live_feed_available_mm(ctrl().snapshot())
+        feed_mm, why = live_feed_available_mm(ctrl().snapshot(),
+                                              roles(app.state.print_settings)[1])
         return {**feed_budget(app.state.print_settings, feed_mm).to_dict(), "unknown_reason": why}
 
     @app.post("/api/print/start")
@@ -2554,8 +2557,9 @@ def create_app(
                 409, "connect and read positions before capturing the primed bed state"
             )
         plan: PrintSettings = app.state.print_settings
+        part_mm, feed_mm = primed_positions(positions, plan)
         state = PrimedState(
-            part_mm=positions["1"], feed_mm=positions["2"], captured_at=time.time(),
+            part_mm=part_mm, feed_mm=feed_mm, captured_at=time.time(),
             plan_fingerprint=plan_fingerprint(plan),
         )
         save_primed(root, state)

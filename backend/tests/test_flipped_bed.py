@@ -239,3 +239,47 @@ def test_priming_without_plan_is_unchanged() -> None:
     s = PrimingSettings()
     assert k(compile_priming_setup(s, SafetyLimits())) == k(
         compile_priming_setup(s, SafetyLimits(), PrintSettings()))
+
+
+# ---- Task 4: readers follow the roles ----------------------------------------------------------
+
+import json  # noqa: E402
+from pathlib import Path  # noqa: E402
+
+from vention_printer_interface.control.controller import Controller  # noqa: E402
+from vention_printer_interface.control.feed_budget import live_feed_available_mm  # noqa: E402
+from vention_printer_interface.control.primed_state import primed_positions  # noqa: E402
+from vention_printer_interface.control.print_controller import PrintController  # noqa: E402
+from vention_printer_interface.recording.recorder import part_axis_for  # noqa: E402
+
+
+def test_flipped_seat_zero_reads_motor_2() -> None:
+    pc = PrintController(Controller(poll_interval_s=0.05), min_wait_s=0.1)
+    pc._c.snapshot = lambda: {"telemetry": {"positions": {"1": 10.0, "2": 3.0}}}  # type: ignore[method-assign]
+    pc.plan = flipped()
+    assert pc._part_position() == 3.0
+    pc.plan = PrintSettings()
+    assert pc._part_position() == 10.0
+
+
+def test_live_feed_reads_the_feed_axis() -> None:
+    snap = {"telemetry": {"positions": {"1": 40.0, "2": 5.0},
+                          "referenced": {"1": True, "2": True}}}
+    assert live_feed_available_mm(snap) == (5.0, None)  # standard: motor 2
+    assert live_feed_available_mm(snap, feed_axis=1) == (40.0, None)
+
+
+def test_flipped_layer_accuracy_uses_motor_2(tmp_path: Path) -> None:
+    # Plan location captured from a real run's metadata.json (experiment.print_settings).
+    (tmp_path / "metadata.json").write_text(
+        json.dumps({"experiment": {"print_settings": {"bed_layout": "flipped"}}}))
+    assert part_axis_for(tmp_path) == 2
+    (tmp_path / "metadata.json").write_text(
+        json.dumps({"experiment": {"print_settings": {"bed_layout": "standard"}}}))
+    assert part_axis_for(tmp_path) == 1
+    assert part_axis_for(tmp_path / "missing") == 1  # no metadata: the historical axis
+
+
+def test_primed_capture_by_role() -> None:
+    assert primed_positions({"1": 30.0, "2": 2.0}, flipped()) == (2.0, 30.0)
+    assert primed_positions({"1": 30.0, "2": 2.0}, PrintSettings()) == (30.0, 2.0)

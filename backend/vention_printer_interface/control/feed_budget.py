@@ -65,7 +65,8 @@ def feed_budget(plan: PrintSettings, available_mm: float | None) -> FeedBudget:
     return FeedBudget(demand, available_mm, total, supported, not exhausted, refills)
 
 
-def live_feed_available_mm(snapshot: dict[str, Any]) -> tuple[float | None, str | None]:
+def live_feed_available_mm(snapshot: dict[str, Any],
+                           feed_axis: int = FEED) -> tuple[float | None, str | None]:
     """Powder column height from a controller snapshot, or ``(None, reason)`` when it can't be
     trusted. The feed position is its depth below flush (0 = flush = empty), so the column height
     IS the position — but only once the axis is referenced: incremental drives read ~0 after a
@@ -73,7 +74,7 @@ def live_feed_available_mm(snapshot: dict[str, Any]) -> tuple[float | None, str 
     tel = snapshot.get("telemetry") if isinstance(snapshot, dict) else None
     if not tel:
         return None, "no controller telemetry — connect the printer"
-    key = str(FEED)
+    key = str(feed_axis)
     pos = (tel.get("positions") or {}).get(key)
     if not isinstance(pos, int | float):
         return None, "the feed piston position isn't reported"
