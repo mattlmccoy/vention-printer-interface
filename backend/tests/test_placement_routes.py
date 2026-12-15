@@ -354,3 +354,49 @@ def test_ruler_software_pd_saves_the_edge(rig: Rig) -> None:
     d = rig.c.post("/api/placement/ruler/finish", json={"value_mm": -2.0}).json()
     assert d["geometry"]["edge_gantry_mm"] == pytest.approx(
         pl.edge_from_reference(120.0, ix, ruler.measured_part_x(99.2, -2.0)), abs=0.01)
+
+
+def test_ruler_start_crash_restores_everything(rig: Rig) -> None:
+    meteor_on(rig)
+    ladder = rig.selected
+
+    def boom(plan: Any, extra: dict[str, Any]) -> None:
+        raise RuntimeError("recorder disk full")
+
+    rig.start = boom  # type: ignore[method-assign]
+    router_app = FastAPI()
+    router, _ = build_placement_router(
+        folder_fn=lambda: rig.folder, job_fn=lambda: rig.selected, meteor_fn=lambda: rig.meteor,
+        scale_ppm_fn=lambda: rig.scale, snapshot_fn=lambda: rig.snapshot,
+        printing_fn=lambda: rig.printing, plan_fn=lambda: rig.plan,
+        run_report_fn=lambda run: rig.report, event_fn=lambda k, d: None,
+        layout_fn=lambda: rig.layout, jobs_root_fn=lambda: rig.jobs_root,
+        select_job_fn=rig.select, start_print_fn=boom)
+    router_app.include_router(router)
+    with pytest.raises(RuntimeError):
+        TestClient(router_app).post("/api/placement/ruler/print")
+    assert rig.client.image_positions == "355.00,0" and rig.selected is ladder
+    assert not (rig.folder / "ruler_pending.json").exists()
+
+
+def test_ruler_image_x_readback_mismatch_puts_meteor_back(rig: Rig) -> None:
+    meteor_on(rig)
+    rig.c.post("/api/placement/geometry", json={"method": "manual", "pd_to_edge_mm": 300.0})
+    ladder = rig.selected
+    rig.client.drift = 0.5  # Meteor stores something else than VPI sent
+    r = rig.c.post("/api/placement/ruler/print")
+    assert r.status_code == 409 and "Image X" in r.json()["detail"]
+    assert rig.client.image_positions.startswith("355.5")  # put back (Meteor's drift applies)
+    assert rig.selected is ladder and not (rig.folder / "ruler_pending.json").exists()
+    assert rig.started == []
+
+
+def test_ruler_finish_keeps_a_job_picked_meanwhile(rig: Rig) -> None:
+    meteor_on(rig)
+    rig.c.post("/api/placement/ruler/print")
+    assert rig.jobs_root is not None
+    other_dir = write_ladder_job(rig.jobs_root / "other", first=1, last=100)
+    other = next(j for j in JobStore([rig.jobs_root / "other"]).scan() if j.dir == other_dir)
+    rig.selected = other  # the operator picked another job in Jobs while the ruler was pending
+    rig.c.post("/api/placement/ruler/finish", json={"value_mm": None})
+    assert rig.selected is other

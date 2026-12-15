@@ -94,7 +94,7 @@ const ROLE_NAME: Record<Role, string> = { middle: "Middle", left: "Left edge", r
 
 /** Step 2 of the placement ruler: tap the middle (and optionally the edges), save (mockups s3–s5). */
 export function RulerPickStep({ st, printing, onDone, onReprint }: {
-  st: PlacementStatus; printing: boolean; onDone: (st: PlacementStatus) => void; onReprint: () => void;
+  st: PlacementStatus; printing: boolean; onDone: (st: PlacementStatus, saved: boolean) => void; onReprint: () => void;
 }) {
   const [picks, setPicks] = useState<Picks>({ middle: null, left: null, right: null });
   const [role, setRole] = useState<Role>("middle");
@@ -115,7 +115,7 @@ export function RulerPickStep({ st, printing, onDone, onReprint }: {
   const finish = (value: number | null) => {
     setBusy(true); setErr(null);
     api.placementRulerFinish(value, value == null ? "" : describe(value))
-      .then(onDone).catch((e: unknown) => setErr(String((e as Error).message ?? e))).finally(() => setBusy(false));
+      .then((r) => onDone(r, value != null)).catch((e: unknown) => setErr(String((e as Error).message ?? e))).finally(() => setBusy(false));
   };
   const reprint = () => {
     setBusy(true); setErr(null);

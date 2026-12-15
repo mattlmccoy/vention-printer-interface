@@ -326,16 +326,20 @@ def build_placement_router(
 
     # ---- the ruler: print it on paper, the operator taps the tick at the cylinder's center
     def restore(pending: dict[str, Any]) -> str | None:
-        """Put back Meteor's Image X and the selected job from before the ruler. Returns a
-        warning when Meteor couldn't be reset (the calibration itself is still fine)."""
-        prev = held["prev_job"]
-        path = pending.get("previous_job_path")
-        if prev is None and path and Path(path).is_dir():
-            try:
-                prev = load_job(Path(path))
-            except (OSError, ValueError, KeyError):
-                prev = None
-        select_job_fn(prev)
+        """Put back Meteor's Image X and the selected job from before the ruler (the job only if
+        the ruler is still the one selected: a job picked meanwhile stays). Returns a warning when
+        Meteor couldn't be reset (the calibration itself is still fine)."""
+        current = job_fn()
+        if current is not None and getattr(current, "dir", None) is not None \
+                and current.dir.name == pending.get("folder"):
+            prev = held["prev_job"]
+            path = pending.get("previous_job_path")
+            if prev is None and path and Path(path).is_dir():
+                try:
+                    prev = load_job(Path(path))
+                except (OSError, ValueError, KeyError):
+                    prev = None
+            select_job_fn(prev)
         held["prev_job"] = None
         (folder_fn() / RULER_FILE).unlink(missing_ok=True)
         try:
@@ -384,28 +388,31 @@ def build_placement_router(
             job = load_job(job_dir)
         except (OSError, ValueError, KeyError) as exc:
             raise HTTPException(409, f"couldn't write the ruler job: {exc}") from exc
-        try:
-            res = set_image_x(want)
-        except pl.PlacementError as exc:
-            raise HTTPException(409, str(exc)) from exc
         prev = job_fn()
-        pending = {
+        pending: dict[str, Any] = {
             "folder": job_dir.name, "layout": layout, "trigger": trig, "scale_ppm": scale,
             "cylinder_diameter_mm": dia, "predicted": origin is not None,
-            "image_x_meteor_mm": res["after_mm"],
-            "image_x_true_mm": res["after_mm"] * (1.0 + scale * 1e-6),
             "before_mm": before, "printed_at": time.time(),
             "previous_job_path": str(prev.dir) if prev is not None else None,
         }
-        held["prev_job"] = prev
-        select_job_fn(job)
+        # Saved before Meteor or the selection change, so any failure below can put both back
+        # (and a crash leaves a pending ruler the operator can cancel).
         pl._write(folder_fn() / RULER_FILE, pending)
+        held["prev_job"] = prev
         run_plan = dataclasses.replace(
             plan, paper_mode=True, n_jet_passes=1, return_pass_jetting=False,
             printing=dataclasses.replace(plan.printing, n_layers=1))
         try:
+            try:
+                res = set_image_x(want)
+            except pl.PlacementError as exc:
+                raise HTTPException(409, str(exc)) from exc
+            pending["image_x_meteor_mm"] = res["after_mm"]
+            pending["image_x_true_mm"] = res["after_mm"] * (1.0 + scale * 1e-6)
+            pl._write(folder_fn() / RULER_FILE, pending)
+            select_job_fn(job)
             start_print_fn(run_plan, {"ruler": pending})
-        except HTTPException:
+        except Exception:
             restore(pending)
             raise
         event_fn("placement_ruler_print", {k: pending[k] for k in (

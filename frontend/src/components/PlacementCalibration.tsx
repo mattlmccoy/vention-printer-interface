@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "../lib/api.ts";
 import type { Gates } from "../lib/format.ts";
 import type { BedLayout, PlacementStatus } from "../lib/placement.ts";
@@ -20,7 +20,13 @@ export function PlacementCalibration({ status, gates, call }: { status: StatusPa
   const [paper, setPaper] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
 
-  const load = () => api.placement().then((r) => { setSt(r); setErr(null); }).catch((e: unknown) => setErr(String(e)));
+  // A poll that left before a save/cancel/print answered must not bring back the old state.
+  const gen = useRef(0);
+  const load = () => {
+    const g = gen.current;
+    api.placement().then((r) => { if (g === gen.current) { setSt(r); setErr(null); } }).catch((e: unknown) => setErr(String(e)));
+  };
+  const apply = (r: PlacementStatus) => { gen.current += 1; setSt(r); };
   useEffect(() => { load(); const t = setInterval(load, 5000); return () => clearInterval(t); }, []);
 
   if (!st) return <div className="body"><div className="hint">{err ?? "…"}</div></div>;
@@ -29,10 +35,10 @@ export function PlacementCalibration({ status, gates, call }: { status: StatusPa
   if (st.ruler) {
     const lay = st.ruler.layout;
     return <RulerPickStep st={st} printing={printing}
-      onDone={(r) => { setSt(r); setPaper(false); setMsg(r.warning ?? (r.layouts?.[lay]?.calibrated ? `Saved for the ${LAYOUT_NAME[lay]}.` : null)); }}
-      onReprint={() => { setPaper(true); load(); }} />;
+      onDone={(r, saved) => { apply(r); setPaper(false); setMsg(r.warning ?? (saved ? `Saved for the ${LAYOUT_NAME[lay]}.` : "Canceled. Nothing was saved.")); }}
+      onReprint={() => { gen.current += 1; setPaper(true); load(); }} />;
   }
-  if (paper) return <RulerPaperStep st={st} gates={gates} onPrinted={() => { setPaper(false); setMsg(null); load(); }} onCancel={() => setPaper(false)} />;
+  if (paper) return <RulerPaperStep st={st} gates={gates} onPrinted={() => { gen.current += 1; setPaper(false); setMsg(null); load(); }} onCancel={() => setPaper(false)} />;
 
   const layout: BedLayout = st.layout ?? "standard";
   const soft = st.trigger.mode === "software";
@@ -67,7 +73,7 @@ export function PlacementCalibration({ status, gates, call }: { status: StatusPa
       {msg && <div className="mtr-result">{msg}</div>}
       <details className="plc-other">
         <summary>Other ways (jog to the edge, type a number)</summary>
-        <PlacementOtherWays st={st} setSt={setSt} status={status} gates={gates} call={call} />
+        <PlacementOtherWays st={st} setSt={apply} status={status} gates={gates} call={call} />
       </details>
     </div>
   );
