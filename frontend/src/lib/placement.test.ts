@@ -34,10 +34,14 @@ test("placementLine: one line for Print — placed, calibrated or not, Meteor in
       image_x: { true_mm: 374.47, meteor_mm: 374.47, scale_ppm: 0 } },
     meteor: { x_mm: 374.47 },
   };
-  assert.deepEqual(placementLine(base), { text: "centered · 19.5 mm in · Meteor matches", tone: "ok" });
-  assert.deepEqual(placementLine({ ...base, meteor: { x_mm: 355 } }), { text: "centered · 19.5 mm in · Image X set at print start", tone: "ok" });
-  assert.deepEqual(placementLine({ ...base, auto: false, meteor: { x_mm: 355 } }), { text: "centered · 19.5 mm in · Meteor's Image X differs", tone: "warn" });
-  assert.deepEqual(placementLine({ ...base, plan: { ...base.plan, centred: false, part_x_mm: 10 } }), { text: "placed · 10.0 mm in · Meteor matches", tone: "ok" });
-  assert.deepEqual(placementLine({ ...base, geometry: { ...base.geometry, pd_to_edge_mm: null } }), { text: "not calibrated — Settings › Calibration › Placement", tone: "warn" });
-  assert.deepEqual(placementLine({ ...base, plan: { ...base.plan, fit_problems: ["the part is wider than the cylinder"] } }), { text: "the part is wider than the cylinder", tone: "bad" });
+  // VPI never writes Meteor's Image X (2026-12-15): say where the part LANDS at Meteor's value
+  assert.deepEqual(placementLine(base), { text: "centered · lands 19.5 mm in, as planned", tone: "ok" });
+  assert.deepEqual(placementLine({ ...base, meteor: { x_mm: 355 } }),
+    { text: "centered · lands 0.0 mm in, 19.5 mm early — Image X 374.47 mm in MetIndustrial would put it there", tone: "warn" });
+  assert.deepEqual(placementLine({ ...base, meteor: { x_mm: 380 } }),
+    { text: "centered · lands 25.0 mm in, 5.5 mm late — Image X 374.47 mm in MetIndustrial would put it there", tone: "warn" });
+  assert.deepEqual(placementLine({ ...base, geometry: { ...base.geometry, pd_to_edge_mm: null } }),
+    { text: "not calibrated — Settings › Calibration › Placement", tone: "warn" });
+  assert.deepEqual(placementLine({ ...base, plan: { ...base.plan, fit_problems: ["the part ends 3.0 mm past the cylinder's far edge"] } }),
+    { text: "the part ends 3.0 mm past the cylinder's far edge", tone: "bad" });
 });

@@ -467,7 +467,6 @@ export const api = {
   placementSettings: (body: { auto?: boolean; cylinder_diameter_mm?: number }) => req<PlacementStatus>("PUT", "/api/placement/settings", body),
   placementGeometry: (body: GeometryBody) => req<PlacementStatus>("POST", "/api/placement/geometry", body),
   placementPd: (run: string) => req<PlacementStatus>("POST", "/api/placement/pd", { run }),
-  placementApply: () => req<PlacementStatus>("POST", "/api/placement/apply"),
   placementRulerPrint: () => req<{ folder: string; layout: string; predicted: boolean }>("POST", "/api/placement/ruler/print"),
   /** value_mm null = cancel (nothing saved); either way Meteor's Image X and the job are put back. */
   placementRulerFinish: (value_mm: number | null, picks = "") => req<PlacementStatus>("POST", "/api/placement/ruler/finish", { value_mm, picks }),

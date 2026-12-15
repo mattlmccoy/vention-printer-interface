@@ -12,6 +12,14 @@ corresponds to a tagged merge to `main`.
   one ruler job per ruler revision (`PLACEMENTRULER_R2`), reused on every print; it is only
   rewritten when the ruler drawing changes, and older rulers (VPI's own only) are removed.
 
+### Changed
+- **VPI never changes Meteor's Image X/Y.** They are set in MetIndustrial (Setup › X/Y Axis);
+  VPI reads and shows them. Gone: "set Meteor's Image X at print start", "Set Meteor's Image X
+  now", and the ruler writing its own Image X (it put it back only on save/cancel, so a failed
+  ruler left Meteor changed). The ruler now prints at Meteor's own Image X and measures from it.
+  The Print page says where the part lands at Meteor's Image X and which Image X would put it
+  where planned.
+
 ## v0.61.0 — 2026-12-15
 
 ### Fixed
