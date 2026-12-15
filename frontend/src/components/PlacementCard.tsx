@@ -44,6 +44,10 @@ export function PlacementCard({ disabled }: { disabled?: boolean }) {
         <span className="mtr-note" title="VPI sets Image X for each job at print start (Y stays as set in MetIndustrial).">
           Meteor Image X {st.meteor.x_mm != null ? fmtImageX(st.meteor.x_mm) : "—"} · Y {st.meteor.y ?? "—"} <span className="muted">(VPI sets X for each job at print start)</span>
         </span>
+        {ix && <button type="button" className="mtr-btn" disabled={disabled || busy || calValue == null}
+          title="Write this job's Image X to Meteor right now (print start does the same automatically)"
+          onClick={() => run(api.placementApply(), (r) => r.applied ? `Meteor's Image X is now ${fmtImageX(r.applied.after_mm)}.` : null)}>
+          Send Image X to Meteor now</button>}
       </div>
 
       <details className="plc-change" open={fitBad || undefined}>
