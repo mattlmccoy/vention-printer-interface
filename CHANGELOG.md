@@ -19,6 +19,10 @@ corresponds to a tagged merge to `main`.
 - Settings › Data and access › **Shared settings** shows the folder and each item's state, with a
   Sync now button. `--shared-settings <folder>` / `VPI_SHARED_SETTINGS` overrides the folder; `off`
   disables sharing.
+- **Print settings as a file.** Routine parameters › **Save settings…** downloads the current print
+  settings; **Load settings…** reads one (a saved file, or the `print_settings.json` now written into
+  every run folder — so every run's zip carries its settings), lists exactly what changes, and applies
+  it on confirm through the same safety bounds as any edit.
 
 ## v0.54.0 — 2026-12-14
 
