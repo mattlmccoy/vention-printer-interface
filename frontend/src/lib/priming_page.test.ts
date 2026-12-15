@@ -201,3 +201,31 @@ test("autoPhases says the build piston drops after it reaches the top", () => {
   assert.equal(autoPhases({ ...RS, settle_drop_mm: 1 })[0].text, "Build piston to the top (0 mm), then down 1 mm to settle");
   assert.equal(autoPhases(RS)[0].text, "Build piston to the top (0 mm)");  // captured older operator: no drop
 });
+
+// ---- flipped bed layout: the walkthrough moves the right motors to the right places ----------
+import { primingForLayout } from "./priming_page.ts";
+
+test("flipped: the walkthrough builds on motor 2, feeds from motor 1, and spreads between the flipped positions", () => {
+  const plan = { bed_layout: "flipped", flip_spread_start_mm: 250, flip_spread_end_mm: 960 };
+  const { s: fs, build, feed } = primingForLayout(S, plan);
+  assert.deepEqual([build, feed], [2, 1]);
+  const up = stepMoves("build-up", fs, null, { build, feed });
+  assert.ok(up.every((m) => m.axis === 2));
+  const open = stepMoves("open-feed", fs, null, { build, feed });
+  assert.deepEqual(open.map((m) => [m.axis, m.value]), [[4, 250], [1, S.feed_cavity_mm]]);
+  const lvl = stepMoves("level", fs, null, { build, feed });
+  assert.deepEqual(lvl.map((m) => [m.axis, m.value]), [[4, 250], [1, -S.thick_feed_mm], [4, 960]]);
+});
+
+test("flipped with unmeasured spread positions: those moves can't run", () => {
+  const { s: fs, build, feed } = primingForLayout(S, { bed_layout: "flipped", flip_spread_start_mm: null, flip_spread_end_mm: null });
+  const lvl = stepMoves("level", fs, null, { build, feed });
+  assert.equal(lvl[0].value, null);
+  assert.equal(lvl[2].value, null);
+});
+
+test("standard is unchanged", () => {
+  const { s: ss, build, feed } = primingForLayout(S, { bed_layout: "standard" });
+  assert.deepEqual([build, feed], [1, 2]);
+  assert.deepEqual(stepMoves("level", ss, null, { build, feed }), stepMoves("level", S, null));
+});

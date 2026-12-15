@@ -354,3 +354,12 @@ def test_flipped_captures_are_stored_uncalibrated_with_role_labels() -> None:
     assert calibration_for_layout(PrintSettings(), cal) is cal
     assert axis_labels(flipped())[2] == "build" and axis_labels(flipped())[1] == "feed"
     assert axis_labels(PrintSettings())[1] == "build"
+
+
+def test_flipped_paper_test_only_needs_the_jet_end() -> None:
+    # Paper mode moves only the printhead: no spread, capture or heater positions are used.
+    p = dataclasses.replace(PrintSettings(), bed_layout="flipped", paper_mode=True,
+                            flip_printhead_end_mm=400.0)
+    assert not [r for r in p.validate() if "flip" in r]
+    bare = dataclasses.replace(p, flip_printhead_end_mm=None)
+    assert any("flip_printhead_end_mm" in r for r in bare.validate())

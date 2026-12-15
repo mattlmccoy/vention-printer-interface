@@ -233,8 +233,9 @@ export function validate(p: PrintSettings, travelMax: Record<number, number> = {
   }
   let jetEnd = p.printhead_end_mm;
   if (p.bed_layout === "flipped") {
-    const need = ["flip_spread_start_mm", "flip_spread_end_mm", "flip_capture_mm", "flip_printhead_end_mm"]
-      .concat(p.heater_enabled ? ["flip_heater_start_mm", "flip_heater_end_mm"] : []) as (keyof PrintSettings)[];
+    const need = (p.paper_mode ? ["flip_printhead_end_mm"] // only the printhead moves on paper
+      : ["flip_spread_start_mm", "flip_spread_end_mm", "flip_capture_mm", "flip_printhead_end_mm"]
+        .concat(p.heater_enabled ? ["flip_heater_start_mm", "flip_heater_end_mm"] : [])) as (keyof PrintSettings)[];
     const missing = need.filter((f) => p[f] == null);
     if (missing.length) reasons.push(`flipped bed: measure these positions first (jog the axis, then set it): ${missing.join(", ")}`);
     if (p.flip_printhead_end_mm != null) {

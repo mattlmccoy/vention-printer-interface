@@ -390,3 +390,9 @@ test("flipped: an unmeasured plan compiles setup only, and the last still preced
   const firstPost = Math.min(...steps.filter((s) => s.phase === "postcoat" && s.label === "layer_start").map((s) => s.index));
   assert.ok(lastCap < firstPost);
 });
+
+test("flipped paper test only needs the jet end", () => {
+  const p = { ...DEFAULT_PLAN, bed_layout: "flipped", paper_mode: true, flip_printhead_end_mm: 400 };
+  assert.ok(!validate(p).some((x) => x.includes("flip")));
+  assert.ok(validate({ ...p, flip_printhead_end_mm: null }).some((x) => x.includes("flip_printhead_end_mm")));
+});
