@@ -401,3 +401,14 @@ test("spit defaults to 1500 per purge window (fires only under Meteor control)",
   assert.equal(DEFAULT_PLAN.spit_count, 1500);
   assert.equal(compilePrint(DEFAULT_PLAN).some((s) => s.kind === "meteor_spit"), false);
 });
+
+// Lab 2026-12-15: between layers the head waits over the spittoon so it can keep spitting.
+test("the head waits over the spittoon between layers when it spits between them (mirrors backend)", () => {
+  const p = { ...DEFAULT_PLAN, meteor_control: true, paper_mode: true, purge_position_mm: 12,
+    printing: { ...DEFAULT_PLAN.printing, n_layers: 1 } };
+  const head = compilePrint(p).filter((s) => s.kind === "move_abs" && s.axis === 3).map((s) => s.value);
+  assert.equal(DEFAULT_PLAN.spit_interval_s, 2.5);
+  assert.equal(head[head.length - 1], 12);
+  const off = compilePrint({ ...p, spit_interval_s: 0 }).filter((s) => s.kind === "move_abs" && s.axis === 3).map((s) => s.value);
+  assert.equal(off[off.length - 1], p.printhead_home_mm);
+});

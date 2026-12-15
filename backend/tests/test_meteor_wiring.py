@@ -448,3 +448,23 @@ def test_spit_defaults_to_1500_and_only_fires_under_meteor_control() -> None:
     assert PrintSettings.from_dict({"spit_count": 0}).spit_count == 0  # still switchable off
     # Meteor off (the default): the 1500 changes nothing, no spit step is compiled
     assert not [s for s in compile_print(PrintSettings()) if s.kind == "meteor_spit"]
+
+
+def test_interlayer_spit_setting_and_the_head_waits_at_the_spittoon() -> None:
+    from vention_printer_interface.control.print_settings import (
+        PRINTHEAD,
+        PrintSettings,
+        compile_print,
+    )
+
+    assert PrintSettings().spit_interval_s == 2.5
+    from vention_printer_interface.control.safety import SafetyLimits
+    assert PrintSettings.bounded({"spit_interval_s": 999}, SafetyLimits()).spit_interval_s == 60.0
+    assert PrintSettings.bounded({"spit_interval_s": -1}, SafetyLimits()).spit_interval_s == 0.0
+    plan = PrintSettings(meteor_control=True, paper_mode=True, purge_position_mm=12.0)
+    moves = [s.value for s in compile_print(plan) if s.kind == "move_abs" and s.axis == PRINTHEAD]
+    assert moves[-1] == 12.0  # parks over the spittoon between passes, not at home
+    off = PrintSettings(meteor_control=True, paper_mode=True, purge_position_mm=12.0,
+                        spit_interval_s=0.0)
+    moves = [s.value for s in compile_print(off) if s.kind == "move_abs" and s.axis == PRINTHEAD]
+    assert moves[-1] == off.printhead_home_mm

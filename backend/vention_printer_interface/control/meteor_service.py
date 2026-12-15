@@ -34,6 +34,7 @@ from vention_printer_interface.control.print_settings import (
     RETURN_TRIGGER_LABEL,
     PrintSettings,
     Step,
+    interlayer_spits,
     purge_position,
 )
 from vention_printer_interface.jobs.store import JobInfo
@@ -132,6 +133,11 @@ class MeteorService:
         self._auto_last: float | None = None  # monotonic time of the last auto spit
         self._auto_waiting = "off"
         self.print_active_fn: Callable[[], bool] = lambda: False
+        # Interlayer spits during a print (lab 2026-12-15): between "trigger page" and the page
+        # confirmed the head must not spit; _arm_lock lets an in-flight spit finish before arming.
+        self.page_armed = False
+        self._arm_lock = threading.Lock()
+        self._inter_last: float | None = None
         self._auto_path: Path | None = None
         self._auto_stop = threading.Event()
         # Called with (cad_layer, MetIndustrialSwathDetailsAck) after each confirmed layer, so
@@ -299,8 +305,8 @@ class MeteorService:
         except (ValueError, KeyError, TypeError) as exc:
             log.warning("ignoring unreadable auto-spit setting %s: %s", path, exc)
 
-    def start_auto_spit(self, period_s: float = 1.0) -> None:
-        """Run auto_spit_tick about once a second on a daemon thread until stop_auto_spit()."""
+    def start_auto_spit(self, period_s: float = 0.5) -> None:
+        """Run auto_spit_tick twice a second on a daemon thread until stop_auto_spit()."""
         self._auto_stop.clear()
 
         def loop() -> None:
@@ -319,16 +325,41 @@ class MeteorService:
         waiting = self._auto_waiting if self.auto_spit["enabled"] else "off"
         return {**self.auto_spit, "waiting": waiting, "last_spit_at": self._auto_last}
 
+    def _interlayer_tick(self, now: float) -> SpitRecord | None:
+        """During a print: spit the plan's spit_count every spit_interval_s while the head waits
+        over the spittoon between passes (never while a page is armed, never away from it)."""
+        plan = self._plan_fn()
+        if plan is None or not interlayer_spits(plan):
+            self._auto_waiting = "a print is running (it spits on its own schedule)"
+            return None
+        if self._inter_last is not None and now - self._inter_last < plan.spit_interval_s:
+            return None
+        try:
+            pos = self.printhead_position()
+        except SpitInterlockError:
+            return None  # moving or unknown: jetting or travelling, not waiting
+        if abs(pos - self.spittoon_mm(plan)) > self.tolerance_mm:
+            return None
+        with self._arm_lock:
+            if self.page_armed:
+                return None
+            try:
+                rec = self.spit(int(plan.spit_count), "interlayer", None, plan)
+            except (SpitInterlockError, MeteorError, RuntimeError, OSError) as exc:
+                log.warning("interlayer spit skipped: %s", exc)
+                return None
+        self._inter_last = now
+        return rec
+
     def auto_spit_tick(self, now: float) -> SpitRecord | None:
         """Called about once a second. Spits ``count`` when auto-spit is on, no print or clean is
         running, the interval has passed and the printhead is parked (stationary) over the
         spittoon. Never moves the head; anywhere else it just waits (``waiting`` says why)."""
+        if self.print_active_fn():  # the print's interlayer spits, whatever the idle setting
+            return self._interlayer_tick(now)
         a = self.auto_spit
         if not a["enabled"]:
             self._auto_waiting = "off"
-            return None
-        if self.print_active_fn():
-            self._auto_waiting = "a print is running (it spits on its own schedule)"
             return None
         if self.clean_running:
             self._auto_waiting = "a clean is running"
@@ -445,6 +476,7 @@ class MeteorService:
         plan = self._plan_fn()
         layer = step.print_layer if step.print_layer is not None else step.layer
         if step.kind == "meteor_arm":
+            self.page_armed, self._inter_last = False, None
             self.ensure_connected()
             job = self._job_fn()
             if job is None:
@@ -471,6 +503,9 @@ class MeteorService:
             rec = self.spit(count, reason, layer, plan)
             return {"spit_count": rec.count, "position_mm": rec.position_mm, "reason": rec.reason}
         if step.kind == "meteor_trigger":
+            # an in-flight interlayer spit finishes first; none until the page is confirmed
+            with self._arm_lock:
+                self.page_armed = True
             out: dict[str, Any] = {}
             pending = self._take_pending()
             if pending:
@@ -491,11 +526,15 @@ class MeteorService:
             self.adapter.fire_layer(layer, force_pd=True if far else None)
             return out
         if step.kind == "meteor_confirm":
-            rec_c = self.adapter.confirm_layer(layer, timeout=float(step.value or 30.0),
-                                               pass_no=int(step.pass_no or 0))
+            try:
+                rec_c = self.adapter.confirm_layer(layer, timeout=float(step.value or 30.0),
+                                                   pass_no=int(step.pass_no or 0))
+            finally:
+                self.page_armed = False
             self._record_swaths(layer)
             return {"doc_state": rec_c.state, "waited_s": round(rec_c.waited_s, 3)}
         if step.kind == "meteor_end":
+            self.page_armed = False
             self.adapter.end_job()
             return {}
         raise MeteorError(step.kind, "unknown Meteor step kind")
