@@ -11,6 +11,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.58.0",
+    date: "2026-12-15",
+    changes: [
+      "The placement ruler prints right way up, with its 0 in the middle of the page so the reading is right whichever way a page prints. Measure placement again if you saved it from an upside-down ruler.",
+      "Saving a placement calibration turns on \"set Meteor's Image X at print start\", so Print stops saying Meteor's Image X differs.",
+    ],
+  },
+  {
     version: "0.57.0",
     date: "2026-12-15",
     changes: [

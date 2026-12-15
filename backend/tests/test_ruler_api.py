@@ -64,7 +64,7 @@ def test_ruler_paper_print_then_pick(api: TestClient, fake: FakeMetPrintCal,
     r = api.post("/api/placement/ruler/print")
     assert r.status_code == 200, r.json()
     assert r.json()["predicted"] is True
-    assert fake.image_positions == "264.60,0"  # 300 + 49.6 - 85
+    assert fake.image_positions == "257.60,0"  # 300 + 49.6 - 92
     assert api.get("/api/status").json()["job"]["name"] == "PLACEMENTRULER"
     final = tap.wait_print(api, "done")
     assert final["state"] == "done", final
@@ -75,5 +75,7 @@ def test_ruler_paper_print_then_pick(api: TestClient, fake: FakeMetPrintCal,
     d = api.post("/api/placement/ruler/finish",
                  json={"value_mm": 2.0, "picks": "middle +2"}).json()
     assert d["geometry"]["pd_to_edge_mm"] == pytest.approx(302.0, abs=0.01)
+    # a saved calibration is put to use: Meteor's Image X is set from it at print start
+    assert d["auto"] is True
     assert fake.image_positions == "355.00,0"
     assert api.get("/api/status").json()["job"]["folder"] == jd.name
