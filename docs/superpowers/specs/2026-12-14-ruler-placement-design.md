@@ -48,7 +48,7 @@ selected job changed after the calibration; printing anything that moves pistons
 
 ### Ruler job (`control/ruler.py`, new)
 
-- Values −80…+80 mm, 5 mm margin each side → page 170 mm along the scan. Column of value `v`:
+- Values −80…+80 mm, 5 mm margin each side → page 177 mm along the scan (12 mm right margin so "+80" fits). Column of value `v`:
   `round((v + 85) * dpi / 25.4)`. Page 60 mm across the head (fits the 70.6 mm swath).
 - 1 mm ticks (3 mm long) along the top and bottom edges, 5 mm ticks 6 mm long, 10 mm lines the full
   page height (so an edge can be read wherever the cylinder is widest). Lines 3 px wide. Numbers

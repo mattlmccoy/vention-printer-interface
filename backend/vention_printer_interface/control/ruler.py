@@ -1,0 +1,92 @@
+"""Placement ruler: a one-layer paper test job with numbered ticks, printed so its 0 lands where the
+console thinks the cylinder's center is. The operator reads which tick sits in the middle of the
+cylinder (through the paper); that tick says how far the real center is from the predicted one.
+
+Page columns run along the scan (column 0 is printed first, the same assumption ``plan_for_job``
+makes for sliced pages). Value ``v`` (mm, -80..+80) sits ``ZERO_OFFSET_MM + v`` from the page
+start. Ticks: 1 mm (short, at the top and bottom edges), 5 mm (longer), 10 mm (full height, so an
+edge can be read wherever the cylinder is widest), numbers every 10 mm at the top, middle, bottom.
+"""
+
+from __future__ import annotations
+
+import json
+import time
+from pathlib import Path
+
+import numpy as np
+from PIL import Image, ImageDraw, ImageFont
+
+from vention_printer_interface.jobs.tiff_writer import write_levels_tiff
+
+SPAN_MM = 80
+ZERO_OFFSET_MM = 85.0  # 5 mm margin before -80
+# along the scan (12 mm past +80 so its label fits), across the head (fits the 70.6 mm swath)
+PAGE_MM = (ZERO_OFFSET_MM + SPAN_MM + 12.0, 60.0)
+JOB_NAME = "PLACEMENTRULER"
+KIND = "placement_ruler"
+_LINE_PX = 3
+_SHORT_MM, _MID_MM = 3.0, 6.0
+_LABEL_MM = 4.0
+
+
+def _px(mm: float, dpi: int) -> int:
+    return round(mm * dpi / 25.4)
+
+
+def value_column(v: float, dpi: int = 720) -> int:
+    return _px(ZERO_OFFSET_MM + v, dpi)
+
+
+def ruler_levels(dpi: int = 720, ink: int = 7) -> np.ndarray:
+    w, h = _px(PAGE_MM[0], dpi), _px(PAGE_MM[1], dpi)
+    im = Image.new("L", (w, h), 0)
+    d = ImageDraw.Draw(im)
+    short, mid = _px(_SHORT_MM, dpi), _px(_MID_MM, dpi)
+    half = _LINE_PX // 2
+    for v in range(-SPAN_MM, SPAN_MM + 1):
+        x = value_column(v, dpi)
+        if v % 10 == 0:
+            d.rectangle((x - half, 0, x + half, h - 1), fill=255)
+        else:
+            n = mid if v % 5 == 0 else short
+            d.rectangle((x - half, 0, x + half, n - 1), fill=255)
+            d.rectangle((x - half, h - n, x + half, h - 1), fill=255)
+    font = ImageFont.load_default(size=_px(_LABEL_MM, dpi))
+    gap = _px(1.0, dpi)
+    for v in range(-SPAN_MM, SPAN_MM + 1, 10):
+        text = f"+{v}" if v > 0 else str(v)
+        x = value_column(v, dpi) + gap  # beside the line, so the line itself stays readable
+        for y in (mid + gap, h // 2 - _px(_LABEL_MM / 2, dpi), h - mid - gap - _px(_LABEL_MM, dpi)):
+            d.text((x, y), text, fill=255, font=font)
+    return np.where(np.asarray(im) >= 128, ink, 0).astype(np.uint8)
+
+
+def write_ruler_job(root: Path, *, dpi: int = 720, bpp: int = 4, grey_levels: int = 8) -> Path:
+    """A ruler job folder in ``root`` (the hot folder), shaped like a sliced job."""
+    d = Path(root) / f"{time.strftime('%Y%m%d_%H%M%S')}_{JOB_NAME}"
+    d.mkdir(parents=True, exist_ok=False)
+    levels = ruler_levels(dpi, grey_levels - 1)
+    write_levels_tiff(d / f"{JOB_NAME}_Page1_Clr1.tif", levels, bpp=bpp, dpi=dpi)
+    (d / "job_info.json").write_text(json.dumps({
+        "generated_by": "VPI placement ruler", "job_name": JOB_NAME, "kind": KIND,
+        "layer_count": 1, "tiff_count": 1, "dpi": dpi, "bpp": bpp, "grey_levels": grey_levels,
+        "bbox_mm": {"x_mm": PAGE_MM[0], "y_mm": PAGE_MM[1], "z_mm": 0.1},
+        "height_mm": 0.1, "layer_height_mm": 0.1, "compression": "none", "color_plane": 1,
+        "timestamp": time.strftime("%Y-%m-%dT%H:%M:%S"),
+    }, indent=2))
+    (d / "ruler.json").write_text(json.dumps({
+        "zero_offset_mm": ZERO_OFFSET_MM, "min": -SPAN_MM, "max": SPAN_MM, "dpi": dpi,
+        "page_mm": list(PAGE_MM)}))
+    return d
+
+
+def ruler_image_x_true(origin_to_edge_mm: float, diameter_mm: float) -> float:
+    """The Image X (true mm) that puts the ruler's 0 at the predicted cylinder center."""
+    return origin_to_edge_mm + diameter_mm / 2.0 - ZERO_OFFSET_MM
+
+
+def measured_part_x(diameter_mm: float, value_mm: float) -> float:
+    """Where the ruler page's start landed, measured from the cylinder's leading edge (negative =
+    before it), given that tick ``value_mm`` sits at the cylinder's center."""
+    return diameter_mm / 2.0 - (value_mm + ZERO_OFFSET_MM)

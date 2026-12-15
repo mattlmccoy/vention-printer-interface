@@ -1237,7 +1237,7 @@ requires-dist = [
     { name = "opencv-contrib-python-headless", specifier = ">=4.9" },
     { name = "paho-mqtt", specifier = ">=2.1" },
     { name = "pandas", marker = "extra == 'plots'", specifier = ">=2.0" },
-    { name = "pillow", specifier = ">=10" },
+    { name = "pillow", specifier = ">=10.1" },
     { name = "psutil", specifier = ">=5.9" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.0" },
     { name = "pytest-asyncio", marker = "extra == 'dev'", specifier = ">=0.23" },
