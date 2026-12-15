@@ -142,3 +142,15 @@ def test_status_reports_each_item(tmp_path: Path) -> None:
     st = a.status()
     assert st["limits"]["state"] == "in sync" and st["limits"]["machine"] == "mac"
     assert st["camera_settings"]["state"] == "not set yet"
+
+
+def test_placement_geometry_is_shared_but_a_pending_ruler_is_not(tmp_path: Path) -> None:
+    # File names from the ruler-calibration PR (#203): per-layout geometry is shared;
+    # ruler_pending.json is this computer's in-progress calibration state.
+    mac, _, shared = setup(tmp_path)
+    _w(mac / ".calibrations" / "bed_geometry.json", {"pd_to_edge_mm": 12.0})
+    _w(mac / ".calibrations" / "bed_geometry_flipped.json", {"pd_to_edge_mm": 30.0})
+    _w(mac / ".calibrations" / "ruler_pending.json", {"job": "ruler"})
+    SharedSync(mac, shared, "mac").sync(busy=False)
+    assert (shared / ".calibrations" / "bed_geometry_flipped.json").exists()
+    assert not (shared / ".calibrations" / "ruler_pending.json").exists()

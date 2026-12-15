@@ -38,6 +38,8 @@ ITEMS: dict[str, tuple[str, ...]] = {
     "calibrations": (".calibrations/*.json",),
     "vision_calibrations": ("vision_calibrations/cal-*/*",),
 }
+# Machine state that lives beside shared files but must stay on this computer.
+LOCAL_ONLY = frozenset({"ruler_pending.json"})
 STATE_FILE = ".shared_sync.json"  # per machine: base hashes
 MANIFEST = "manifest.json"  # in the shared folder: who changed each item last
 
@@ -54,7 +56,7 @@ def _files(root: Path, patterns: tuple[str, ...]) -> dict[str, Path]:
     out: dict[str, Path] = {}
     for pat in patterns:
         for p in sorted(root.glob(pat)):
-            if p.is_file() and ".conflict-" not in p.name:
+            if p.is_file() and ".conflict-" not in p.name and p.name not in LOCAL_ONLY:
                 out[p.relative_to(root).as_posix()] = p
     return out
 
