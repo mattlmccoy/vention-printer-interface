@@ -11,6 +11,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.54.0",
+    date: "2026-12-14",
+    changes: [
+      "Flipped bed layout (prototype, off by default): Routine parameters › bed layout › flipped builds in the LEFT cylinder (motor 2) and feeds from the middle one (motor 1); the recoater spreads right to left and the printhead jets only over the left cylinder.",
+      "Measure the flipped spread start/end, camera pose and jet end by jogging — a flipped print won't start until they're set. The Print page shows a FLIPPED BED badge.",
+    ],
+  },
+  {
     version: "0.53.0",
     date: "2026-12-14",
     changes: [

@@ -3,6 +3,20 @@
 Notable changes to the Vention Printer Interface. Versions follow semantic versioning; each entry
 corresponds to a tagged merge to `main`.
 
+## v0.54.0 — 2026-12-14
+
+### Added
+- **Flipped bed layout (prototype, off by default).** Routine parameters › bed layout › flipped
+  makes the LEFT cylinder (motor 2) the build and the middle one (motor 1) the feed: the recoater
+  spreads right to left, the build drops the next layer right after the spread (so the recoater's
+  return clears the fresh layer), and the printhead jets only over the left cylinder while the
+  recoater heads home — a much shorter printhead pass. Science stills are taken at the start of the
+  next layer with the camera moves at the recoater's speed limit; the heater sweeps its own
+  positions over the left cylinder. Measure the spread start/end, camera pose and jet end by
+  jogging; a flipped print won't start until they're set. Priming, the powder budget, layer
+  accuracy and the primed-bed capture follow the build/feed roles; piston max values swap with
+  them. The Print page shows a FLIPPED BED badge. Standard printing is unchanged.
+
 ## v0.53.0 — 2026-12-14
 
 ### Fixed
