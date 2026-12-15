@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import csv
 import dataclasses
+import functools
 import io
 import json
 import logging
@@ -157,6 +158,7 @@ from vention_printer_interface.control.print_settings_store import (
 from vention_printer_interface.control.reference_store import load_reference, save_reference
 from vention_printer_interface.control.safety import HARD_BOUNDS, SafetyLimits
 from vention_printer_interface.control.settle import settle
+from vention_printer_interface.control.shared_settings import SharedSync
 from vention_printer_interface.device import create_transport, registered_transports
 from vention_printer_interface.device.printer import PrinterDevice
 from vention_printer_interface.jobs.store import (
@@ -445,6 +447,19 @@ def install_cross_origin_policy(app: FastAPI, *, site_origin: str | None) -> Non
         allow_private_network=True,
         max_age=600,
     )
+
+
+class BrowserCameraSettings(BaseModel):
+    """One camera role's live-tuned settings, as the console keeps them (no camera ids)."""
+
+    resolution: str
+    frameRate: float  # noqa: N815 - the console's field name
+    manual: dict[str, float] = {}
+
+
+class BrowserCameraSettingsBody(BaseModel):
+    overview: BrowserCameraSettings | None = None
+    science: BrowserCameraSettings | None = None
 
 
 class ConnectBody(BaseModel):
@@ -908,6 +923,10 @@ def default_jobs_root() -> Path:
     return resolve_default_jobs_root().path
 
 
+SHARED_FOLDER_NAME = "VPI shared settings"  # beside the Hot Folder in Dropbox
+SHARED_SYNC_INTERVAL_S = 5.0
+
+
 def create_app(
     *,
     backend: str = "none",
@@ -944,6 +963,10 @@ def create_app(
     remote_access: RemoteAccess | None = None,
     # Job paths on this machine -> the Meteor PC's (an operator on another PC): "SRC=DST".
     meteor_path_map: str | None = None,
+    # Shared settings across computers (spec 2026-12-15): a folder (Dropbox) both operators sync
+    # their process settings through. None = off; "auto" = "VPI shared settings" beside the
+    # resolved Hot Folder (off when that is the install fallback).
+    shared_settings: Path | Literal["auto"] | None = None,
 ) -> FastAPI:
     # Experiments (runs) root: explicit arg -> VPI_EXPERIMENTS_ROOT env -> persistent config ->
     # CWD/experiments (install-local fallback, flagged loudly). Mirrors the jobs-root logic so a
@@ -968,6 +991,17 @@ def create_app(
         if jobs_roots
         else resolve_default_jobs_root()
     )
+    if shared_settings == "auto":
+        shared_dir: Path | None = (None if _jobs_resolved.is_fallback
+                                   else _jobs_resolved.path.parent / SHARED_FOLDER_NAME)
+    else:
+        shared_dir = shared_settings
+    shared_sync = SharedSync(root, shared_dir, socket.gethostname()) if shared_dir else None
+    if shared_sync is not None:
+        try:  # adopt the shared copies BEFORE the settings below are loaded from disk
+            shared_sync.sync(busy=False)
+        except OSError as exc:
+            log.warning("shared settings: first sync with %s failed (%s)", shared_dir, exc)
     jobs = JobStore(jobs_roots or [_jobs_resolved.path])
     vision_calibration_path = root / ".vision_calibration.json"
     vision_roles_path = root / ".vision_roles.json"
@@ -1401,9 +1435,19 @@ def create_app(
             remote.autostart()
         except Exception as exc:  # noqa: BLE001 - never block boot
             log.warning("remote access autostart failed: %s", exc)
+        shared_stop = threading.Event()
+        if shared_sync is not None:
+            def _shared_loop() -> None:
+                while not shared_stop.wait(SHARED_SYNC_INTERVAL_S):
+                    try:
+                        shared_tick()
+                    except Exception as exc:  # noqa: BLE001 - keep syncing; log and retry
+                        log.warning("shared settings sync failed: %s", exc)
+            threading.Thread(target=_shared_loop, name="shared-settings", daemon=True).start()
         try:
             yield
         finally:
+            shared_stop.set()
             remote.tunnel.stop()
             if app.state.vision is not None:
                 app.state.vision.stop()
@@ -1935,12 +1979,92 @@ def create_app(
             app.state.axis_motion[axis]["max_accel"] = applied
         return axis_motion(axis)
 
+    # ---- shared settings (spec 2026-12-15) ---------------------------------------------------
+    # One lock for the sync thread, every handler that saves a synced setting, and print/priming
+    # start: a print can't start mid-sync (no other computer's limits applied to a just-started
+    # print), and a save can't be overwritten by a pull computed before it.
+    settings_lock = threading.RLock()
+
+    def _settings_locked(fn: Callable[..., Any]) -> Callable[..., Any]:
+        @functools.wraps(fn)
+        def wrapper(*a: Any, **k: Any) -> Any:
+            with settings_lock:
+                return fn(*a, **k)
+        return wrapper
+
+    @_settings_locked
+    def shared_tick() -> dict[str, list[str]]:
+        """One sync: push local changes, adopt other computers' (never mid-print/macro), and
+        reload each adopted item through the same bounded loaders as startup."""
+        if shared_sync is None:
+            return {"pushed": [], "pulled": [], "deferred": [], "conflicts": []}
+        busy = printer().state in (PrintState.RUNNING, PrintState.PAUSED)
+        rep = shared_sync.sync(busy=busy)
+        for item in rep.pulled:
+            if item == "print_settings":
+                app.state.print_settings = load_print_settings(root, ctrl().limits)
+            elif item == "priming":
+                app.state.priming = load_priming(root, ctrl().limits)
+            elif item == "limits":
+                ctrl().set_limits(load_limits(root))
+            elif item == "vision_calibration" and app.state.vision is not None:
+                app.state.vision.set_calibration(load_calibration(vision_calibration_path))
+        if rep.pulled or rep.conflicts:
+            ev("shared_settings_pulled", {"items": rep.pulled, "conflicts": rep.conflicts})
+        return {"pushed": rep.pushed, "pulled": rep.pulled, "deferred": rep.deferred,
+                "conflicts": rep.conflicts}
+
+    @app.get("/api/shared-settings")
+    def get_shared_settings() -> dict[str, Any]:
+        if shared_sync is None:
+            return {"enabled": False, "folder": None, "machine": socket.gethostname(),
+                    "items": {}}
+        return {"enabled": True, "folder": str(shared_dir), "machine": shared_sync.machine,
+                "items": shared_sync.status()}
+
+    @app.post("/api/shared-settings/sync")
+    def post_shared_sync() -> dict[str, list[str]]:
+        out: dict[str, list[str]] = shared_tick()
+        return out
+
+    # Camera settings (resolution, fps, manual controls per role) live on the operator so every
+    # computer's browser gets the same ones (and the shared folder carries them). No camera ids.
+    camera_settings_path = root / ".camera_settings.json"
+
+    def _read_camera_settings() -> dict[str, Any]:
+        try:
+            data = json.loads(camera_settings_path.read_text())
+            return data if isinstance(data, dict) else {}
+        except (OSError, ValueError):
+            return {}
+
+    @app.get("/api/camera-settings")
+    def get_camera_settings() -> dict[str, Any]:
+        return _read_camera_settings()
+
+    @app.put("/api/camera-settings")
+    @_settings_locked
+    def put_camera_settings(body: BrowserCameraSettingsBody) -> dict[str, Any]:
+        data = _read_camera_settings()
+        for role in ("overview", "science"):
+            v = getattr(body, role)
+            if v is not None:
+                d = v.model_dump()
+                fr = d["frameRate"]
+                d["frameRate"] = int(fr) if float(fr).is_integer() else fr
+                data[role] = d
+        tmp = camera_settings_path.with_name(camera_settings_path.name + ".tmp")
+        tmp.write_text(json.dumps(data, indent=2, sort_keys=True))
+        os.replace(tmp, camera_settings_path)
+        return data
+
     # ---- limits -----------------------------------------------------------------------------
     @app.get("/api/safety-limits")
     def get_limits() -> dict[str, Any]:
         return {**ctrl().limits.to_dict(), "bounds": HARD_BOUNDS}
 
     @app.put("/api/safety-limits")
+    @_settings_locked
     def put_limits(body: LimitsBody) -> dict[str, Any]:
         current = ctrl().limits.to_dict()
         for key, value in body.model_dump().items():
@@ -1974,6 +2098,7 @@ def create_app(
         return print_settings_payload()
 
     @app.put("/api/print-settings")
+    @_settings_locked
     def put_print_settings(body: dict[str, Any]) -> dict[str, Any]:
         if printer().state in (PrintState.RUNNING, PrintState.PAUSED):
             raise HTTPException(409, "a print is running; abort it before editing")
@@ -2021,7 +2146,20 @@ def create_app(
         return {**feed_budget(app.state.print_settings, feed_mm).to_dict(), "unknown_reason": why}
 
     @app.post("/api/print/start")
+    @_settings_locked
     def print_start(body: PrintStartBody) -> dict[str, Any]:
+        # The selected job decides the layer count (and an on-grid layer drop): another computer
+        # selecting a different job syncs ITS count into these settings, so put ours back first.
+        sel_job: JobInfo | None = app.state.job
+        if sel_job is not None:
+            cur = app.state.print_settings.to_dict()
+            cur["printing"] = {**cur["printing"], **sel_job.print_settings_patch()["printing"]}
+            matched = PrintSettings.bounded(cur, ctrl().limits)
+            if matched != app.state.print_settings:
+                app.state.print_settings = matched
+                save_print_settings(root, matched)
+                ev("print_settings_matched_job", {"job": sel_job.name,
+                                                  "layers": sel_job.layer_count})
         cal = backlash_routine()
         if cal is not None and cal.snapshot()["state"] == "running":
             raise HTTPException(409, "a backlash calibration is running; cancel it before printing")
@@ -2332,6 +2470,7 @@ def create_app(
     app.include_router(placement_router)
 
     @app.post("/api/jobs/select")
+    @_settings_locked
     def select_job(body: JobSelectBody) -> dict[str, Any]:
         path = Path(body.path)
         if not jobs.within_roots(path) or not (path / "job_info.json").is_file():
@@ -2529,6 +2668,7 @@ def create_app(
         return priming_payload()
 
     @app.put("/api/priming")
+    @_settings_locked
     def put_priming(body: dict[str, Any]) -> dict[str, Any]:
         if printer().state in (PrintState.RUNNING, PrintState.PAUSED):
             raise HTTPException(409, "a routine is running; abort it before editing")
@@ -2540,6 +2680,7 @@ def create_app(
         return priming_payload()
 
     @app.post("/api/priming/run")
+    @_settings_locked
     def run_priming() -> dict[str, Any]:
         settings: PrimingSettings = app.state.priming
         reasons = settings.validate(ctrl().limits)

@@ -7,6 +7,7 @@ import getpass
 import logging
 import os
 from pathlib import Path
+from typing import Literal
 
 import uvicorn
 
@@ -33,6 +34,16 @@ def load_passcode() -> str | None:
         return passcode_file().read_text().strip() or None
     except OSError:
         return None
+
+
+def shared_settings_arg(value: str | None) -> Path | Literal["auto"] | None:
+    """--shared-settings / $VPI_SHARED_SETTINGS: a folder, "off", or unset = "auto" (beside the
+    Hot Folder in Dropbox, so every computer finds the same one)."""
+    if value is None or value.strip() == "" or value == "auto":
+        return "auto"
+    if value.strip().lower() == "off":
+        return None
+    return Path(value)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -99,6 +110,13 @@ def main(argv: list[str] | None = None) -> int:
         "registry that PrintEngine loads, or $VPI_METEOR_CFG)",
     )
     ap.add_argument(
+        "--shared-settings",
+        default=os.environ.get("VPI_SHARED_SETTINGS") or None,
+        help="folder the operators on every computer share print settings, limits, calibrations "
+        "and camera settings through (default: 'VPI shared settings' beside the Hot Folder; "
+        "'off' to disable). Default: $VPI_SHARED_SETTINGS",
+    )
+    ap.add_argument(
         "--meteor-path-map",
         default=os.environ.get("VPI_METEOR_PATH_MAP") or None,
         metavar="SRC=DST",
@@ -156,6 +174,7 @@ def main(argv: list[str] | None = None) -> int:
         meteor_cfg=args.meteor_cfg,
         port=args.port,
         meteor_path_map=args.meteor_path_map,
+        shared_settings=shared_settings_arg(args.shared_settings),
     )
     uvicorn.run(app, host=args.host, port=args.port, log_level="info")
     return 0

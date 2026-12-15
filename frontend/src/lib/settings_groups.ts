@@ -5,7 +5,7 @@ export type SettingsKey =
   | "board" | "pose" | "calib" | "validate" | "history" | "manual" | "placement"
   | "assign" | "camset" | "unattended"
   | "pistons" | "pacing" | "limits"
-  | "offload" | "remote" | "update";
+  | "offload" | "remote" | "update" | "shared";
 
 export type SettingsIcon =
   | "board" | "pose" | "target" | "ruler" | "history" | "pencil"
@@ -38,6 +38,7 @@ export const SETTINGS_GROUPS: readonly SettingsGroup[] = [
     { key: "offload", title: "Data offload", sub: "Copy runs to a drive", icon: "drive" },
     { key: "remote", title: "Remote access", sub: "Use the console from anywhere", icon: "globe" },
     { key: "update", title: "Update & install", sub: "Operator version and commands", icon: "download" },
+    { key: "shared", title: "Shared settings", sub: "Same settings on every computer", icon: "globe" },
   ] },
 ];
 

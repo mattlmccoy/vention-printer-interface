@@ -529,6 +529,9 @@ class Recorder:
                 },
             }
             (run / "metadata.json").write_text(json.dumps(meta, indent=2, default=str))
+            plan = (metadata or {}).get("print_settings")
+            if isinstance(plan, dict):  # a loadable copy of the plan this run printed with
+                (run / "print_settings.json").write_text(json.dumps(plan, indent=2, default=str))
             self._file = (run / "telemetry.csv").open("w", newline="")
             self._csv = csv.writer(self._file)
             self._csv.writerow(TELEMETRY_FIELDS)

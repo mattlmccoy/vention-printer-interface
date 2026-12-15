@@ -73,3 +73,9 @@ test("the speed-limits row shows the gantry limits", () => {
   assert.equal(st.text, "Recoater 300 · printhead 200 mm/s");
   assert.equal(rowStatus("limits", { siteVersion: "0", siteBuild: "" }).text, "Max speed and acceleration per axis");
 });
+
+test("the shared-settings row summarises sync state", () => {
+  const shared = { enabled: false, folder: null, machine: "x", items: {} };
+  assert.match(rowStatus("shared", { siteVersion: "0", siteBuild: "", shared }).text, /Not shared/);
+  assert.equal(rowStatus("shared", { siteVersion: "0", siteBuild: "" }).text, "Same settings on every computer");
+});

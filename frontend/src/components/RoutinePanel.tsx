@@ -3,7 +3,8 @@ import { api, type PrintSettingsPayload } from "../lib/api.ts";
 import type { Gates } from "../lib/format.ts";
 import type { Call } from "./views/types.ts";
 import { NumberField } from "./NumberField.tsx";
-import { feedRatioLabel } from "../lib/print_settings.ts";
+import { feedRatioLabel, type PrintSettings } from "../lib/print_settings.ts";
+import { parseSettingsFile, planChanges } from "../lib/settings_file.ts";
 import { Toggle } from "./Toggle.tsx";
 
 /** Edit the print routine (thin precoat, printing multi-pass, postcoat) plus the heater-exposure
@@ -354,6 +355,31 @@ export function RoutinePanel({ gates, call }: { gates: Gates; call: Call }) {
 
       <div className="actions one tight" style={{ marginTop: 12 }}>
         <button className="cta" disabled={!ok || !dirty} onClick={save}>SET ROUTINE</button>
+        <button className="cta sm" type="button" data-tip="Download these print settings as a file (to keep, share or load on another computer)." onClick={() => {
+          const blob = new Blob([JSON.stringify(p.plan, null, 2)], { type: "application/json" });
+          const a = document.createElement("a");
+          a.href = URL.createObjectURL(blob);
+          a.download = `print_settings_${new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-")}.json`;
+          a.click();
+          URL.revokeObjectURL(a.href);
+        }}>Save settings…</button>
+        <label className="cta sm" data-tip="Load a print settings file — one you saved, or the print_settings.json inside any run's zip. You'll see what changes first." style={{ cursor: ok ? "pointer" : "not-allowed", opacity: ok ? 1 : 0.5 }}>
+          Load settings…
+          <input type="file" accept=".json,application/json" disabled={!ok} style={{ display: "none" }} onChange={(e) => {
+            const f = e.target.files?.[0];
+            e.target.value = "";
+            if (!f) return;
+            f.text().then((text) => {
+              const r = parseSettingsFile(text);
+              if (!r.ok) { window.alert(`Couldn't load ${f.name}: ${r.error}`); return; }
+              const changes = planChanges(p.plan as unknown as PrintSettings, r.plan);
+              if (changes.length === 0) { window.alert(`${f.name} matches the current settings.`); return; }
+              const shown = changes.slice(0, 30).join("\n") + (changes.length > 30 ? `\n… and ${changes.length - 30} more` : "");
+              if (!window.confirm(`Load ${f.name}? ${changes.length} setting(s) change:\n\n${shown}`)) return;
+              call("load settings", () => api.setPrintSettings(r.plan as unknown as Record<string, unknown>).then((np) => { setP(np); setDraft(readDraft(np.plan)); setDirty(false); }));
+            });
+          }} />
+        </label>
       </div>
       {!ok && <div className="lock">{gates.printActive ? "print in progress — parameters locked" : gates.connected ? "read-only · take control from the connection pill" : "connect a controller to edit"}</div>}
     </>

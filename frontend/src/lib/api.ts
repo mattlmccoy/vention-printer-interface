@@ -381,6 +381,10 @@ export const api = {
   setAxisMotion: (n: number, body: { max_speed?: number; max_accel?: number }) => req<AxisMotion>("PUT", `/api/axes/${n}/motion`, body),
   limits: () => req<Record<string, unknown>>("GET", "/api/safety-limits"),
   setLimits: (body: Record<string, unknown>) => req<Record<string, unknown>>("PUT", "/api/safety-limits", body),
+  cameraSettings: () => req<Record<string, unknown>>("GET", "/api/camera-settings"),
+  setCameraSettings: (body: Record<string, unknown>) => req<Record<string, unknown>>("PUT", "/api/camera-settings", body),
+  sharedSettings: () => req<SharedSettingsStatus>("GET", "/api/shared-settings"),
+  sharedSync: () => req<{ pushed: string[]; pulled: string[]; deferred: string[]; conflicts: string[] }>("POST", "/api/shared-settings/sync"),
   heaterOn: () => req<StatusPayload>("POST", "/api/heater/on"),
   heaterOff: () => req<StatusPayload>("POST", "/api/heater/off"),
   printSettings: () => req<PrintSettingsPayload>("GET", "/api/print-settings"),
@@ -735,3 +739,7 @@ export interface AutocalReport {
   scale_reference?: "board" | "encoder";  // 0.23.0+: "board" = a certified plate is the ruler
   dropped_views?: { recoater_mm: number; reason: string }[];  // plate photos that could not be numbered
 }
+
+/** GET /api/shared-settings (control/shared_settings.py): per-item sync state with the shared folder. */
+export interface SharedItemStatus { state: string; machine: string | null; at: number | null }
+export interface SharedSettingsStatus { enabled: boolean; folder: string | null; machine: string; items: Record<string, SharedItemStatus> }

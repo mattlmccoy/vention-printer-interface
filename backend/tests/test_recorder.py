@@ -492,3 +492,16 @@ def test_list_runs_skips_calibration_folders(tmp_path: Path) -> None:
     (tmp_path / "vision_calibrations" / "cal-20261027T175542Z").mkdir(parents=True)
     (tmp_path / "validations" / "cal-20261027T175542Z" / "20261027T175700Z").mkdir(parents=True)
     assert [r["run"] for r in list_runs_in(tmp_path)] == [run.name]
+
+
+def test_each_run_carries_a_loadable_print_settings_file(tmp_path: Path) -> None:
+    # Matt (2026-12-14): "save print settings as a print settings file and package those into each
+    # run's zip". The plan the run printed with sits beside metadata.json as print_settings.json.
+    from vention_printer_interface.control.print_settings import PrintSettings
+    from vention_printer_interface.recording.recorder import Recorder
+    plan = PrintSettings().to_dict()
+    run = Recorder(tmp_path).start("p", metadata={"print_settings": plan})
+    saved = json.loads((run / "print_settings.json").read_text())
+    assert PrintSettings.from_dict(saved) == PrintSettings.from_dict(plan)
+    run2 = Recorder(tmp_path / "b").start("manual")  # no plan recorded: no file
+    assert not (run2 / "print_settings.json").exists()

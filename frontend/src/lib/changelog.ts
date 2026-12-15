@@ -11,6 +11,16 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.55.0",
+    date: "2026-12-15",
+    changes: [
+      "Shared settings across computers: print settings, priming, speed limits, calibrations and camera settings are kept in a shared Dropbox folder next to the Hot Folder, so every computer uses the same ones. Changes from another computer are taken automatically, never during a print.",
+      "Camera settings are kept on the operator, not in each browser.",
+      "Settings › Data and access › Shared settings shows the shared folder and each item's state.",
+      "Save settings… / Load settings… in Routine parameters; every run's folder (and zip) now carries a loadable print_settings.json.",
+    ],
+  },
+  {
     version: "0.54.0",
     date: "2026-12-14",
     changes: [
