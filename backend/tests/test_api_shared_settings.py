@@ -102,3 +102,21 @@ def test_camera_settings_live_on_the_operator(env: tuple[TestClient, Path, Path]
     assert "camera_settings" in c.post("/api/shared-settings/sync").json()["pushed"]
     bad = c.put("/api/camera-settings", json={"science": {"resolution": 5}})
     assert bad.status_code == 422  # malformed settings never stored
+
+
+def test_start_puts_back_the_selected_jobs_layer_count(tmp_path: Path) -> None:
+    # C1: another computer selecting a different job syncs ITS layer count into this computer's
+    # print settings. Starting must use this computer's selected job, not the synced count.
+    from tests.test_jobs import make_job
+    jobs = tmp_path / "jobs"
+    jobs.mkdir()
+    job_dir = make_job(jobs, layers=4)
+    app = create_app(backend="none", experiments_root=tmp_path / "exp", poll_interval_s=0.05,
+                     jobs_roots=[jobs], shared_settings=tmp_path / "shared")
+    with TestClient(app) as c:
+        assert c.post("/api/jobs/select", json={"path": str(job_dir)}).status_code == 200
+        plan = c.get("/api/print-settings").json()["plan"]
+        plan["printing"]["n_layers"] = 99  # pulled from the other computer
+        c.put("/api/print-settings", json=plan)
+        c.post("/api/print/start", json={})  # refused here (no printer) — after reconciling
+        assert c.get("/api/print-settings").json()["plan"]["printing"]["n_layers"] == 4

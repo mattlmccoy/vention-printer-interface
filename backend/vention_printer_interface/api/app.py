@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import csv
 import dataclasses
+import functools
 import io
 import json
 import logging
@@ -1979,6 +1980,19 @@ def create_app(
         return axis_motion(axis)
 
     # ---- shared settings (spec 2026-12-15) ---------------------------------------------------
+    # One lock for the sync thread, every handler that saves a synced setting, and print/priming
+    # start: a print can't start mid-sync (no other computer's limits applied to a just-started
+    # print), and a save can't be overwritten by a pull computed before it.
+    settings_lock = threading.RLock()
+
+    def _settings_locked(fn: Callable[..., Any]) -> Callable[..., Any]:
+        @functools.wraps(fn)
+        def wrapper(*a: Any, **k: Any) -> Any:
+            with settings_lock:
+                return fn(*a, **k)
+        return wrapper
+
+    @_settings_locked
     def shared_tick() -> dict[str, list[str]]:
         """One sync: push local changes, adopt other computers' (never mid-print/macro), and
         reload each adopted item through the same bounded loaders as startup."""
@@ -2010,7 +2024,8 @@ def create_app(
 
     @app.post("/api/shared-settings/sync")
     def post_shared_sync() -> dict[str, list[str]]:
-        return shared_tick()
+        out: dict[str, list[str]] = shared_tick()
+        return out
 
     # Camera settings (resolution, fps, manual controls per role) live on the operator so every
     # computer's browser gets the same ones (and the shared folder carries them). No camera ids.
@@ -2028,6 +2043,7 @@ def create_app(
         return _read_camera_settings()
 
     @app.put("/api/camera-settings")
+    @_settings_locked
     def put_camera_settings(body: BrowserCameraSettingsBody) -> dict[str, Any]:
         data = _read_camera_settings()
         for role in ("overview", "science"):
@@ -2048,6 +2064,7 @@ def create_app(
         return {**ctrl().limits.to_dict(), "bounds": HARD_BOUNDS}
 
     @app.put("/api/safety-limits")
+    @_settings_locked
     def put_limits(body: LimitsBody) -> dict[str, Any]:
         current = ctrl().limits.to_dict()
         for key, value in body.model_dump().items():
@@ -2081,6 +2098,7 @@ def create_app(
         return print_settings_payload()
 
     @app.put("/api/print-settings")
+    @_settings_locked
     def put_print_settings(body: dict[str, Any]) -> dict[str, Any]:
         if printer().state in (PrintState.RUNNING, PrintState.PAUSED):
             raise HTTPException(409, "a print is running; abort it before editing")
@@ -2128,7 +2146,20 @@ def create_app(
         return {**feed_budget(app.state.print_settings, feed_mm).to_dict(), "unknown_reason": why}
 
     @app.post("/api/print/start")
+    @_settings_locked
     def print_start(body: PrintStartBody) -> dict[str, Any]:
+        # The selected job decides the layer count (and an on-grid layer drop): another computer
+        # selecting a different job syncs ITS count into these settings, so put ours back first.
+        sel_job: JobInfo | None = app.state.job
+        if sel_job is not None:
+            cur = app.state.print_settings.to_dict()
+            cur["printing"] = {**cur["printing"], **sel_job.print_settings_patch()["printing"]}
+            matched = PrintSettings.bounded(cur, ctrl().limits)
+            if matched != app.state.print_settings:
+                app.state.print_settings = matched
+                save_print_settings(root, matched)
+                ev("print_settings_matched_job", {"job": sel_job.name,
+                                                  "layers": sel_job.layer_count})
         cal = backlash_routine()
         if cal is not None and cal.snapshot()["state"] == "running":
             raise HTTPException(409, "a backlash calibration is running; cancel it before printing")
@@ -2439,6 +2470,7 @@ def create_app(
     app.include_router(placement_router)
 
     @app.post("/api/jobs/select")
+    @_settings_locked
     def select_job(body: JobSelectBody) -> dict[str, Any]:
         path = Path(body.path)
         if not jobs.within_roots(path) or not (path / "job_info.json").is_file():
@@ -2636,6 +2668,7 @@ def create_app(
         return priming_payload()
 
     @app.put("/api/priming")
+    @_settings_locked
     def put_priming(body: dict[str, Any]) -> dict[str, Any]:
         if printer().state in (PrintState.RUNNING, PrintState.PAUSED):
             raise HTTPException(409, "a routine is running; abort it before editing")
@@ -2647,6 +2680,7 @@ def create_app(
         return priming_payload()
 
     @app.post("/api/priming/run")
+    @_settings_locked
     def run_priming() -> dict[str, Any]:
         settings: PrimingSettings = app.state.priming
         reasons = settings.validate(ctrl().limits)

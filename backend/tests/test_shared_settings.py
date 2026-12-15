@@ -154,3 +154,72 @@ def test_placement_geometry_is_shared_but_a_pending_ruler_is_not(tmp_path: Path)
     SharedSync(mac, shared, "mac").sync(busy=False)
     assert (shared / ".calibrations" / "bed_geometry_flipped.json").exists()
     assert not (shared / ".calibrations" / "ruler_pending.json").exists()
+
+
+# ---- review fixes (2026-12-15) -----------------------------------------------------------------
+
+import pytest  # noqa: E402
+
+import vention_printer_interface.control.shared_settings as ss  # noqa: E402
+
+
+def test_a_file_on_only_one_side_syncs_once_and_settles(tmp_path: Path) -> None:
+    # C3: per-machine backlash records — each side has a file the other lacks.
+    mac, pc, shared = setup(tmp_path)
+    _w(mac / ".calibrations" / "backlash_a1_mac.json", {"m": 1})
+    _w(pc / ".calibrations" / "backlash_a1_pc.json", {"p": 1})
+    a, b = SharedSync(mac, shared, "mac"), SharedSync(pc, shared, "pc")
+    a.sync(busy=False)
+    b.sync(busy=False)
+    a.sync(busy=False)
+    for d in (mac, pc, shared):
+        names = {p.name for p in (d / ".calibrations").glob("*.json")}
+        assert names == {"backlash_a1_mac.json", "backlash_a1_pc.json"}
+    for s in (a, b):
+        rep = s.sync(busy=False)
+        assert rep.pulled == rep.pushed == rep.deferred == []  # settled, no endless re-pull
+
+
+def test_a_copy_that_fails_partway_still_reports_what_it_pulled(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # C2: a locked file (Windows Dropbox) must not hide the pulls that did complete.
+    mac, pc, shared = setup(tmp_path)
+    _w(mac / ".print_settings.json", {"v": 1})
+    _w(mac / "vision_calibrations" / "cal-1" / "raw.jpg", {"img": 1})
+    SharedSync(mac, shared, "mac").sync(busy=False)
+    real = ss._atomic_copy
+
+    def flaky(src: Path, dst: Path) -> None:
+        if dst.name == "raw.jpg":
+            raise PermissionError("locked by Dropbox")
+        real(src, dst)
+
+    monkeypatch.setattr(ss, "_atomic_copy", flaky)
+    rep = SharedSync(pc, shared, "pc").sync(busy=False)
+    assert "print_settings" in rep.pulled and _r(pc / ".print_settings.json") == {"v": 1}
+    monkeypatch.setattr(ss, "_atomic_copy", real)
+    assert "vision_calibrations" in SharedSync(pc, shared, "pc").sync(busy=False).pulled
+
+
+def test_joining_keeps_a_backup_of_the_settings_it_replaces(tmp_path: Path) -> None:
+    # I1: the second machine's own tuned settings are kept, not silently lost.
+    mac, pc, shared = setup(tmp_path)
+    _w(mac / ".print_settings.json", {"v": "mac"})
+    SharedSync(mac, shared, "mac").sync(busy=False)
+    _w(pc / ".print_settings.json", {"v": "pc-tuned"})
+    SharedSync(pc, shared, "pc").sync(busy=False)
+    kept = list(shared.glob(".print_settings.json.conflict-pc-*"))
+    assert kept and _r(kept[0]) == {"v": "pc-tuned"}
+
+
+def test_temp_and_dropbox_conflict_files_are_not_settings(tmp_path: Path) -> None:
+    # I4
+    mac, _, shared = setup(tmp_path)
+    _w(mac / ".calibrations" / "a.json", {"ok": 1})
+    _w(mac / ".calibrations" / "a (mac's conflicted copy 2026-12-15).json", {"x": 1})
+    (mac / "vision_calibrations" / "cal-1").mkdir(parents=True)
+    (mac / "vision_calibrations" / "cal-1" / ".raw.jpg.tmp-123").write_bytes(b"x")
+    SharedSync(mac, shared, "mac").sync(busy=False)
+    files = {p.name for p in shared.rglob("*") if p.is_file()}
+    assert "a.json" in files
+    assert not any("conflicted copy" in f or ".tmp-" in f for f in files)

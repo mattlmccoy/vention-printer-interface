@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import os
 import shutil
 import time
@@ -40,6 +41,7 @@ ITEMS: dict[str, tuple[str, ...]] = {
 }
 # Machine state that lives beside shared files but must stay on this computer.
 LOCAL_ONLY = frozenset({"ruler_pending.json"})
+log = logging.getLogger(__name__)
 STATE_FILE = ".shared_sync.json"  # per machine: base hashes
 MANIFEST = "manifest.json"  # in the shared folder: who changed each item last
 
@@ -52,23 +54,24 @@ class SyncReport:
     conflicts: list[str] = field(default_factory=list)
 
 
+def _ignored(name: str) -> bool:
+    """Not a setting: our conflict backups, Dropbox conflicted copies, half-written temp files,
+    and this computer's own machine state."""
+    return (".conflict-" in name or "conflicted copy" in name or ".tmp-" in name
+            or name.endswith(".tmp") or name in LOCAL_ONLY)
+
+
 def _files(root: Path, patterns: tuple[str, ...]) -> dict[str, Path]:
     out: dict[str, Path] = {}
     for pat in patterns:
         for p in sorted(root.glob(pat)):
-            if p.is_file() and ".conflict-" not in p.name and p.name not in LOCAL_ONLY:
+            if p.is_file() and not _ignored(p.name):
                 out[p.relative_to(root).as_posix()] = p
     return out
 
 
-def _digest(files: dict[str, Path]) -> str:
-    if not files:
-        return ""
-    h = hashlib.sha256()
-    for rel in sorted(files):
-        h.update(rel.encode())
-        h.update(hashlib.sha256(files[rel].read_bytes()).digest())
-    return h.hexdigest()
+def _hash(p: Path | None) -> str:
+    return hashlib.sha256(p.read_bytes()).hexdigest() if p is not None else ""
 
 
 def _atomic_copy(src: Path, dst: Path) -> None:
@@ -86,10 +89,6 @@ def _parses(files: dict[str, Path]) -> bool:
             except (OSError, ValueError):
                 return False
     return True
-
-
-def _newest(files: dict[str, Path]) -> float:
-    return max((p.stat().st_mtime for p in files.values()), default=0.0)
 
 
 class SharedSync:
@@ -140,46 +139,63 @@ class SharedSync:
 
     # ---- the sync ------------------------------------------------------------------------------
     def sync(self, busy: bool) -> SyncReport:
-        """Reconcile every item once. ``busy`` (a print or macro running/paused) defers pulls."""
+        """Reconcile every item once, FILE BY FILE (a file only one side has is simply copied
+        across). ``busy`` (a print or macro running/paused) defers pulls. A file that can't be
+        copied (e.g. Windows/Dropbox holding it) is skipped and retried next tick; everything that
+        did complete is still reported, and the base is saved after each item."""
         self.shared.mkdir(parents=True, exist_ok=True)
         base = self._load_base()
         rep = SyncReport()
         for item, patterns in ITEMS.items():
             local, shared = _files(self.root, patterns), _files(self.shared, patterns)
-            lh, sh, b = _digest(local), _digest(shared), base.get(item)
-            if lh == sh:
-                base[item] = lh
-                self._waiting.discard(item)
-                continue
-            if not shared or (lh and b is not None and sh == b):
-                self._push(local)  # seed an empty shared item, or a local-only change
+            did: set[str] = set()
+            for rel in sorted(set(local) | set(shared)):
+                try:
+                    did |= self._sync_file(rel, local.get(rel), shared.get(rel), base, busy)
+                except OSError as exc:
+                    log.warning("shared settings: %s not synced this time (%s)", rel, exc)
+            for kind, bucket in (("pushed", rep.pushed), ("pulled", rep.pulled),
+                                 ("deferred", rep.deferred), ("conflict", rep.conflicts)):
+                if kind in did:
+                    bucket.append(item)
+            if "pushed" in did:
                 self._stamp(item)
-                rep.pushed.append(item)
-                base[item] = lh
-                continue
-            if not _parses(shared):
-                continue  # Dropbox still writing it; try next tick
-            both_changed = b is not None and lh not in ("", b) and sh != b
-            if both_changed and _newest(local) > _newest(shared):
-                self._keep_loser(shared, "other")
-                self._push(local)
-                self._stamp(item)
-                rep.conflicts.append(item)
-                base[item] = lh
-                continue
-            if busy:
-                rep.deferred.append(item)
+            if "deferred" in did:
                 self._waiting.add(item)
-                continue
-            if both_changed:
-                self._keep_loser(local, self.machine)
-                rep.conflicts.append(item)
-            self._pull(shared)
-            rep.pulled.append(item)
-            self._waiting.discard(item)
-            base[item] = _digest(_files(self.root, patterns))
-        self._save_base(base)
+            elif "pulled" in did or not did:
+                self._waiting.discard(item)
+            self._save_base(base)
         return rep
+
+    def _sync_file(self, rel: str, lp: Path | None, sp: Path | None, base: dict[str, str],
+                   busy: bool) -> set[str]:
+        lh, sh, b = _hash(lp), _hash(sp), base.get(rel)
+        if lh == sh:
+            base[rel] = lh
+            return set()
+        if sp is None or (lp is not None and b is not None and sh == b):
+            assert lp is not None
+            _atomic_copy(lp, self.shared / rel)  # new here, or changed only here
+            base[rel] = lh
+            return {"pushed"}
+        if sp.suffix == ".json" and not _parses({rel: sp}):
+            return set()  # Dropbox still writing it; try next tick
+        local_changed = lp is not None and lh != b  # incl. never synced here (no base)
+        ours_newer = lp is not None and lp.stat().st_mtime > sp.stat().st_mtime
+        if local_changed and b is not None and lp is not None and ours_newer:
+            self._keep_loser({rel: sp}, "other")  # both changed, ours is newer
+            _atomic_copy(lp, self.shared / rel)
+            base[rel] = lh
+            return {"pushed", "conflict"}
+        if busy:
+            return {"deferred"}
+        out = {"pulled"}
+        if local_changed and lp is not None:  # both changed (theirs newer) or joining: keep ours
+            self._keep_loser({rel: lp}, self.machine)
+            out.add("conflict")
+        _atomic_copy(sp, self.root / rel)
+        base[rel] = sh
+        return out
 
     def status(self) -> dict[str, dict[str, Any]]:
         """Per item: state ("in sync" | "waiting for the print to end" | "not set yet" |
@@ -188,14 +204,15 @@ class SharedSync:
         out: dict[str, dict[str, Any]] = {}
         for item, patterns in ITEMS.items():
             local, shared = _files(self.root, patterns), _files(self.shared, patterns)
-            lh, sh = _digest(local), _digest(shared)
+            differ = [r for r in set(local) | set(shared)
+                      if _hash(local.get(r)) != _hash(shared.get(r))]
             if not local and not shared:
                 state = "not set yet"
             elif item in self._waiting:
                 state = "waiting for the print to end"
-            elif lh == sh:
+            elif not differ:
                 state = "in sync"
-            elif lh != base.get(item):
+            elif any(_hash(local.get(r)) != base.get(r) for r in differ):
                 state = "changed here"
             else:
                 state = "changed on another computer"
