@@ -11,6 +11,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.61.0",
+    date: "2026-12-15",
+    changes: [
+      "A ruler print that failed (e.g. the spit was refused before jetting) now says why and blocks saving, instead of asking you to read a blank page.",
+    ],
+  },
+  {
     version: "0.60.0",
     date: "2026-12-15",
     changes: [

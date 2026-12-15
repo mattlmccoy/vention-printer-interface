@@ -3,6 +3,14 @@
 Notable changes to the Vention Printer Interface. Versions follow semantic versioning; each entry
 corresponds to a tagged merge to `main`.
 
+## v0.61.0 — 2026-12-15
+
+### Fixed
+- **A ruler print that failed says so.** Step 2 ("read the ruler") showed as soon as the print
+  started, so a print that faulted before jetting (seen in the lab: the scheduled spit was
+  refused because the spit position wasn't reachable, so the head never moved) still asked for a
+  reading. It now shows the print's reason, blocks saving, and offers "Print another ruler".
+
 ## v0.60.0 — 2026-12-15
 
 ### Fixed
