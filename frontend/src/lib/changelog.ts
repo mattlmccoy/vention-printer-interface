@@ -11,6 +11,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.62.0",
+    date: "2026-12-15",
+    changes: [
+      "The placement ruler prints every time: one ruler job per revision, reused on every print (MetPrint refused duplicate PLACEMENTRULER copies); old rulers are cleared.",
+      "VPI never changes Meteor's Image X/Y (set them in MetIndustrial): the ruler prints at Meteor's own Image X, and Print shows where the part lands and which Image X would center it.",
+    ],
+  },
+  {
     version: "0.61.0",
     date: "2026-12-15",
     changes: [

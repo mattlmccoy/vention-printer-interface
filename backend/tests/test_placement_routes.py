@@ -98,7 +98,7 @@ def test_overview_before_calibration(rig: Rig) -> None:
     d = rig.c.get("/api/placement").json()
     assert d["auto"] is False and d["meteor"] == {"x_mm": 355.0, "y": "0"}
     assert d["plan"]["centred"] and "isn't measured" in d["plan"]["problems"][0]
-    assert rig.c.put("/api/placement/settings", json={"auto": True}).status_code == 409
+    assert rig.c.put("/api/placement/settings", json={"auto": True}).status_code == 410
 
 
 def test_measure_place_and_apply(rig: Rig) -> None:
@@ -111,10 +111,8 @@ def test_measure_place_and_apply(rig: Rig) -> None:
     # place the part 10 mm in, then apply
     d = rig.c.put("/api/placement/job", json={"part_x_mm": 10.0}).json()
     assert d["plan"]["part_x_mm"] == 10.0 and not d["plan"]["centred"]
-    a = rig.c.post("/api/placement/apply").json()["applied"]
-    assert a["before_mm"] == 355.0 and a["after_mm"] == pytest.approx(325.0)
-    assert rig.client.image_positions == "325.00,0"
-    assert ("image_x_set" in [k for k, _ in rig.events])
+    assert rig.c.post("/api/placement/apply").status_code == 410  # never written to Meteor
+    assert rig.client.image_positions == "355.00,0"
     # back to centred
     d = rig.c.put("/api/placement/job", json={"part_x_mm": None}).json()
     assert d["plan"]["centred"]
@@ -138,51 +136,25 @@ def test_test_print_and_jog_methods(rig: Rig) -> None:
     assert rig.c.post("/api/placement/pd", json={"run": "r2"}).status_code == 409
 
 
-def test_scale_correction_reaches_meteor(rig: Rig) -> None:
+def test_scale_correction_is_in_the_computed_image_x(rig: Rig) -> None:
     rig.c.post("/api/placement/geometry", json={"method": "manual", "pd_to_edge_mm": 315.0})
     rig.c.put("/api/placement/job", json={"part_x_mm": 10.0})
     rig.scale = 1000.0
-    a = rig.c.post("/api/placement/apply").json()["applied"]
-    assert a["after_mm"] == pytest.approx(round(325.0 / 1.001, 2))
+    d = rig.c.get("/api/placement").json()
+    assert d["plan"]["image_x"]["meteor_mm"] == pytest.approx(325.0 / 1.001, abs=0.01)
 
 
-def test_print_start_hook(rig: Rig) -> None:
-    assert rig.apply_for_print() is None  # off: Meteor's value is left alone
+def test_print_start_never_writes_image_x_even_if_auto_was_saved_on(rig: Rig) -> None:
     rig.c.post("/api/placement/geometry", json={"method": "manual", "pd_to_edge_mm": 315.0})
-    rig.c.put("/api/placement/settings", json={"auto": True})
-    done = rig.apply_for_print()
-    assert done is not None and done["reason"] == "print start"
-    # Meteor refuses (Setup window open): print start is refused with the reason
-    rig.client.refuse = "CommandUnavailable"
-    with pytest.raises(HTTPException) as ei:
-        rig.apply_for_print()
-    assert ei.value.status_code == 409 and "Setup window" in str(ei.value.detail)
-    # Meteor stores something else: caught by the read-back
-    rig.client.refuse, rig.client.drift = None, 0.5
-    with pytest.raises(HTTPException) as ei:
-        rig.apply_for_print()
-    assert "reports Image X" in str(ei.value.detail)
-    # a part that doesn't fit is refused before anything is sent
-    rig.client.drift = 0.0
-    rig.c.put("/api/placement/job", json={"part_x_mm": 90.0})
-    before = rig.client.image_positions
-    with pytest.raises(HTTPException) as ei:
-        rig.apply_for_print()
-    assert "doesn't fit" in str(ei.value.detail) and rig.client.image_positions == before
-    # no Meteor at all
-    rig.c.put("/api/placement/job", json={"part_x_mm": None})
-    rig.meteor = None
-    with pytest.raises(HTTPException):
-        rig.apply_for_print()
-    # no job selected: nothing to place
-    rig.selected = None
+    pl.save_placement(rig.folder, {"auto": True, "jobs": {}})  # saved by 0.58-0.62
     assert rig.apply_for_print() is None
+    assert rig.client.image_positions == "355.00,0"
 
 
 def test_guards(rig: Rig) -> None:
     rig.printing = True
     assert rig.c.put("/api/placement/job", json={"part_x_mm": 5.0}).status_code == 409
-    assert rig.c.post("/api/placement/apply").status_code == 409
+    assert rig.c.post("/api/placement/apply").status_code == 410
     rig.printing = False
     rig.selected = None
     assert rig.c.put("/api/placement/job", json={"part_x_mm": 5.0}).status_code == 409
@@ -208,8 +180,6 @@ def test_software_pd_jog_to_the_edge(rig: Rig) -> None:
     assert d["geometry"]["edge_gantry_mm"] == 495.0
     d = rig.c.put("/api/placement/job", json={"part_x_mm": 10.0}).json()
     assert d["plan"]["image_x"]["true_mm"] == pytest.approx(495.0 - 120.0 + 10.0)
-    a = rig.c.post("/api/placement/apply").json()["applied"]
-    assert a["after_mm"] == pytest.approx(385.0)
 
 
 def test_software_pd_reference_and_conversion(rig: Rig) -> None:
@@ -260,21 +230,28 @@ def meteor_on(rig: Rig) -> None:
     rig.plan = dataclasses.replace(PrintSettings(), meteor_control=True)
 
 
-def test_ruler_prints_a_paper_pass_with_zero_at_the_predicted_center(rig: Rig) -> None:
+def test_ruler_prints_at_meteors_own_image_x_even_when_calibrated(rig: Rig) -> None:
+    # Matt 2026-12-15: Image X/Y are set in MetIndustrial (355/0); VPI never writes them
     meteor_on(rig)
     saved_plan = rig.plan
     rig.c.post("/api/placement/geometry", json={"method": "manual", "pd_to_edge_mm": 300.0})
     r = rig.c.post("/api/placement/ruler/print").json()
-    want = round(ruler.ruler_image_x_true(300.0, 99.2), 2)
-    assert r["predicted"] is True and r["layout"] == "standard"
-    assert rig.client.image_positions == f"{want:.2f},0"
-    assert rig.selected.dir.name == r["folder"] and rig.selected.dir.name.endswith("PLACEMENTRULER")
+    assert rig.client.image_positions == "355.00,0"
+    assert r["predicted"] is False and r["image_x"]["meteor_mm"] == 355.0
+    assert rig.selected.dir.name == r["folder"] and "PLACEMENTRULER" in rig.selected.dir.name
     plan, extra = rig.started[0]
     assert plan.paper_mode and plan.n_jet_passes == 1 and plan.printing.n_layers == 1
     assert plan.return_pass_jetting is False
     assert rig.plan is saved_plan and not saved_plan.paper_mode  # saved settings untouched
     assert extra["ruler"]["folder"] == r["folder"]
-    assert rig.c.get("/api/placement").json()["ruler"]["predicted"] is True
+
+
+def test_vpi_never_writes_meteors_image_x(rig: Rig) -> None:
+    rig.c.post("/api/placement/geometry", json={"method": "manual", "pd_to_edge_mm": 300.0})
+    assert rig.c.post("/api/placement/apply").status_code == 410
+    assert rig.c.put("/api/placement/settings", json={"auto": True}).status_code == 410
+    assert rig.apply_for_print() is None
+    assert rig.client.image_positions == "355.00,0"
 
 
 def test_ruler_finish_saves_and_restores(rig: Rig) -> None:
@@ -284,7 +261,9 @@ def test_ruler_finish_saves_and_restores(rig: Rig) -> None:
     rig.c.post("/api/placement/ruler/print")
     d = rig.c.post("/api/placement/ruler/finish",
                    json={"value_mm": 3.0, "picks": "middle +3"}).json()
-    assert d["geometry"]["pd_to_edge_mm"] == pytest.approx(303.0, abs=0.01)
+    # measured from Meteor's own 355: the page start sat 49.6 - (92 + 3) mm into the cylinder
+    assert d["geometry"]["pd_to_edge_mm"] == pytest.approx(
+        pl.from_reference(355.0, ruler.measured_part_x(99.2, 3.0)), abs=0.01)
     assert d["geometry"]["source"].startswith("ruler")
     assert rig.client.image_positions == "355.00,0" and rig.selected is ladder
     assert d["ruler"] is None and not (rig.folder / "ruler_pending.json").exists()
@@ -350,7 +329,7 @@ def test_ruler_software_pd_saves_the_edge(rig: Rig) -> None:
     software(rig)
     rig.c.post("/api/placement/geometry", json={"method": "manual", "edge_gantry_mm": 495.0})
     rig.c.post("/api/placement/ruler/print")
-    ix = ruler.ruler_image_x_true(495.0 - 120.0, 99.2)
+    ix = 355.0  # the ruler prints at Meteor's own Image X
     d = rig.c.post("/api/placement/ruler/finish", json={"value_mm": -2.0}).json()
     assert d["geometry"]["edge_gantry_mm"] == pytest.approx(
         pl.edge_from_reference(120.0, ix, ruler.measured_part_x(99.2, -2.0)), abs=0.01)
@@ -377,18 +356,6 @@ def test_ruler_start_crash_restores_everything(rig: Rig) -> None:
         TestClient(router_app).post("/api/placement/ruler/print")
     assert rig.client.image_positions == "355.00,0" and rig.selected is ladder
     assert not (rig.folder / "ruler_pending.json").exists()
-
-
-def test_ruler_image_x_readback_mismatch_puts_meteor_back(rig: Rig) -> None:
-    meteor_on(rig)
-    rig.c.post("/api/placement/geometry", json={"method": "manual", "pd_to_edge_mm": 300.0})
-    ladder = rig.selected
-    rig.client.drift = 0.5  # Meteor stores something else than VPI sent
-    r = rig.c.post("/api/placement/ruler/print")
-    assert r.status_code == 409 and "Image X" in r.json()["detail"]
-    assert rig.client.image_positions.startswith("355.5")  # put back (Meteor's drift applies)
-    assert rig.selected is ladder and not (rig.folder / "ruler_pending.json").exists()
-    assert rig.started == []
 
 
 def test_ruler_finish_keeps_a_job_picked_meanwhile(rig: Rig) -> None:
