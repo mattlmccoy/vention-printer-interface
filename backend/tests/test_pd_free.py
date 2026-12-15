@@ -159,7 +159,7 @@ def test_two_pass_software_pd_print_end_to_end(tmp_path: Any) -> None:
                           pages=(page, page), dir=tmp_path, missing_pages=[])
     plan = dataclasses.replace(
         fast_plan(heater=False), meteor_control=True, meteor_trigger="force_pd",
-        pd_park_mm=12.0, n_jet_passes=2, spit_count=0)
+        pd_park_mm=12.0, n_jet_passes=2, spit_count=0, spit_interval_s=0.0)
     plan = dataclasses.replace(plan, printing=dataclasses.replace(plan.printing, n_layers=2))
     svc = MeteorService(meteor, snapshot_fn=c.snapshot,  # type: ignore[arg-type]
                         plan_fn=lambda: plan, job_fn=lambda: job)
