@@ -25,6 +25,7 @@ test("every route: method + path + body locked", async () => {
     [() => api.placementSettings({ auto: true }), "PUT", "/api/placement/settings", { auto: true }],
     [() => api.placementGeometry({ method: "jog" }), "POST", "/api/placement/geometry", { method: "jog" }],
     [() => api.placementPd("r1"), "POST", "/api/placement/pd", { run: "r1" }],
+    [() => api.placementApply(), "POST", "/api/placement/apply", undefined],
     [() => api.analysisEncoder("r 1"), "GET", "/api/analysis/r%201/encoder", undefined],
     [() => api.encoderCalibration(), "GET", "/api/encoder/calibration", undefined],
     [() => api.encoderCalibrate({ source: "run", run: "r1" }), "POST", "/api/encoder/calibration", { source: "run", run: "r1" }],

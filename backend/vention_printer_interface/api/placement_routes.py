@@ -318,8 +318,14 @@ def build_placement_router(
 
     @r.post("/apply")
     def post_apply() -> dict[str, Any]:
-        # Matt 2026-12-15: Image X/Y belong to MetIndustrial; VPI reads them, never writes them.
-        raise HTTPException(410, NO_IMAGE_X_WRITES)
+        """Send the selected job's Image X to Meteor now (the same value print start sets)."""
+        if printing_fn():
+            raise HTTPException(409, "a print is running")
+        try:
+            res = apply("manual")
+        except pl.PlacementError as exc:
+            raise HTTPException(409, str(exc)) from exc
+        return {**get_placement(), "applied": res}
 
     # ---- the ruler: print it on paper, the operator taps the tick at the cylinder's center
     def restore(pending: dict[str, Any]) -> str | None:

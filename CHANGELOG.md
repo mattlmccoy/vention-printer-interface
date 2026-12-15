@@ -3,6 +3,12 @@
 Notable changes to the Vention Printer Interface. Versions follow semantic versioning; each entry
 corresponds to a tagged merge to `main`.
 
+## v0.66.0 — 2026-12-15
+
+### Added
+- **"Send Image X to Meteor now"** on Print › Placement: writes the selected job's Image X to Meteor
+  immediately (the same value print start sets) and shows what Meteor reads back.
+
 ## v0.65.0 — 2026-12-15
 
 ### Changed

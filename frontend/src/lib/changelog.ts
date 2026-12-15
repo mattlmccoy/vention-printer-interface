@@ -11,6 +11,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.66.0",
+    date: "2026-12-15",
+    changes: [
+      "Print › Placement: \"Send Image X to Meteor now\" writes the job's Image X immediately and shows Meteor's read-back.",
+    ],
+  },
+  {
     version: "0.65.0",
     date: "2026-12-15",
     changes: [

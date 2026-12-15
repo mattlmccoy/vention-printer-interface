@@ -111,8 +111,9 @@ def test_measure_place_and_apply(rig: Rig) -> None:
     # place the part 10 mm in, then apply
     d = rig.c.put("/api/placement/job", json={"part_x_mm": 10.0}).json()
     assert d["plan"]["part_x_mm"] == 10.0 and not d["plan"]["centred"]
-    assert rig.c.post("/api/placement/apply").status_code == 410  # never written to Meteor
-    assert rig.client.image_positions == "355.00,0"
+    a = rig.c.post("/api/placement/apply").json()["applied"]  # "send Image X now"
+    assert a["before_mm"] == 355.0 and a["after_mm"] == pytest.approx(325.0)
+    assert rig.client.image_positions == "325.00,0"
     # back to centred
     d = rig.c.put("/api/placement/job", json={"part_x_mm": None}).json()
     assert d["plan"]["centred"]
@@ -179,7 +180,7 @@ def test_meteor_refusing_the_image_x_refuses_the_print_start(rig: Rig) -> None:
 def test_guards(rig: Rig) -> None:
     rig.printing = True
     assert rig.c.put("/api/placement/job", json={"part_x_mm": 5.0}).status_code == 409
-    assert rig.c.post("/api/placement/apply").status_code == 410
+    assert rig.c.post("/api/placement/apply").status_code == 409
     rig.printing = False
     rig.selected = None
     assert rig.c.put("/api/placement/job", json={"part_x_mm": 5.0}).status_code == 409
@@ -271,12 +272,17 @@ def test_ruler_prints_at_meteors_own_image_x_even_when_calibrated(rig: Rig) -> N
     assert extra["ruler"]["folder"] == r["folder"]
 
 
-def test_no_manual_image_x_button_or_switch(rig: Rig) -> None:
-    # Image X is set automatically at print start; there is nothing to press or turn on
+def test_send_image_x_now_forces_the_jobs_value_onto_meteor(rig: Rig) -> None:
+    # Matt 2026-12-15: "we need a way to force vpi to send the image x command"
+    assert rig.c.post("/api/placement/apply").status_code == 409  # not calibrated yet
     rig.c.post("/api/placement/geometry", json={"method": "manual", "pd_to_edge_mm": 300.0})
-    assert rig.c.post("/api/placement/apply").status_code == 410
-    assert rig.c.put("/api/placement/settings", json={"auto": True}).status_code == 410
-    assert rig.client.image_positions == "355.00,0"
+    d = rig.c.post("/api/placement/apply").json()
+    want = d["plan"]["image_x"]["meteor_mm"]
+    assert d["applied"]["after_mm"] == pytest.approx(want, abs=0.01)
+    assert rig.client.image_positions == f"{want:.2f},0"
+    rig.printing = True
+    assert rig.c.post("/api/placement/apply").status_code == 409
+    assert rig.c.put("/api/placement/settings", json={"auto": True}).status_code == 410  # no switch
 
 
 def test_ruler_finish_saves_and_restores(rig: Rig) -> None:
