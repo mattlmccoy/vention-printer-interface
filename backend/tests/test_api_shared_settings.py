@@ -1,0 +1,92 @@
+"""Shared settings wiring: the operator pushes saves to the shared folder and adopts other
+computers' changes through the bounded loaders, never mid-print."""
+
+import json
+from collections.abc import Iterator
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from vention_printer_interface.api.app import create_app
+from vention_printer_interface.control.print_controller import PrintState
+
+
+@pytest.fixture
+def env(tmp_path: Path) -> Iterator[tuple[TestClient, Path, Path]]:
+    root, shared = tmp_path / "exp", tmp_path / "shared"
+    root.mkdir()
+    app = create_app(backend="none", experiments_root=root, poll_interval_s=0.05,
+                     print_min_wait_s=0.1, print_step_timeout_s=5.0, shared_settings=shared)
+    with TestClient(app) as c:
+        yield c, root, shared
+
+
+def test_a_saved_setting_reaches_the_shared_folder(env: tuple[TestClient, Path, Path]) -> None:
+    c, _, shared = env
+    plan = c.get("/api/print-settings").json()["plan"]
+    plan["settle_s"] = 0.77
+    assert c.put("/api/print-settings", json=plan).status_code == 200
+    assert "print_settings" in c.post("/api/shared-settings/sync").json()["pushed"]
+    assert json.loads((shared / ".print_settings.json").read_text())["settle_s"] == 0.77
+
+
+def test_another_computers_limits_are_adopted(env: tuple[TestClient, Path, Path]) -> None:
+    c, _, shared = env
+    c.put("/api/safety-limits", json={"max_speed": {"4": 250}})
+    c.post("/api/shared-settings/sync")
+    data = json.loads((shared / ".limits.json").read_text())
+    data["max_speed"]["4"] = 333.0  # edited on the other computer
+    (shared / ".limits.json").write_text(json.dumps(data))
+    assert "limits" in c.post("/api/shared-settings/sync").json()["pulled"]
+    assert c.get("/api/safety-limits").json()["max_speed"]["4"] == 333.0
+
+
+def test_adopted_print_settings_are_bounded(env: tuple[TestClient, Path, Path]) -> None:
+    c, _, shared = env
+    c.put("/api/print-settings", json=c.get("/api/print-settings").json()["plan"])
+    c.post("/api/shared-settings/sync")
+    data = json.loads((shared / ".print_settings.json").read_text())
+    data["bed_layout"] = "sideways"  # nonsense from elsewhere must not get in
+    data["settle_s"] = 0.33
+    (shared / ".print_settings.json").write_text(json.dumps(data))
+    c.post("/api/shared-settings/sync")
+    plan = c.get("/api/print-settings").json()["plan"]
+    assert plan["settle_s"] == 0.33 and plan["bed_layout"] == "standard"
+
+
+def test_no_pull_while_printing(env: tuple[TestClient, Path, Path]) -> None:
+    c, _, shared = env
+    c.put("/api/print-settings", json=c.get("/api/print-settings").json()["plan"])
+    c.post("/api/shared-settings/sync")
+    data = json.loads((shared / ".print_settings.json").read_text())
+    data["settle_s"] = 0.44
+    (shared / ".print_settings.json").write_text(json.dumps(data))
+    app = c.app
+    app.state.printer.state = PrintState.RUNNING  # type: ignore[attr-defined]
+    rep = c.post("/api/shared-settings/sync").json()
+    assert rep["deferred"] == ["print_settings"]
+    app.state.printer.state = PrintState.IDLE  # type: ignore[attr-defined]
+    assert c.post("/api/shared-settings/sync").json()["pulled"] == ["print_settings"]
+    assert c.get("/api/print-settings").json()["plan"]["settle_s"] == 0.44
+
+
+def test_status_lists_the_folder_and_items(env: tuple[TestClient, Path, Path]) -> None:
+    c, _, shared = env
+    st = c.get("/api/shared-settings").json()
+    assert st["enabled"] is True and st["folder"] == str(shared)
+    assert "print_settings" in st["items"] and st["machine"]
+
+
+def test_sharing_off_without_a_folder(tmp_path: Path) -> None:
+    app = create_app(backend="none", experiments_root=tmp_path, poll_interval_s=0.05)
+    with TestClient(app) as c:
+        st = c.get("/api/shared-settings").json()
+        assert st["enabled"] is False and st["items"] == {}
+
+
+def test_server_flag_parsing() -> None:
+    from vention_printer_interface.api.server import shared_settings_arg
+    assert shared_settings_arg(None) == "auto"  # default: beside the Hot Folder
+    assert shared_settings_arg("off") is None
+    assert shared_settings_arg("/x/VPI shared settings") == Path("/x/VPI shared settings")
