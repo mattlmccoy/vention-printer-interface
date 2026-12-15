@@ -11,6 +11,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.68.0",
+    date: "2026-12-15",
+    changes: [
+      "Print › Nozzle spitting: prime before a pass N spits × 1–10 times (new), then-wait, and keep-wet between layers with its own count (new), all in one card.",
+    ],
+  },
+  {
     version: "0.67.0",
     date: "2026-12-15",
     changes: [

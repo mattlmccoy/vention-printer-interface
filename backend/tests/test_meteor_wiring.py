@@ -468,3 +468,19 @@ def test_interlayer_spit_setting_and_the_head_waits_at_the_spittoon() -> None:
                         spit_interval_s=0.0)
     moves = [s.value for s in compile_print(off) if s.kind == "move_abs" and s.axis == PRINTHEAD]
     assert moves[-1] == off.printhead_home_mm
+
+
+def test_prime_spits_repeat_before_the_pass_and_keep_wet_has_its_own_count() -> None:
+    # Lab 2026-12-15: "we might want to jet 2 or 3 times before the pass"
+    from vention_printer_interface.control.print_settings import PrintSettings, compile_print
+    from vention_printer_interface.control.safety import SafetyLimits
+
+    assert PrintSettings().prime_repeats == 1 and PrintSettings().interlayer_spit_count == 1500
+    plan = PrintSettings(meteor_control=True, paper_mode=True, spit_count=800, prime_repeats=3,
+                         spit_settle_s=0.3)
+    steps = compile_print(plan)
+    trig = next(i for i, s in enumerate(steps) if s.kind == "meteor_trigger")
+    window = [s for s in steps[:trig] if s.kind in ("meteor_spit", "dwell")][-6:]
+    assert [(s.kind, s.value) for s in window] == [("meteor_spit", 800.0), ("dwell", 0.3)] * 3
+    b = PrintSettings.bounded({"prime_repeats": 99, "interlayer_spit_count": -5}, SafetyLimits())
+    assert b.prime_repeats == 10 and b.interlayer_spit_count == 0

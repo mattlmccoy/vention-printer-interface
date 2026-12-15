@@ -124,6 +124,6 @@ def test_interlayer_spits_off_with_interval_zero_or_without_meteor_control(
     head.pos, head.still = 5.5, True
     _printing(s, spit_interval_s=0.0)
     assert s.auto_spit_tick(0.0) is None and s.auto_spit_tick(100.0) is None
-    _printing(s, spit_interval_s=2.5, spit_count=0)
+    _printing(s, spit_interval_s=2.5, interlayer_spit_count=0)
     assert s.auto_spit_tick(200.0) is None
     assert spits(fake) == []

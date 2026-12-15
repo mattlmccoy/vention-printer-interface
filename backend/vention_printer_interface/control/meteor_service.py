@@ -344,7 +344,7 @@ class MeteorService:
             if self.page_armed:
                 return None
             try:
-                rec = self.spit(int(plan.spit_count), "interlayer", None, plan)
+                rec = self.spit(int(plan.interlayer_spit_count), "interlayer", None, plan)
             except (SpitInterlockError, MeteorError, RuntimeError, OSError) as exc:
                 log.warning("interlayer spit skipped: %s", exc)
                 return None
