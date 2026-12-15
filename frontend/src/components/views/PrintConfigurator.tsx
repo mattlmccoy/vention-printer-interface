@@ -247,6 +247,15 @@ export function PrintConfigurator({ status, gates, call, onStarted, ep }: {
                     <span className="hint" style={{ margin: 0 }}>per nozzle · {spitScheduleLabel(plan)}</span>
                   </div>
                 )}
+                {plan.meteor_control && (
+                  <div className="row" data-testid="interlayer-spit" style={{ gap: 8, alignItems: "center", margin: "0 0 10px" }}
+                    data-tip="Between layers the printhead waits over the spittoon and spits the count above this often, until the next page is armed, so the nozzles don't dry out. 0 = only the prep spit.">
+                    <span>…and again every</span>
+                    <input type="number" min={0} max={60} step={0.5} value={plan.spit_interval_s ?? 0} disabled={running} style={{ width: 70 }}
+                      onChange={(e) => edit({ spit_interval_s: Math.max(0, Math.min(60, num(e.target.value, plan.spit_interval_s ?? 0))) })} />
+                    <span className="hint" style={{ margin: 0 }}>s between layers (head waits over the spittoon)</span>
+                  </div>
+                )}
                 {!running && paper && <div className="hint" data-testid="paper-mode-note">Paper mode · only the printhead moves · {plan.printing.n_layers} printing layer{plan.printing.n_layers === 1 ? "" : "s"}, no precoats, no powder</div>}
                 {!running && !paper && (() => { const l = feedBudgetLine(budget); return <div className={BUDGET_LINE_CLASS[l.tone]} data-tip="Feed powder this print consumes (feed per layer × layers) vs. the powder column in the feed piston now.">powder · {l.text}</div>; })()}
                 {plan?.bed_layout === "flipped" && <div className="warnline flipped-badge" data-tip="Bed layout is flipped (Routine parameters › bed layout): the left cylinder builds, the middle one feeds, the recoater spreads right to left.">FLIPPED BED — build on motor 2 (left cylinder)</div>}

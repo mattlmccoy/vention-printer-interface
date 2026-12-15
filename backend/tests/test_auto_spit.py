@@ -39,7 +39,7 @@ def test_auto_spit_fires_every_interval_only_over_the_spittoon(
 def test_auto_spit_never_fires_during_a_print(svc: tuple[MeteorService, Head], fake) -> None:  # noqa: F811
     s, head = svc
     s.configure_auto_spit(enabled=True, interval_s=10.0, count=50)
-    s.print_active_fn = lambda: True
+    _printing(s, spit_interval_s=0.0)  # the idle setting never fires in a print (interlayer off)
     head.pos, head.still = 5.5, True
     assert s.auto_spit_tick(0.0) is None and s.auto_spit_tick(100.0) is None
     assert "print" in s.auto_spit_state()["waiting"]
@@ -85,3 +85,45 @@ def test_api_auto_spit_get_and_put(tmp_path, fake) -> None:  # noqa: F811
         assert c.put("/api/meteor/auto-spit",
                      json={"enabled": True, "interval_s": 1, "count": 80}).status_code == 422
         assert (tmp_path / ".meteor_auto_spit.json").exists()
+
+
+# ------------------------------------------------------------- interlayer spits during a print
+# Lab 2026-12-15 (Matt): the nozzles dry up between layers; parked, they stay wet with 1500 spits
+# every 2-3 s — so every layer change keeps spitting at that rate until the next page is armed.
+def _printing(s: MeteorService, **kw) -> None:  # noqa: ANN003
+    from vention_printer_interface.control.print_settings import PrintSettings
+    plan = PrintSettings(**{"meteor_control": True, "spit_count": 1500, "purge_position_mm": 5.0,
+                            **kw})
+    s._plan_fn = lambda: plan  # type: ignore[method-assign]
+    s.print_active_fn = lambda: True
+
+
+def test_interlayer_spits_every_interval_while_parked_over_the_spittoon(
+    svc: tuple[MeteorService, Head], fake  # noqa: F811
+) -> None:
+    s, head = svc
+    _printing(s, spit_interval_s=2.5)
+    head.pos, head.still = 5.5, True
+    assert s.auto_spit_tick(0.0) is not None
+    assert s.auto_spit_tick(1.0) is None  # not due yet
+    assert s.auto_spit_tick(2.5) is not None
+    head.pos = 450.0  # jetting over the bed: never
+    assert s.auto_spit_tick(10.0) is None
+    head.pos = 5.5
+    s.page_armed = True  # between "trigger page" and the page confirmed: never
+    assert s.auto_spit_tick(20.0) is None
+    s.page_armed = False
+    assert s.auto_spit_tick(21.0) is not None
+    assert spits(fake) == [1500, 1500, 1500]
+
+
+def test_interlayer_spits_off_with_interval_zero_or_without_meteor_control(
+    svc: tuple[MeteorService, Head], fake  # noqa: F811
+) -> None:
+    s, head = svc
+    head.pos, head.still = 5.5, True
+    _printing(s, spit_interval_s=0.0)
+    assert s.auto_spit_tick(0.0) is None and s.auto_spit_tick(100.0) is None
+    _printing(s, spit_interval_s=2.5, spit_count=0)
+    assert s.auto_spit_tick(200.0) is None
+    assert spits(fake) == []

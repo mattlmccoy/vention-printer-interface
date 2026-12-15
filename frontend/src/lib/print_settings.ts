@@ -73,6 +73,7 @@ export interface PrintSettings {
   pd_park_mm: number | null; // force_pd: where the printhead parks for every software PD (null = printhead start)
   spit_count: number; // fires per nozzle at each purge window; 0 = no spit
   spit_settle_s: number;
+  spit_interval_s: number; // interlayer spits: spit_count every this many s while waiting (0 = off)
   meteor_confirm_timeout_s: number;
   part_max_mm: number;
   build_piston_max_mm: number; // per-cylinder usable max travel from home (operator-set)
@@ -148,7 +149,7 @@ export const DEFAULT_PLAN: PrintSettings = {
   heater_home_mm: 5, heater_start_mm: 425, heater_end_mm: 600,
   printhead_home_mm: 5, printhead_end_mm: 900, printhead_multipass_return_mm: 250, printhead_start_mm: 250, part_max_mm: 72, build_piston_max_mm: 72, feed_piston_max_mm: 72,
   purge_dwell_s: 0, purge_mode: "per_layer", purge_every_n_layers: 5, purge_position_mm: null,
-  meteor_control: false, paper_mode: false, return_pass_jetting: false, return_pass_trigger: "force_pd_far", meteor_trigger: "external", pd_park_mm: null, spit_count: 1500, spit_settle_s: 0.2, meteor_confirm_timeout_s: 30,
+  meteor_control: false, paper_mode: false, return_pass_jetting: false, return_pass_trigger: "force_pd_far", meteor_trigger: "external", pd_park_mm: null, spit_count: 1500, spit_settle_s: 0.2, spit_interval_s: 2.5, meteor_confirm_timeout_s: 30,
   heater_speed: 50, heater_accel: 250, n_heater_passes: 1,
   heater_enabled: false, settle_s: 1, feed_backlash_mm: 0, feed_clear_mm: 0.5, build_backlash_mm: 0, absolute_layer_seat: false, feed_fast_speed: 5, feed_fast_accel: 30,
   capture_stages: false, capture_stages_enabled: ["pre_jet", "post_jet", "post_heat"],
@@ -176,6 +177,12 @@ export function spitScheduleLabel(p: PrintSettings): string {
 }
 
 /** Where the purge/spit window holds the printhead (backend purge_position): the spittoon. */
+/** Where the head waits after a layer's last pass: over the spittoon when it spits between layers
+ *  (mirrors backend printhead_rest), else home. */
+export function printheadRest(p: PrintSettings): number {
+  return p.meteor_control && p.spit_count > 0 && (p.spit_interval_s ?? 0) > 0 ? purgePosition(p) : p.printhead_home_mm;
+}
+
 export function purgePosition(p: PrintSettings): number {
   return p.purge_position_mm ?? p.printhead_start_mm;
 }
@@ -294,7 +301,7 @@ function jetPasses(add: AddStep, plan: PrintSettings, name: string, layerNo: num
       }
       add(name, layerNo, "meteor_confirm", null, plan.meteor_confirm_timeout_s, "confirm page printed");
     }
-    add(name, layerNo, "move_abs", PRINTHEAD, plan.printhead_home_mm);
+    add(name, layerNo, "move_abs", PRINTHEAD, printheadRest(plan));
     add(name, layerNo, "wait");
     return;
   }
@@ -323,7 +330,7 @@ function jetPasses(add: AddStep, plan: PrintSettings, name: string, layerNo: num
     add(name, layerNo, "wait");
     if (plan.meteor_control) add(name, layerNo, "meteor_confirm", null, plan.meteor_confirm_timeout_s, "confirm page printed");
     const last = j === plan.n_jet_passes - 1;
-    add(name, layerNo, "move_abs", PRINTHEAD, last ? plan.printhead_home_mm : plan.printhead_multipass_return_mm);
+    add(name, layerNo, "move_abs", PRINTHEAD, last ? printheadRest(plan) : plan.printhead_multipass_return_mm);
     add(name, layerNo, "wait");
   }
 }

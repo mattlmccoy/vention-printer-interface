@@ -198,6 +198,9 @@ class PrintSettings:
     pd_park_mm: float | None = None
     spit_count: int = 1500  # fires per nozzle per purge window (Meteor control only); 0 = off
     spit_settle_s: float = 0.2  # hold over the spittoon after a spit (a spit takes count/freq s)
+    # Interlayer spits (lab 2026-12-15): between passes the head waits over the spittoon and spits
+    # spit_count every spit_interval_s until the next page is armed. 0 = only the purge-window spit.
+    spit_interval_s: float = 2.5
     meteor_confirm_timeout_s: float = 30.0  # page must report Printed within this, else FAULT
     part_max_mm: float = 72.0  # final part-cylinder drop position (= part spill-safe depth)
     # Per-piston usable max travel FROM HOME (operator sets it per cylinder by jogging to the stop —
@@ -504,6 +507,7 @@ class PrintSettings:
             pd_park_mm=park,
             spit_count=int(_clamp(spits, 0, MAX_SPIT_COUNT)),
             spit_settle_s=_clamp(num("spit_settle_s", base.spit_settle_s), 0.0, 30.0),
+            spit_interval_s=_clamp(num("spit_interval_s", base.spit_interval_s), 0.0, 60.0),
             meteor_confirm_timeout_s=_clamp(
                 num("meteor_confirm_timeout_s", base.meteor_confirm_timeout_s), 1.0, 600.0
             ),
@@ -579,6 +583,17 @@ def pd_park_position(plan: PrintSettings) -> float:
     """Where the printhead parks for a software product detect: pd_park_mm, else the printhead
     start."""
     return plan.pd_park_mm if plan.pd_park_mm is not None else plan.printhead_start_mm
+
+
+def interlayer_spits(plan: PrintSettings) -> bool:
+    """Spit every spit_interval_s while the head waits between passes (Meteor control only)."""
+    return plan.meteor_control and plan.spit_count > 0 and plan.spit_interval_s > 0
+
+
+def printhead_rest(plan: PrintSettings) -> float:
+    """Where the head waits after a layer's last pass: over the spittoon when it spits between
+    layers (so it can keep the nozzles wet), else home."""
+    return purge_position(plan) if interlayer_spits(plan) else plan.printhead_home_mm
 
 
 def purge_position(plan: PrintSettings) -> float:
@@ -949,7 +964,7 @@ def _jet_passes(add: AddStep, plan: PrintSettings, name: str, layer_no: int,
             add(name, layer_no, "meteor_confirm", value=plan.meteor_confirm_timeout_s,
                 label="confirm page printed", print_layer=print_layer, pass_no=pass_no)
         last = pass_no == plan.n_jet_passes - 1
-        back = plan.printhead_home_mm if last else plan.printhead_multipass_return_mm
+        back = printhead_rest(plan) if last else plan.printhead_multipass_return_mm
         add(name, layer_no, "move_abs", PRINTHEAD, back)
         add(name, layer_no, "wait")
 
@@ -997,7 +1012,7 @@ def _jet_passes_there_and_back(add: AddStep, plan: PrintSettings, name: str, lay
             add(name, layer_no, "wait")
         add(name, layer_no, "meteor_confirm", value=plan.meteor_confirm_timeout_s,
             label="confirm page printed", print_layer=print_layer, pass_no=pass_no)
-    add(name, layer_no, "move_abs", PRINTHEAD, plan.printhead_home_mm)
+    add(name, layer_no, "move_abs", PRINTHEAD, printhead_rest(plan))
     add(name, layer_no, "wait")
 
 
