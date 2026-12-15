@@ -1,6 +1,6 @@
 # Flipped bed layout — design (prototype, phase A)
 
-Date: 2026-12-14. Status: draft for approval.
+Date: 2026-12-14. Status: APPROVED by Matt 2026-12-14 with the changes below folded in.
 
 ## Intent
 
@@ -32,7 +32,11 @@ the printhead jets only over the left cylinder, next to its home, and returns �
   head keeps jetting AWAY from home, as today.
 - Matt is fine jetting on a plane one layer lower (avoids an up-move and its backlash).
 - The blade is symmetric.
-- Heater not needed (IPA flashes off) — skipped in flipped.
+- Heater probably not needed (IPA flashes off), but it MUST still work in flipped: it rides the
+  recoater, so flipped gets its own sweep positions over the left cylinder.
+- Piston max travel values swap with the roles (mechanical attachment difference).
+- The gantries can't crash (end stops on every axis), so the recoater's return and the jet overlap.
+- Camera travel moves run at the recoater's speed LIMIT (near max) to keep interlayer time short.
 
 Code facts: recoater homes RIGHT (axis 4, 5 mm); a printing spread runs 950 → `recoater_home_mm` (5)
 (precoats stop at 350); captures at 462 over the build; printhead homes LEFT (axis 3, 5 mm), jets to 900. Roles are hard-wired as `PART = 1`,
@@ -64,8 +68,11 @@ keep meaning the ROLE (build / feed), so they follow the axis.
 | `flip_spread_end_mm` | recoater | past the left cylinder, where the spread ends (overflow catch) |
 | `flip_capture_mm` | recoater | camera over the left cylinder |
 | `flip_printhead_end_mm` | printhead | past the left cylinder's far edge, end of the jet pass |
+| `flip_heater_start_mm` | recoater | heater sweep start over the left cylinder |
+| `flip_heater_end_mm` | recoater | heater sweep end over the left cylinder |
 
-All default to `None`. In flipped, `validate` refuses START until all four are set (no invented
+All default to `None`. In flipped, `validate` refuses START until the first four are set (the
+heater pair only when the heater is on) (no invented
 positions). Standard ignores them.
 
 ### Flipped per-layer sequence (printing)
@@ -75,7 +82,7 @@ the fresh layer by one layer thickness and the head jets on that plane (one laye
 plane). Still exactly one downstroke per layer. Before the first spread there is one initial drop.
 
 1. `layer_start`. Capture (if on, not the first printing layer): recoater (home, right) →
-   `flip_capture_mm`, settle, capture `post_jet` of the PREVIOUS printing layer, await the still.
+   `flip_capture_mm` at the recoater speed LIMIT, settle, capture `post_jet` of the PREVIOUS printing layer, await the still.
    No powder is in front of the blade yet (the feed hasn't risen), so the camera-to-blade distance
    doesn't matter.
 2. Optional feed backlash preload, recoater → `flip_spread_start_mm` (right of the feed).
@@ -83,11 +90,13 @@ plane). Still exactly one downstroke per layer. Before the first spread there is
 4. Spread right → left to `flip_spread_end_mm` (overflow catch).
 5. Build drop on `build_axis` by the next layer's thickness (same seat/backlash/absolute rules as today;
    for the last layer, one more layer thickness so the return still clears).
-6. Recoater → `recoater_home_mm` (right). Wait until it arrives (no gantry overlap in the prototype).
-7. Optional `flip_reseat_before_jet` (default OFF, backlash): absolute re-seat UP to the layer plane.
-8. Jet passes exactly as today (`_jet_passes`: purge/spit, Meteor trigger/confirm) but ending at
-   `flip_printhead_end_mm`; return home.
-9. No heater, no pre-heater drop, no feed clearance (the printhead never crosses the feed).
+6. Optional `flip_reseat_before_jet` (default OFF, backlash): absolute re-seat UP to the layer plane.
+7. Recoater → `recoater_home_mm` (right) issued together with the jet passes (one wait covers both,
+   like the old spread ‖ jet): `_jet_passes` exactly as today (purge/spit, Meteor trigger/confirm)
+   but ending at `flip_printhead_end_mm`; return home.
+8. Heater (if on): recoater → `flip_heater_start_mm`, heater on, slow sweep → `flip_heater_end_mm`,
+   heater off — today's heater block with flipped positions; pre-heater drop/re-seat as today.
+9. No feed clearance (the printhead never crosses the feed).
 10. After the last printing layer: recoater → `flip_capture_mm`, capture its `post_jet`.
 
 Thin precoats/postcoat: steps 2–6 (no capture, no jet).
@@ -104,8 +113,14 @@ placement auto is on.
 ### Calibration and captures
 
 Flipped captures are stored raw and marked uncalibrated (no registered copy, no dimensional result)
-until a calibration fitted at `flip_capture_mm` exists. Heater on + flipped: START refuses with a
-reason.
+until a calibration fitted at `flip_capture_mm` exists.
+
+### Placement (next spec, before any flipped powder print)
+
+One-click ruler calibration (Settings › Calibration › Placement): generate a ruler job (numbered
+ticks wider than the cylinder), queue it on Meteor (path map), print it on the cylinder, the operator
+taps the tick nearest the cylinder centre, the console sets the placement — stored per layout. Own
+spec: job generation, Meteor queueing, pick screen.
 
 ### Flipped priming
 
