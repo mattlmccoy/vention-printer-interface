@@ -92,3 +92,24 @@ def test_the_labels_stay_on_the_page() -> None:
 
 
 _margin = round(1 * PX)
+
+
+def test_each_ruler_gets_its_own_file_group_name(tmp_path: Path) -> None:
+    # MetPrint's hot folder groups pages by file name: two rulers both named PLACEMENTRULER made
+    # it refuse to print either (lab 2026-12-15)
+    a = ruler.write_ruler_job(tmp_path)
+    b = ruler.write_ruler_job(tmp_path)
+    stems = {next(d.glob("*.tif")).name.split("_Page")[0] for d in (a, b) if d.exists()}
+    assert b.exists() and len({p.name.split("_Page")[0] for p in b.glob("*.tif")}) == 1
+    assert next(b.glob("*.tif")).name.split("_Page")[0] != "PLACEMENTRULER"
+    assert next(b.glob("*.tif")).name.startswith("PLACEMENTRULER")
+    assert len(stems) == len([d for d in (a, b) if d.exists()])
+
+
+def test_a_new_ruler_clears_old_rulers_but_not_jobs(tmp_path: Path) -> None:
+    old = ruler.write_ruler_job(tmp_path)
+    job = tmp_path / "20261215_000000_SOMEPART"
+    job.mkdir()
+    (job / "job_info.json").write_text(json.dumps({"kind": "sliced", "layer_count": 1}))
+    new = ruler.write_ruler_job(tmp_path)
+    assert new.exists() and not old.exists() and job.exists()

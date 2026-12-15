@@ -65,7 +65,7 @@ def test_ruler_paper_print_then_pick(api: TestClient, fake: FakeMetPrintCal,
     assert r.status_code == 200, r.json()
     assert r.json()["predicted"] is True
     assert fake.image_positions == "257.60,0"  # 300 + 49.6 - 92
-    assert api.get("/api/status").json()["job"]["name"] == "PLACEMENTRULER"
+    assert api.get("/api/status").json()["job"]["name"].startswith("PLACEMENTRULER")
     final = tap.wait_print(api, "done")
     assert final["state"] == "done", final
     added = [m for m in fake.received if m["cmd"] == "AddPrintJobReq"]

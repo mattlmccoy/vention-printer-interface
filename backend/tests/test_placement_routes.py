@@ -268,7 +268,7 @@ def test_ruler_prints_a_paper_pass_with_zero_at_the_predicted_center(rig: Rig) -
     want = round(ruler.ruler_image_x_true(300.0, 99.2), 2)
     assert r["predicted"] is True and r["layout"] == "standard"
     assert rig.client.image_positions == f"{want:.2f},0"
-    assert rig.selected.dir.name == r["folder"] and rig.selected.dir.name.endswith("PLACEMENTRULER")
+    assert rig.selected.dir.name == r["folder"] and "PLACEMENTRULER" in rig.selected.dir.name
     plan, extra = rig.started[0]
     assert plan.paper_mode and plan.n_jet_passes == 1 and plan.printing.n_layers == 1
     assert plan.return_pass_jetting is False

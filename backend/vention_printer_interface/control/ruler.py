@@ -13,7 +13,9 @@ edge can be read wherever the cylinder is widest), numbers every 10 mm at the to
 from __future__ import annotations
 
 import json
+import shutil
 import time
+from datetime import datetime
 from pathlib import Path
 
 import numpy as np
@@ -70,14 +72,32 @@ def ruler_levels(dpi: int = 720, ink: int = 7) -> np.ndarray:
     return np.ascontiguousarray(np.rot90(drawn, 2))  # the machine prints pages upside down
 
 
+def _clear_old_rulers(root: Path) -> None:
+    """Remove earlier ruler jobs (VPI's own, marked kind=placement_ruler) from the hot folder."""
+    for d in Path(root).iterdir():
+        info = d / "job_info.json"
+        if not (d.is_dir() and info.is_file()):
+            continue
+        try:
+            if json.loads(info.read_text()).get("kind") == KIND:
+                shutil.rmtree(d)
+        except (OSError, ValueError):
+            continue  # not ours to judge, or busy: leave it
+
+
 def write_ruler_job(root: Path, *, dpi: int = 720, bpp: int = 4, grey_levels: int = 8) -> Path:
-    """A ruler job folder in ``root`` (the hot folder), shaped like a sliced job."""
-    d = Path(root) / f"{time.strftime('%Y%m%d_%H%M%S')}_{JOB_NAME}"
+    """A ruler job folder in ``root`` (the hot folder), shaped like a sliced job. Each ruler gets
+    its own page-file name: MetPrint's hot folder groups pages by file name and refuses to print
+    when two groups share one (lab 2026-12-15), so earlier rulers are also cleared."""
+    _clear_old_rulers(Path(root))
+    now = datetime.now()
+    name = f"{JOB_NAME}{now:%m%d%H%M%S}{now.microsecond // 1000:03d}"
+    d = Path(root) / f"{now:%Y%m%d_%H%M%S}_{name}"
     d.mkdir(parents=True, exist_ok=False)
     levels = ruler_levels(dpi, grey_levels - 1)
-    write_levels_tiff(d / f"{JOB_NAME}_Page1_Clr1.tif", levels, bpp=bpp, dpi=dpi)
+    write_levels_tiff(d / f"{name}_Page1_Clr1.tif", levels, bpp=bpp, dpi=dpi)
     (d / "job_info.json").write_text(json.dumps({
-        "generated_by": "VPI placement ruler", "job_name": JOB_NAME, "kind": KIND,
+        "generated_by": "VPI placement ruler", "job_name": name, "kind": KIND,
         "layer_count": 1, "tiff_count": 1, "dpi": dpi, "bpp": bpp, "grey_levels": grey_levels,
         "bbox_mm": {"x_mm": PAGE_MM[0], "y_mm": PAGE_MM[1], "z_mm": 0.1},
         "height_mm": 0.1, "layer_height_mm": 0.1, "compression": "none", "color_plane": 1,

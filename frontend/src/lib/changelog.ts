@@ -11,6 +11,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.62.0",
+    date: "2026-12-15",
+    changes: [
+      "The placement ruler prints every time: each ruler gets its own file name (MetPrint refused a second PLACEMENTRULER), and old ruler jobs are cleared.",
+    ],
+  },
+  {
     version: "0.61.0",
     date: "2026-12-15",
     changes: [
