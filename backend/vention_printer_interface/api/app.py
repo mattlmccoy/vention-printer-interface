@@ -2481,8 +2481,9 @@ def create_app(
         layout_fn=lambda: str(getattr(app.state.print_settings, "bed_layout", "standard")),
         jobs_root_fn=lambda: next((r for r in jobs.roots if r.is_dir()), None),
         select_job_fn=lambda job: setattr(app.state, "job", job),
-        start_print_fn=lambda plan, extra: _start_print(
-            plan, PrintStartBody(name="placement ruler"), placed=extra, skip_placement=True),
+        # under the settings lock like /api/print/start: no ruler print starts mid-sync
+        start_print_fn=_settings_locked(lambda plan, extra: _start_print(
+            plan, PrintStartBody(name="placement ruler"), placed=extra, skip_placement=True)),
     )
     app.include_router(placement_router)
 
