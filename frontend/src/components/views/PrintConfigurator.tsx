@@ -13,6 +13,7 @@ import { Toggle } from "../Toggle.tsx";
 import { LAYER_HEIGHTS_MM, snapLayerHeightMm } from "../../lib/layer_height.ts";
 import { loadOverviewTimelapse, saveOverviewTimelapse } from "../../lib/timelapse_settings.ts";
 import { meteorOffWarning } from "../../lib/meteor.ts";
+import { planDiff, rebasePlan } from "../../lib/plan_patch.ts";
 import type { Call } from "./types.ts";
 
 const BUDGET_LINE_CLASS: Record<BudgetTone, string> = { ok: "okline", warn: "warnline", bad: "errline" };
@@ -27,6 +28,8 @@ export function PrintConfigurator({ status, gates, call, onStarted, ep }: {
   status: StatusPayload | null; gates: Gates; call: Call; onStarted: () => void; ep: EditPageState;
 }) {
   const [plan, setPlan] = useState<PrintSettings | null>(null);
+  // The plan as last loaded/saved: edits are saved as changes against it, never as a whole copy.
+  const [base, setBase] = useState<PrintSettings | null>(null);
   const [dirty, setDirty] = useState(false);
   const [single, setSingle] = useState(false);
   const [name, setName] = useState("");
@@ -44,7 +47,13 @@ export function PrintConfigurator({ status, gates, call, onStarted, ep }: {
   const running = gates.printActive;
 
   const refresh = () => {
-    api.printSettings().then((r) => { setPlan(r.plan as unknown as PrintSettings); setMinWait(r.min_wait_s ?? 0.25); setDirty(false); }).catch(() => undefined);
+    api.printSettings().then((r) => {
+      const server = r.plan as unknown as PrintSettings;
+      // A reload (connection blip, job change) keeps unsaved edits on top instead of wiping them.
+      if (dirty && plan && base) setPlan(rebasePlan(server as never, base as never, plan as never) as unknown as PrintSettings);
+      else { setPlan(server); setDirty(false); }
+      setBase(server); setMinWait(r.min_wait_s ?? 0.25);
+    }).catch(() => undefined);
     api.meteorStatus().then(setMeteor).catch(() => setMeteor(null));
     // A print is refused (409) unless the bed is primed for THIS plan; fetch it so we can guide to
     // Priming rather than let START fail. The tab remounts, so a fresh capture is picked up on return.
@@ -71,14 +80,16 @@ export function PrintConfigurator({ status, gates, call, onStarted, ep }: {
   } as Partial<PrintSettings>);
   // This form does NOT own the routine-only fields (multipass n_jet_passes, pre_heater_drop_mm) —
   // those live in Routine Parameters. Strip them from every save so configuring never clobbers them.
-  const jobPatch = (p: PrintSettings): Record<string, unknown> => { const { n_jet_passes: _a, pre_heater_drop_mm: _b, ...rest } = p as unknown as Record<string, unknown>; return rest; };
-  const save = async () => { if (!plan) return; await call("save print_settings", () => api.setPrintSettings(jobPatch(plan)).then((r) => { setPlan(r.plan as unknown as PrintSettings); setDirty(false); refreshPrime(); return api.printFeedBudget().then(setBudget); })); };
+  const jobPatch = (p: Record<string, unknown>): Record<string, unknown> => { const { n_jet_passes: _a, pre_heater_drop_mm: _b, ...rest } = p; return rest; };
+  // Only what changed since the plan was loaded, so a stale copy can't revert a save made elsewhere.
+  const changes = (b: PrintSettings | null, p: PrintSettings) => jobPatch(b ? planDiff(b as never, p as never) : (p as unknown as Record<string, unknown>));
+  const save = async () => { if (!plan) return; await call("save print_settings", () => api.setPrintSettings(changes(base, plan)).then((r) => { setPlan(r.plan as unknown as PrintSettings); setBase(r.plan as unknown as PrintSettings); setDirty(false); refreshPrime(); return api.printFeedBudget().then(setBudget); })); };
   // Persist unsaved edits when leaving, so a configured print carries through to Priming and status.
-  const planRef = useRef<PrintSettings | null>(null); const dirtyRef = useRef(false); const runningRef = useRef(false);
-  useEffect(() => { planRef.current = plan; dirtyRef.current = dirty; runningRef.current = running; }, [plan, dirty, running]);
+  const planRef = useRef<PrintSettings | null>(null); const baseRef = useRef<PrintSettings | null>(null); const dirtyRef = useRef(false); const runningRef = useRef(false);
+  useEffect(() => { planRef.current = plan; baseRef.current = base; dirtyRef.current = dirty; runningRef.current = running; }, [plan, base, dirty, running]);
   useEffect(() => () => {
     if (dirtyRef.current && planRef.current && !runningRef.current) {
-      api.setPrintSettings(jobPatch(planRef.current)).catch(() => undefined);
+      api.setPrintSettings(changes(baseRef.current, planRef.current)).catch(() => undefined);
     }
   }, []);
 
