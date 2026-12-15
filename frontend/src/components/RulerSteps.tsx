@@ -41,8 +41,7 @@ export function RulerPaperStep({ st, gates, onPrinted, onCancel }: {
       <ul className="ruler-checks">
         <li className={gates.armed ? "ok" : "warn"}>{gates.armed ? "✓" : "✗"} Armed{gates.armed ? "" : " — press ARM to take control"}</li>
         <li className={meteorOk ? "ok" : "warn"}>{meteorOk ? "✓" : "✗"} Meteor connected{meteorOk ? "" : ` — ${st.meteor.error}`}</li>
-        <li className="ok">✓ {LAYOUT_NAME[layout][0].toUpperCase() + LAYOUT_NAME[layout].slice(1)} · {calibrated
-          ? "the ruler's 0 goes where the console thinks the middle is" : "not calibrated yet: the ruler prints where Meteor is set now"}</li>
+        <li className="ok">✓ {LAYOUT_NAME[layout][0].toUpperCase() + LAYOUT_NAME[layout].slice(1)} · {`prints at Meteor's Image X${st.meteor.x_mm != null ? ` (${st.meteor.x_mm.toFixed(2)} mm)` : ""}, set in MetIndustrial${calibrated ? " — re-measures the saved placement" : ""}`}</li>
       </ul>
       <div className="row">
         <button className="cta primary" disabled={busy || !ready} onClick={print}>{busy ? "Starting…" : "Paper's down · print the ruler"}</button>

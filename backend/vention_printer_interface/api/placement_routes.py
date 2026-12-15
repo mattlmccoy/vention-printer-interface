@@ -32,6 +32,8 @@ from vention_printer_interface.jobs.store import load_job
 from vention_printer_interface.meteor_remote import MeteorError
 
 PRINTHEAD = 3
+NO_IMAGE_X_WRITES = ("VPI no longer changes Meteor's Image X: set it in MetIndustrial "
+                     "(Setup › X/Y Axis)")
 RULER_FILE = "ruler_pending.json"
 
 
@@ -134,54 +136,10 @@ def build_placement_router(
         except (MeteorError, OSError, TimeoutError, pl.PlacementError) as exc:
             return {"error": str(exc)}
 
-    def set_image_x(x_mm: float) -> dict[str, Any]:
-        """Set Meteor's Image X (keeping its Y) and read it back."""
-        svc = meteor_fn()
-        if svc is None:
-            raise pl.PlacementError("Meteor isn't enabled on this operator")
-        try:
-            svc.ensure_connected()
-            before, y = pl.parse_image_positions(
-                svc.client.get_calibration().get("ImagePositions"))
-            svc.client.update_calibration(ImagePositions=pl.format_image_positions(x_mm, y))
-            after, _ = pl.parse_image_positions(
-                svc.client.get_calibration().get("ImagePositions"))
-        except MeteorError as exc:
-            hint = (" (is Meteor's Setup window open?)" if "Unavailable" in str(exc) else "")
-            raise pl.PlacementError(f"Meteor refused the Image X: {exc}{hint}") from exc
-        except (OSError, TimeoutError) as exc:
-            raise pl.PlacementError(f"Meteor unreachable: {exc}") from exc
-        if abs(after - round(x_mm, 2)) > pl.VERIFY_TOL_MM + 1e-9:
-            raise pl.PlacementError(
-                f"Meteor reports Image X {after:.2f} mm after VPI set {x_mm:.2f} mm")
-        return {"before_mm": before, "after_mm": after, "y": y}
-
-    def apply(reason: str) -> dict[str, Any]:
-        p = job_plan()
-        if p["problems"]:
-            raise pl.PlacementError("; ".join(p["problems"]))
-        if p.get("fit_problems"):
-            raise pl.PlacementError("the part doesn't fit where it's placed: "
-                                    + "; ".join(p["fit_problems"]))
-        res = set_image_x(p["image_x"]["meteor_mm"])
-        out = {"job": p["job"], "part_x_mm": p["part_x_mm"], "centred": p["centred"],
-               "image_x": p["image_x"], **res, "reason": reason}
-        event_fn("image_x_set", {k: out[k] for k in ("job", "part_x_mm", "before_mm",
-                                                       "after_mm", "reason")})
-        return out
-
     def calibrated(g: dict[str, Any], trig: dict[str, Any]) -> bool:
         g = pl.resolve(g)
         key = "edge_gantry_mm" if trig["mode"] == "software" else "pd_to_edge_mm"
         return g.get(key) is not None
-
-    def use_calibration() -> None:
-        """A just-saved calibration is put to use: set Meteor's Image X from it at print start
-        (else Print keeps saying Meteor's value differs). The operator can still turn it off."""
-        plc = pl.load_placement(folder_fn())
-        if not plc["auto"]:
-            plc["auto"] = True
-            pl.save_placement(folder_fn(), plc)
 
     def pending_ruler() -> dict[str, Any] | None:
         p = folder_fn() / RULER_FILE
@@ -226,10 +184,10 @@ def build_placement_router(
     @r.put("/settings")
     def put_settings(body: PlacementSettingsBody) -> dict[str, Any]:
         folder = folder_fn()
+        if body.auto:
+            raise HTTPException(410, NO_IMAGE_X_WRITES)
         if body.auto is not None:
             plc = pl.load_placement(folder)
-            if body.auto and geometry()["pd_to_edge_mm"] is None:
-                raise HTTPException(409, "measure the PD-to-cylinder-edge distance first")
             plc["auto"] = body.auto
             pl.save_placement(folder, plc)
         if body.cylinder_diameter_mm is not None:
@@ -307,7 +265,6 @@ def build_placement_router(
         changes[other] = None
         pl.save_geometry(folder, layout=layout_fn(), **changes)
         event_fn("placement_geometry", {key: round(value, 3), "source": src})
-        use_calibration()
         return get_placement()
 
     @r.post("/pd")
@@ -325,13 +282,8 @@ def build_placement_router(
 
     @r.post("/apply")
     def post_apply() -> dict[str, Any]:
-        if printing_fn():
-            raise HTTPException(409, "a print is running")
-        try:
-            res = apply("manual")
-        except pl.PlacementError as exc:
-            raise HTTPException(409, str(exc)) from exc
-        return {**get_placement(), "applied": res}
+        # Matt 2026-12-15: Image X/Y belong to MetIndustrial; VPI reads them, never writes them.
+        raise HTTPException(410, NO_IMAGE_X_WRITES)
 
     # ---- the ruler: print it on paper, the operator taps the tick at the cylinder's center
     def restore(pending: dict[str, Any]) -> str | None:
@@ -351,11 +303,7 @@ def build_placement_router(
             select_job_fn(prev)
         held["prev_job"] = None
         (folder_fn() / RULER_FILE).unlink(missing_ok=True)
-        try:
-            set_image_x(float(pending["before_mm"]))
-        except pl.PlacementError as exc:
-            return f"couldn't put Meteor's Image X back to {pending['before_mm']:.2f} mm: {exc}"
-        return None
+        return None  # Meteor's Image X was never changed, so there is nothing to put back
 
     @r.post("/ruler/print")
     def ruler_print() -> dict[str, Any]:
@@ -375,23 +323,12 @@ def build_placement_router(
         layout, trig, scale = layout_fn(), trigger(), scale_ppm_fn()
         geo = pl.resolve(geometry(layout))
         dia = float(geo["cylinder_diameter_mm"])
-        if trig["mode"] == "software":
-            edge = geo.get("edge_gantry_mm")
-            origin = None if edge is None else float(edge) - float(trig["park_mm"])
-        else:
-            dist = geo.get("pd_to_edge_mm")
-            origin = None if dist is None else float(dist)
+        # The ruler prints at Meteor's own Image X (set in MetIndustrial; VPI never changes it),
+        # and the pick says where that put the page relative to the cylinder.
         now = meteor_image_x()
         if "error" in now:
             raise HTTPException(409, f"can't read Meteor's Image X: {now['error']}")
         before = float(now["x_mm"])
-        if origin is not None:  # 0 at the predicted center
-            want = pl.image_x(origin, dia / 2.0 - ruler.ZERO_OFFSET_MM, scale)["meteor_mm"]
-        else:  # not calibrated: print where Meteor is now; the pick still says where it landed
-            want = before
-        if want <= 0:
-            raise HTTPException(409, f"the ruler would need Image X {want:.2f} mm, which Meteor "
-                                     "can't do — check the saved placement")
         try:
             job_dir = ruler.write_ruler_job(root)
             job = load_job(job_dir)
@@ -400,7 +337,7 @@ def build_placement_router(
         prev = job_fn()
         pending: dict[str, Any] = {
             "folder": job_dir.name, "layout": layout, "trigger": trig, "scale_ppm": scale,
-            "cylinder_diameter_mm": dia, "predicted": origin is not None,
+            "cylinder_diameter_mm": dia, "predicted": False,
             "before_mm": before, "printed_at": time.time(),
             "previous_job_path": str(prev.dir) if prev is not None else None,
         }
@@ -412,12 +349,8 @@ def build_placement_router(
             plan, paper_mode=True, n_jet_passes=1, return_pass_jetting=False,
             printing=dataclasses.replace(plan.printing, n_layers=1))
         try:
-            try:
-                res = set_image_x(want)
-            except pl.PlacementError as exc:
-                raise HTTPException(409, str(exc)) from exc
-            pending["image_x_meteor_mm"] = res["after_mm"]
-            pending["image_x_true_mm"] = res["after_mm"] * (1.0 + scale * 1e-6)
+            pending["image_x_meteor_mm"] = before
+            pending["image_x_true_mm"] = before * (1.0 + scale * 1e-6)
             pl._write(folder_fn() / RULER_FILE, pending)
             select_job_fn(job)
             start_print_fn(run_plan, {"ruler": pending})
@@ -457,18 +390,10 @@ def build_placement_router(
                              **{key: round(value, 3), other: None, "source": src})
             event_fn("placement_geometry", {key: round(value, 3), "source": src,
                                             "layout": p["layout"]})
-            use_calibration()
         warning = restore(p)
         return {**get_placement(), **({"warning": warning} if warning else {})}
 
     def apply_for_print() -> dict[str, Any] | None:
-        if not pl.load_placement(folder_fn())["auto"] or job_fn() is None:
-            return None
-        try:
-            return apply("print start")
-        except pl.PlacementError as exc:
-            raise HTTPException(
-                409, f"automatic placement couldn't set Meteor's Image X: {exc}. Fix it, or turn "
-                     "automatic placement off to print with Meteor's current value.") from exc
+        return None  # VPI never writes Meteor's Image X (Matt 2026-12-15)
 
     return r, apply_for_print
