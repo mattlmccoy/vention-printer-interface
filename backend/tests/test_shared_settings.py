@@ -129,7 +129,8 @@ def test_calibration_folders_are_shared(tmp_path: Path) -> None:
     _w(mac / ".vision_calibration.json", {"active": "cal-20261027T175542Z"})
     SharedSync(mac, shared, "mac").sync(busy=False)
     SharedSync(pc, shared, "pc").sync(busy=False)
-    assert (pc / "vision_calibrations" / "cal-20261027T175542Z" / "raw.jpg").read_bytes() == b"\xff\xd8"
+    raw = pc / "vision_calibrations" / "cal-20261027T175542Z" / "raw.jpg"
+    assert raw.read_bytes() == b"\xff\xd8"
     assert _r(pc / ".vision_calibration.json") == {"active": "cal-20261027T175542Z"}
 
 

@@ -197,6 +197,7 @@ class SharedSync:
                 state = "changed here"
             else:
                 state = "changed on another computer"
-            entry = man.get(item) if isinstance(man.get(item), dict) else {}
+            raw = man.get(item)
+            entry: dict[str, Any] = raw if isinstance(raw, dict) else {}
             out[item] = {"state": state, "machine": entry.get("machine"), "at": entry.get("at")}
         return out
