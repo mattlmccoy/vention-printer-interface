@@ -3,6 +3,13 @@
 Notable changes to the Vention Printer Interface. Versions follow semantic versioning; each entry
 corresponds to a tagged merge to `main`.
 
+## v0.63.0 — 2026-12-15
+
+### Fixed
+- **A ruler that printed can be read even if Meteor never reported it.** Meteor can print the
+  page yet leave it 'ReadyToPrint', and 0.61.0 then blocked saving. The warning stays, with
+  "The ruler is on the paper · read it anyway".
+
 ## v0.62.0 — 2026-12-15
 
 ### Fixed

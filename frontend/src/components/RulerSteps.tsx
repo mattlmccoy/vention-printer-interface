@@ -95,6 +95,10 @@ const ROLE_NAME: Record<Role, string> = { middle: "Middle", left: "Left edge", r
 export function RulerPickStep({ st, printing, problem, onDone, onReprint }: {
   st: PlacementStatus; printing: boolean; problem?: string | null; onDone: (st: PlacementStatus, saved: boolean) => void; onReprint: () => void;
 }) {
+  // Meteor can print the page yet never report Printed (lab 2026-12-15: 'ReadyToPrint'): the operator
+  // has the paper, so let them read it once they say it printed.
+  const [sawIt, setSawIt] = useState(false);
+  const blocked = !!problem && !sawIt;
   const [picks, setPicks] = useState<Picks>({ middle: null, left: null, right: null });
   const [role, setRole] = useState<Role>("middle");
   const [busy, setBusy] = useState(false);
@@ -135,7 +139,8 @@ export function RulerPickStep({ st, printing, problem, onDone, onReprint }: {
       <h4 className="ruler-h">Step 2 of 2 · Read the ruler</h4>
       <p>Look at the paper. <b>Tap the number that sits in the middle of the cylinder.</b> The screen ruler is the one on the paper, drawn the way you see it from the front of the machine.</p>
       {printing && <div className="hint ruler-wait">Printing the ruler… you can read it once the printhead is home.</div>}
-      {problem && <div className="err" role="alert">{problem}. Fix that, then use <b>Print another ruler</b> below (or Cancel). Don't read or save this one.</div>}
+      {problem && !sawIt && <div className="err" role="alert">{problem}. If the ruler is NOT on the paper, fix that and use <b>Print another ruler</b> (or Cancel).
+        <div className="row" style={{ marginTop: 8 }}><button className="cta" onClick={() => setSawIt(true)}>The ruler is on the paper · read it anyway</button></div></div>}
       <div className="seg ruler-seg">
         {(["middle", "left", "right"] as Role[]).map((r) => (
           <button key={r} className={role === r ? "on" : ""} onClick={() => setRole(r)}>{ROLE_NAME[r]}<span className="v">{fmtTick(picks[r])}</span></button>
@@ -169,10 +174,10 @@ export function RulerPickStep({ st, printing, problem, onDone, onReprint }: {
 
       <div className="row">
         {res.needsChoice ? <>
-          <button className={`cta${res.recommend === "edges" ? " primary" : ""}`} disabled={busy || printing || !!problem} onClick={() => finish(res.edgeMid!)}>Use the edges · {fmtTick(res.edgeMid!)}</button>
-          <button className={`cta${res.recommend === "middle" ? " primary" : ""}`} disabled={busy || printing || !!problem} onClick={() => finish(picks.middle!)}>Use my middle · {fmtTick(picks.middle)}</button>
+          <button className={`cta${res.recommend === "edges" ? " primary" : ""}`} disabled={busy || printing || blocked} onClick={() => finish(res.edgeMid!)}>Use the edges · {fmtTick(res.edgeMid!)}</button>
+          <button className={`cta${res.recommend === "middle" ? " primary" : ""}`} disabled={busy || printing || blocked} onClick={() => finish(picks.middle!)}>Use my middle · {fmtTick(picks.middle)}</button>
         </> : (
-          <button className="cta primary" disabled={busy || printing || !!problem || res.value == null} onClick={() => finish(res.value)}>Save for the {LAYOUT_NAME[layout]}</button>
+          <button className="cta primary" disabled={busy || printing || blocked || res.value == null} onClick={() => finish(res.value)}>Save for the {LAYOUT_NAME[layout]}</button>
         )}
         <button className="cta" disabled={busy || printing} onClick={reprint}>Print another ruler</button>
         <button className="cta" disabled={busy || printing} onClick={() => finish(null)}>Cancel</button>

@@ -11,6 +11,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.63.0",
+    date: "2026-12-15",
+    changes: [
+      "A ruler that printed can be read even if Meteor never reported it printed: \"The ruler is on the paper · read it anyway\".",
+    ],
+  },
+  {
     version: "0.62.0",
     date: "2026-12-15",
     changes: [
