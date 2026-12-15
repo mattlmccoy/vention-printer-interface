@@ -214,12 +214,16 @@ def _unmeasured(plan: PrintSettings) -> bool:
     return any(v is None for v in need)
 
 
-def flipped_start_blockers(plan: PrintSettings, placement_auto: bool) -> list[str]:
-    """START refusals specific to the flipped layout that live outside the plan itself."""
-    if plan.bed_layout != "flipped" or not placement_auto:
+def flipped_start_blockers(plan: PrintSettings, placement_auto: bool,
+                           flipped_placement: bool = False) -> list[str]:
+    """START refusals specific to the flipped layout that live outside the plan itself.
+    ``flipped_placement``: the flipped layout has its own saved placement (placement is stored
+    per bed layout), so automatic placement can put the image over the left cylinder."""
+    if plan.bed_layout != "flipped" or not placement_auto or flipped_placement:
         return []
-    return ["automatic placement is calibrated for the middle (standard) cylinder, not the left "
-            "one — turn automatic placement off, or calibrate placement for the flipped layout"]
+    return ["automatic placement isn't calibrated for the flipped bed (the left cylinder) yet — "
+            "print the placement ruler with the flipped layout on (Settings › Calibration › "
+            "Placement), or turn automatic placement off"]
 
 
 def calibration_for_layout(plan: PrintSettings, calibration: Any) -> Any:

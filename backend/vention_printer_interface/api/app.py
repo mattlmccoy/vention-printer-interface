@@ -2160,10 +2160,16 @@ def create_app(
                 save_print_settings(root, matched)
                 ev("print_settings_matched_job", {"job": sel_job.name,
                                                   "layers": sel_job.layer_count})
+        return _start_print(app.state.print_settings, body)
+
+    def _start_print(plan: PrintSettings, body: PrintStartBody, *,
+                     placed: dict[str, Any] | None = None,
+                     skip_placement: bool = False) -> dict[str, Any]:
+        """Start ``plan`` (normally the saved settings; the placement ruler passes a one-run
+        paper copy and its own Image X with ``skip_placement``)."""
         cal = backlash_routine()
         if cal is not None and cal.snapshot()["state"] == "running":
             raise HTTPException(409, "a backlash calibration is running; cancel it before printing")
-        plan: PrintSettings = app.state.print_settings
         # Paper mode moves only the printhead over paper: no powder, so no primed bed and no feed.
         if not plan.paper_mode and getattr(app.state, "primed", None) is None:
             raise HTTPException(
@@ -2195,11 +2201,17 @@ def create_app(
         feed_mm = None if plan.paper_mode else _check_feed_budget(plan, body.accept_feed_risk)
         # Automatic placement: put this job's image where its part sits in the cylinder (sets and
         # reads back Meteor's Image X). Refuses the start if it can't, before any run is opened.
+        # The ruler sets its own Image X (skip_placement), so automatic placement doesn't apply.
+        auto = (not skip_placement
+                and bool(pl_store.load_placement(root / ".calibrations")["auto"]))
+        flip_geo = pl_store.load_geometry(root / ".calibrations", "flipped")
         blockers = flipped_start_blockers(
-            plan, placement_auto=bool(pl_store.load_placement(root / ".calibrations")["auto"]))
+            plan, placement_auto=auto, flipped_placement=(
+                flip_geo["pd_to_edge_mm"] is not None or flip_geo["edge_gantry_mm"] is not None))
         if blockers:
             raise HTTPException(409, "; ".join(blockers))
-        placed = apply_placement_for_print()
+        if not skip_placement:
+            placed = apply_placement_for_print()
         heads = _meteor_head_config()
         for w in (heads or {}).get("drive_warnings") or []:
             log.warning("print starting with an over-limit head voltage: %s", w)
@@ -2466,6 +2478,12 @@ def create_app(
         plan_fn=lambda: app.state.print_settings,
         run_report_fn=lambda run: _encoder_report(run),
         event_fn=ev,
+        layout_fn=lambda: str(getattr(app.state.print_settings, "bed_layout", "standard")),
+        jobs_root_fn=lambda: next((r for r in jobs.roots if r.is_dir()), None),
+        select_job_fn=lambda job: setattr(app.state, "job", job),
+        # under the settings lock like /api/print/start: no ruler print starts mid-sync
+        start_print_fn=_settings_locked(lambda plan, extra: _start_print(
+            plan, PrintStartBody(name="placement ruler"), placed=extra, skip_placement=True)),
     )
     app.include_router(placement_router)
 

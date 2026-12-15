@@ -468,6 +468,9 @@ export const api = {
   placementGeometry: (body: GeometryBody) => req<PlacementStatus>("POST", "/api/placement/geometry", body),
   placementPd: (run: string) => req<PlacementStatus>("POST", "/api/placement/pd", { run }),
   placementApply: () => req<PlacementStatus>("POST", "/api/placement/apply"),
+  placementRulerPrint: () => req<{ folder: string; layout: string; predicted: boolean }>("POST", "/api/placement/ruler/print"),
+  /** value_mm null = cancel (nothing saved); either way Meteor's Image X and the job are put back. */
+  placementRulerFinish: (value_mm: number | null, picks = "") => req<PlacementStatus>("POST", "/api/placement/ruler/finish", { value_mm, picks }),
   meteorEncoder: () => req<EncoderLive>("GET", "/api/meteor/encoder"),
   analysisEncoder: (run: string) => req<EncoderReport>("GET", `/api/analysis/${encodeURIComponent(run)}/encoder`),
   encoderCalibration: () => req<{ calibration: EncoderCalibration | null; history: (Partial<EncoderCalibration> & { action: string })[]; nominal_mm_per_px: number }>("GET", "/api/encoder/calibration"),

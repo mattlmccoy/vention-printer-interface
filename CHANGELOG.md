@@ -3,6 +3,28 @@
 Notable changes to the Vention Printer Interface. Versions follow semantic versioning; each entry
 corresponds to a tagged merge to `main`.
 
+## v0.56.0 — 2026-12-15
+
+### Added
+- **Placement ruler: a one-click placement calibration.** Settings › Calibration › Placement in
+  the cylinder › **Print ruler**. Tape a sheet of paper over the build cylinder, and the console
+  prints a numbered ruler on it in paper mode (only the printhead moves; your print settings aren't
+  changed). Tap the number in the middle of the cylinder (and, if you like, the number at each
+  edge to double-check it) and save. The ruler's 0 is where the console currently centers jobs, so
+  a reading of 0 means placement is already right.
+- **Placement is saved per bed layout** (standard, flipped). Calibrations saved before this
+  release are the standard bed's. A flipped print with automatic placement on can start once the
+  flipped bed has its own placement.
+
+### Changed
+- The older placement methods (jog to the edge, correct from a measured print, type a number) are
+  under "Other ways". Meteor's Image X and the selected job are put back after the ruler.
+- American spelling in the placement screens ("center", "centered").
+
+### Fixed
+- A paper print's layer counter counted precoat and postcoat layers that paper mode never prints
+  ("layer 1/4" for a one-layer ruler). It now counts only the printing layers.
+
 ## v0.55.0 — 2026-12-15
 
 ### Added

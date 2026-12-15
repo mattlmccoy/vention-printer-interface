@@ -11,7 +11,7 @@ Here it is computed instead:
   fires until the nozzle line is over the cylinder's leading edge. Measured once (see the
   ``from_*`` helpers) and saved by VPI.
 * ``part_x_mm`` — per job: from the cylinder's leading edge to the part's leading edge (the sliced
-  page starts at the part, so this is where its image starts). Defaults to centred.
+  page starts at the part, so this is where its image starts). Defaults to centered.
 
 Meteor turns Image X into encoder pixels at a nominal 720 dpi. When the encoder calibration shows a
 pixel covers ``scale_ppm`` more real travel than nominal, the value sent is scaled down to match,
@@ -32,6 +32,7 @@ MIN_RUNUP_MM = 0.0
 GEOMETRY_FILE = "bed_geometry.json"
 PLACEMENT_FILE = "placement.json"
 HISTORY_FILE = "bed_geometry_history.jsonl"
+LAYOUTS = ("standard", "flipped")  # PrintSettings.bed_layout; each has its own geometry
 
 
 class PlacementError(ValueError):
@@ -40,14 +41,14 @@ class PlacementError(ValueError):
 
 # ---------------------------------------------------------------------------------- geometry math
 def default_part_x(diameter_mm: float, bbox_x_mm: float) -> float:
-    """The part centred along the scan: its leading edge this far inside the cylinder's."""
+    """The part centered along the scan: its leading edge this far inside the cylinder's."""
     return (diameter_mm - bbox_x_mm) / 2.0
 
 
 def fit_problems(diameter_mm: float, bbox_x_mm: float, bbox_y_mm: float, part_x_mm: float
                  ) -> list[str]:
     """Why a part of this footprint, with its leading edge ``part_x_mm`` into the cylinder (and
-    centred across it), wouldn't fit inside the round bore. Empty when it fits."""
+    centered across it), wouldn't fit inside the round bore. Empty when it fits."""
     r = diameter_mm / 2.0
     problems: list[str] = []
     if part_x_mm < 0:
@@ -60,7 +61,7 @@ def fit_problems(diameter_mm: float, bbox_x_mm: float, bbox_y_mm: float, part_x_
         worst = max(math.hypot(x - r, hy) for x in (part_x_mm, far))
         if worst > r + 1e-9:
             problems.append(f"a corner of the part is {worst - r:.1f} mm outside the round bore "
-                            f"({diameter_mm:.1f} mm) — move it toward the centre")
+                            f"({diameter_mm:.1f} mm) — move it toward the center")
     return problems
 
 
@@ -137,13 +138,23 @@ def _num_or_none(v: Any) -> float | None:
     return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
 
 
-def load_geometry(folder: Path) -> dict[str, Any]:
+def _geometry_files(layout: str) -> tuple[str, str]:
+    """(geometry file, history file) for a bed layout. Standard keeps the original names, so
+    geometry saved before layouts existed stays the standard layout's."""
+    if layout not in LAYOUTS:
+        raise PlacementError(f"unknown bed layout {layout!r}")
+    if layout == "standard":
+        return GEOMETRY_FILE, HISTORY_FILE
+    return f"bed_geometry_{layout}.json", f"bed_geometry_{layout}_history.jsonl"
+
+
+def load_geometry(folder: Path, layout: str = "standard") -> dict[str, Any]:
     """{pd_to_edge_mm, edge_gantry_mm, pd_gantry_mm (each None until known), cylinder_diameter_mm,
     sources, saved_at}. ``edge_gantry_mm``: the gantry position with the nozzle line over the
     cylinder's leading edge — what a software PD needs. ``pd_to_edge_mm``: travel from the PD
     sensor's trigger to there — what the sensor needs. Either follows from the other once the PD
     sensor's gantry position is known (see ``resolve``)."""
-    d = _read(folder / GEOMETRY_FILE) or {}
+    d = _read(folder / _geometry_files(layout)[0]) or {}
     return {
         "pd_to_edge_mm": _num_or_none(d.get("pd_to_edge_mm")),
         "edge_gantry_mm": _num_or_none(d.get("edge_gantry_mm")),
@@ -155,18 +166,20 @@ def load_geometry(folder: Path) -> dict[str, Any]:
     }
 
 
-def save_geometry(folder: Path, **changes: Any) -> dict[str, Any]:
-    cur = load_geometry(folder)
+def save_geometry(folder: Path, *, layout: str = "standard", **changes: Any) -> dict[str, Any]:
+    geo_file, hist_file = _geometry_files(layout)
+    cur = load_geometry(folder, layout)
     cur.update({k: v for k, v in changes.items()})
     cur["saved_at"] = time.time()
-    _write(folder / GEOMETRY_FILE, cur)
-    with (folder / HISTORY_FILE).open("a", encoding="utf-8") as f:
+    _write(folder / geo_file, cur)
+    with (folder / hist_file).open("a", encoding="utf-8") as f:
         f.write(json.dumps({"changes": changes, "result": cur}) + "\n")
     return cur
 
 
-def geometry_history(folder: Path, limit: int = 20) -> list[dict[str, Any]]:
-    p = folder / HISTORY_FILE
+def geometry_history(folder: Path, limit: int = 20, layout: str = "standard"
+                     ) -> list[dict[str, Any]]:
+    p = folder / _geometry_files(layout)[1]
     if not p.exists():
         return []
     out = []

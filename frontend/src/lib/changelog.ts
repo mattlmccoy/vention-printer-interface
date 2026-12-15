@@ -11,6 +11,16 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.56.0",
+    date: "2026-12-15",
+    changes: [
+      "Placement ruler: Settings › Calibration › Placement › Print ruler. Tape paper over the cylinder, the console prints a numbered ruler on it (only the printhead moves), you tap the number in the middle of the cylinder (and optionally each edge) and save.",
+      "Placement is saved separately for the standard and flipped bed layouts; a flipped print with automatic placement can start once the flipped bed is calibrated.",
+      "The older placement methods moved under \"Other ways\"; American spelling in the placement screens.",
+      "Fixed: a paper print's layer counter no longer counts precoat/postcoat layers that paper mode never prints.",
+    ],
+  },
+  {
     version: "0.55.0",
     date: "2026-12-15",
     changes: [

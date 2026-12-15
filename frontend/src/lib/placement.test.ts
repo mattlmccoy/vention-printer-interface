@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { diagram, fmtImageX, meteorMatches, placementLine, type PlacementStatus } from "./placement.ts";
 
-test("diagram puts the part where it is placed, centred across the scan", () => {
+test("diagram puts the part where it is placed, centered across the scan", () => {
   const d = diagram(100, 30, 20, 35, 228);
   const s = (228 - 28) / 100;
   assert.equal(d.circle.r, 50 * s);
@@ -34,9 +34,9 @@ test("placementLine: one line for Print — placed, calibrated or not, Meteor in
       image_x: { true_mm: 374.47, meteor_mm: 374.47, scale_ppm: 0 } },
     meteor: { x_mm: 374.47 },
   };
-  assert.deepEqual(placementLine(base), { text: "centred · 19.5 mm in · Meteor matches", tone: "ok" });
-  assert.deepEqual(placementLine({ ...base, meteor: { x_mm: 355 } }), { text: "centred · 19.5 mm in · Image X set at print start", tone: "ok" });
-  assert.deepEqual(placementLine({ ...base, auto: false, meteor: { x_mm: 355 } }), { text: "centred · 19.5 mm in · Meteor's Image X differs", tone: "warn" });
+  assert.deepEqual(placementLine(base), { text: "centered · 19.5 mm in · Meteor matches", tone: "ok" });
+  assert.deepEqual(placementLine({ ...base, meteor: { x_mm: 355 } }), { text: "centered · 19.5 mm in · Image X set at print start", tone: "ok" });
+  assert.deepEqual(placementLine({ ...base, auto: false, meteor: { x_mm: 355 } }), { text: "centered · 19.5 mm in · Meteor's Image X differs", tone: "warn" });
   assert.deepEqual(placementLine({ ...base, plan: { ...base.plan, centred: false, part_x_mm: 10 } }), { text: "placed · 10.0 mm in · Meteor matches", tone: "ok" });
   assert.deepEqual(placementLine({ ...base, geometry: { ...base.geometry, pd_to_edge_mm: null } }), { text: "not calibrated — Settings › Calibration › Placement", tone: "warn" });
   assert.deepEqual(placementLine({ ...base, plan: { ...base.plan, fit_problems: ["the part is wider than the cylinder"] } }), { text: "the part is wider than the cylinder", tone: "bad" });

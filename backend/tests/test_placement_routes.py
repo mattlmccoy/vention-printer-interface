@@ -13,6 +13,8 @@ from fastapi.testclient import TestClient
 
 from vention_printer_interface.analysis.nozzle_ladder import write_ladder_job
 from vention_printer_interface.api.placement_routes import build_placement_router, page_footprint_mm
+from vention_printer_interface.control import placement as pl
+from vention_printer_interface.control import ruler
 from vention_printer_interface.control.print_settings import PrintSettings
 from vention_printer_interface.jobs.store import JobStore
 from vention_printer_interface.meteor_remote import MeteorError
@@ -42,6 +44,7 @@ class Rig:
         self.svc = SimpleNamespace(client=self.client, ensure_connected=lambda: None)
         jobs_root = tmp / "jobs"
         jobs_root.mkdir()
+        self.jobs_root: Path | None = jobs_root
         folder = write_ladder_job(jobs_root, first=1, last=200).name
         self.job = next(j for j in JobStore([jobs_root]).scan() if j.dir.name == folder)
         self.selected: Any = self.job
@@ -52,6 +55,9 @@ class Rig:
         self.snapshot: dict[str, Any] = {"telemetry": {
             "positions": {"3": 495.0}, "referenced": {"3": True}, "motion_complete": {"3": True}}}
         self.events: list[tuple[str, dict[str, Any]]] = []
+        self.layout = "standard"
+        self.started: list[tuple[Any, dict[str, Any]]] = []
+        self.start_error: str | None = None
         self.report: dict[str, Any] = {"pd": {"forward": {"position_mm": 180.04, "n": 30,
                                                           "uncertainty_mm": 0.035}}}
         router, self.apply_for_print = build_placement_router(
@@ -60,10 +66,21 @@ class Rig:
             snapshot_fn=lambda: self.snapshot, printing_fn=lambda: self.printing,
             plan_fn=lambda: self.plan,
             run_report_fn=lambda run: self.report,
-            event_fn=lambda k, d: self.events.append((k, d)))
+            event_fn=lambda k, d: self.events.append((k, d)),
+            layout_fn=lambda: self.layout, jobs_root_fn=lambda: self.jobs_root,
+            select_job_fn=self.select, start_print_fn=self.start)
         app = FastAPI()
         app.include_router(router)
         self.c = TestClient(app)
+
+
+    def select(self, job: Any) -> None:
+        self.selected = job
+
+    def start(self, plan: Any, extra: dict[str, Any]) -> None:
+        if self.start_error:
+            raise HTTPException(409, self.start_error)
+        self.started.append((plan, extra))
 
 
 @pytest.fixture()
@@ -236,3 +253,150 @@ def test_software_pd_park_checks(rig: Rig) -> None:
     p = rig.c.get("/api/placement").json()["plan"]
     assert "past where the image starts" in p["problems"][0]
 
+
+
+# ------------------------------------------------------------------------------ ruler
+def meteor_on(rig: Rig) -> None:
+    rig.plan = dataclasses.replace(PrintSettings(), meteor_control=True)
+
+
+def test_ruler_prints_a_paper_pass_with_zero_at_the_predicted_center(rig: Rig) -> None:
+    meteor_on(rig)
+    saved_plan = rig.plan
+    rig.c.post("/api/placement/geometry", json={"method": "manual", "pd_to_edge_mm": 300.0})
+    r = rig.c.post("/api/placement/ruler/print").json()
+    want = round(ruler.ruler_image_x_true(300.0, 99.2), 2)
+    assert r["predicted"] is True and r["layout"] == "standard"
+    assert rig.client.image_positions == f"{want:.2f},0"
+    assert rig.selected.dir.name == r["folder"] and rig.selected.dir.name.endswith("PLACEMENTRULER")
+    plan, extra = rig.started[0]
+    assert plan.paper_mode and plan.n_jet_passes == 1 and plan.printing.n_layers == 1
+    assert plan.return_pass_jetting is False
+    assert rig.plan is saved_plan and not saved_plan.paper_mode  # saved settings untouched
+    assert extra["ruler"]["folder"] == r["folder"]
+    assert rig.c.get("/api/placement").json()["ruler"]["predicted"] is True
+
+
+def test_ruler_finish_saves_and_restores(rig: Rig) -> None:
+    meteor_on(rig)
+    ladder = rig.selected
+    rig.c.post("/api/placement/geometry", json={"method": "manual", "pd_to_edge_mm": 300.0})
+    rig.c.post("/api/placement/ruler/print")
+    d = rig.c.post("/api/placement/ruler/finish",
+                   json={"value_mm": 3.0, "picks": "middle +3"}).json()
+    assert d["geometry"]["pd_to_edge_mm"] == pytest.approx(303.0, abs=0.01)
+    assert d["geometry"]["source"].startswith("ruler")
+    assert rig.client.image_positions == "355.00,0" and rig.selected is ladder
+    assert d["ruler"] is None and not (rig.folder / "ruler_pending.json").exists()
+    assert d["layouts"]["standard"]["calibrated"] is True
+
+
+def test_ruler_cancel_saves_nothing(rig: Rig) -> None:
+    meteor_on(rig)
+    rig.c.post("/api/placement/geometry", json={"method": "manual", "pd_to_edge_mm": 300.0})
+    rig.c.post("/api/placement/ruler/print")
+    d = rig.c.post("/api/placement/ruler/finish", json={"value_mm": None}).json()
+    assert d["geometry"]["pd_to_edge_mm"] == 300.0 and rig.client.image_positions == "355.00,0"
+
+
+def test_ruler_uncalibrated_uses_meteors_image_x(rig: Rig) -> None:
+    meteor_on(rig)
+    r = rig.c.post("/api/placement/ruler/print").json()
+    assert r["predicted"] is False and rig.client.image_positions == "355.00,0"
+    d = rig.c.post("/api/placement/ruler/finish", json={"value_mm": 0.0}).json()
+    assert d["geometry"]["pd_to_edge_mm"] == pytest.approx(
+        pl.from_reference(355.0, ruler.measured_part_x(99.2, 0.0)))
+
+
+def test_ruler_needs_meteor_control(rig: Rig) -> None:
+    r = rig.c.post("/api/placement/ruler/print")
+    assert r.status_code == 409 and "Meteor control" in r.json()["detail"]
+    meteor_on(rig)
+    rig.meteor = None
+    assert rig.c.post("/api/placement/ruler/print").status_code == 409
+
+
+def test_ruler_start_refused_restores_everything(rig: Rig) -> None:
+    meteor_on(rig)
+    ladder = rig.selected
+    rig.c.post("/api/placement/geometry", json={"method": "manual", "pd_to_edge_mm": 300.0})
+    rig.start_error = "not armed — press ARM to take control of the printer"
+    r = rig.c.post("/api/placement/ruler/print")
+    assert r.status_code == 409 and "not armed" in r.json()["detail"]
+    assert rig.client.image_positions == "355.00,0" and rig.selected is ladder
+    assert not (rig.folder / "ruler_pending.json").exists()
+
+
+def test_ruler_refused_while_printing(rig: Rig) -> None:
+    meteor_on(rig)
+    rig.c.post("/api/placement/ruler/print")
+    rig.printing = True
+    assert rig.c.post("/api/placement/ruler/finish", json={"value_mm": 1.0}).status_code == 409
+    assert rig.c.post("/api/placement/ruler/print").status_code == 409
+
+
+def test_ruler_flipped_saves_only_the_flipped_layout(rig: Rig) -> None:
+    meteor_on(rig)
+    rig.c.post("/api/placement/geometry", json={"method": "manual", "pd_to_edge_mm": 300.0})
+    rig.layout = "flipped"
+    r = rig.c.post("/api/placement/ruler/print").json()
+    assert r["layout"] == "flipped" and r["predicted"] is False
+    d = rig.c.post("/api/placement/ruler/finish", json={"value_mm": 0.0}).json()
+    assert d["layout"] == "flipped" and d["layouts"]["flipped"]["calibrated"] is True
+    assert pl.load_geometry(rig.folder)["pd_to_edge_mm"] == 300.0
+
+
+def test_ruler_software_pd_saves_the_edge(rig: Rig) -> None:
+    software(rig)
+    rig.c.post("/api/placement/geometry", json={"method": "manual", "edge_gantry_mm": 495.0})
+    rig.c.post("/api/placement/ruler/print")
+    ix = ruler.ruler_image_x_true(495.0 - 120.0, 99.2)
+    d = rig.c.post("/api/placement/ruler/finish", json={"value_mm": -2.0}).json()
+    assert d["geometry"]["edge_gantry_mm"] == pytest.approx(
+        pl.edge_from_reference(120.0, ix, ruler.measured_part_x(99.2, -2.0)), abs=0.01)
+
+
+def test_ruler_start_crash_restores_everything(rig: Rig) -> None:
+    meteor_on(rig)
+    ladder = rig.selected
+
+    def boom(plan: Any, extra: dict[str, Any]) -> None:
+        raise RuntimeError("recorder disk full")
+
+    rig.start = boom  # type: ignore[method-assign]
+    router_app = FastAPI()
+    router, _ = build_placement_router(
+        folder_fn=lambda: rig.folder, job_fn=lambda: rig.selected, meteor_fn=lambda: rig.meteor,
+        scale_ppm_fn=lambda: rig.scale, snapshot_fn=lambda: rig.snapshot,
+        printing_fn=lambda: rig.printing, plan_fn=lambda: rig.plan,
+        run_report_fn=lambda run: rig.report, event_fn=lambda k, d: None,
+        layout_fn=lambda: rig.layout, jobs_root_fn=lambda: rig.jobs_root,
+        select_job_fn=rig.select, start_print_fn=boom)
+    router_app.include_router(router)
+    with pytest.raises(RuntimeError):
+        TestClient(router_app).post("/api/placement/ruler/print")
+    assert rig.client.image_positions == "355.00,0" and rig.selected is ladder
+    assert not (rig.folder / "ruler_pending.json").exists()
+
+
+def test_ruler_image_x_readback_mismatch_puts_meteor_back(rig: Rig) -> None:
+    meteor_on(rig)
+    rig.c.post("/api/placement/geometry", json={"method": "manual", "pd_to_edge_mm": 300.0})
+    ladder = rig.selected
+    rig.client.drift = 0.5  # Meteor stores something else than VPI sent
+    r = rig.c.post("/api/placement/ruler/print")
+    assert r.status_code == 409 and "Image X" in r.json()["detail"]
+    assert rig.client.image_positions.startswith("355.5")  # put back (Meteor's drift applies)
+    assert rig.selected is ladder and not (rig.folder / "ruler_pending.json").exists()
+    assert rig.started == []
+
+
+def test_ruler_finish_keeps_a_job_picked_meanwhile(rig: Rig) -> None:
+    meteor_on(rig)
+    rig.c.post("/api/placement/ruler/print")
+    assert rig.jobs_root is not None
+    other_dir = write_ladder_job(rig.jobs_root / "other", first=1, last=100)
+    other = next(j for j in JobStore([rig.jobs_root / "other"]).scan() if j.dir == other_dir)
+    rig.selected = other  # the operator picked another job in Jobs while the ruler was pending
+    rig.c.post("/api/placement/ruler/finish", json={"value_mm": None})
+    assert rig.selected is other

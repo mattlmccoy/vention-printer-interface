@@ -489,7 +489,9 @@ class PrintController:
                 "phase": self._phase,
                 "layer": self._layer,
                 "print_layer": self._print_layer,
-                "n_layers": self.plan.total_layers if self.plan else 0,
+                # paper mode runs only the printing layers (no precoats/postcoats)
+                "n_layers": (0 if not self.plan else self.plan.printing.n_layers
+                             if self.plan.paper_mode else self.plan.total_layers),
                 "part_height_mm": self._height,
                 "elapsed_s": round(elapsed, 1),
                 "single_step": self.single_step,
