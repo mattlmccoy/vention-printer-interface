@@ -11,6 +11,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.53.0",
+    date: "2026-12-14",
+    changes: [
+      "Priming step by step: the recoater now moves to its start (past the feed) at the start of Open feed cavity, before any powder is poured, so it can't push the powder off the printer.",
+      "Load powder checks the recoater is homed and at its start before you pour; otherwise it says \"Don't pour yet\" and shows the move to run.",
+    ],
+  },
+  {
     version: "0.52.0",
     date: "2026-12-14",
     changes: [

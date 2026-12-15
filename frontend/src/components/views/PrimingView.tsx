@@ -4,7 +4,7 @@ import { fmtMmAuto, gantryJogLabels, type Gates } from "../../lib/format.ts";
 import type { StatusPayload } from "../../lib/telemetry.ts";
 import { fillDepthMm, cavityFillPct, thickPrecoatFeedMm, FEED_TRAVEL_MM, type FillSource } from "../../lib/powder.ts";
 import { WALKTHROUGH_STEPS, stepHeading } from "../../lib/walkthrough.ts";
-import { autoPhases, axisCell, powderAlert, primingBudget, primingStatusLine, stepMoves, stepResults, type StepMove } from "../../lib/priming_page.ts";
+import { autoPhases, axisCell, powderAlert, primingBudget, primingStatusLine, recoaterClear, stepMoves, stepResults, type StepMove } from "../../lib/priming_page.ts";
 import type { PrimeStatus } from "../../lib/print_flow.ts";
 import { PrimingFields, usePriming } from "../PrimingPanel.tsx";
 import type { Call } from "./types.ts";
@@ -21,8 +21,8 @@ import { QuickActions } from "../QuickActions.tsx";
 const STEP_INTRO: Record<string, string> = {
   amount: "How much powder the feed cavity must hold: the print's feed, the thick precoats' feed and a margin.",
   "build-up": "Raise the build (part) piston to the top so the recoater can spread over it.",
-  "open-feed": "Lower the feed piston to open a powder cavity of the depth you set.",
-  load: "Pour powder into the open feed cavity until it is full and level with the bed. No motor moves here.",
+  "open-feed": "First move the recoater past the feed, so it never crosses poured powder, then lower the feed piston to open a powder cavity of the depth you set.",
+  load: "Pour powder into the open feed cavity until it is full and level with the bed. The recoater is already past the feed (Open feed cavity moved it), so no move crosses the powder. No other motor moves here.",
   level: "Each thick precoat runs these three moves in order; the build piston stays fixed. Change the feed per coat as the bed fills, and repeat until the bed is even.",
   finish: "When the bed is evenly primed, capture the primed piston positions. The Print tab starts from them — for this plan only.",
 };
@@ -96,9 +96,11 @@ export function PrimingView({ status, gates, call, onJob, onPrint }: { status: S
   });
   const alert = powderAlert(budget, afterPrecoats);
   const results = stepResults({
-    s, budget, pos: { part: posOf(1), feed: posOf(2) },
-    referenced: { part: refOf(1) === true, feed: refOf(2) === true }, prime: primeStatus,
+    s, budget, pos: { part: posOf(1), feed: posOf(2), recoater: posOf(4) },
+    referenced: { part: refOf(1) === true, feed: refOf(2) === true, recoater: refOf(4) === true }, prime: primeStatus,
   });
+  // Pouring is only safe once the recoater is verified past the feed (it moves in Open feed cavity).
+  const rc = recoaterClear({ start: target("level_recoat_start_mm"), pos: posOf(4), referenced: refOf(4) === true });
   const barPct = (mm: number | null) => (mm == null ? 0 : Math.min(100, (100 * mm) / FEED_TRAVEL_MM));
   const line = primingStatusLine(r, gates.connected);
   // The state cell only when it says something: plain "ready" stays out of the crowded strip.
@@ -269,8 +271,19 @@ export function PrimingView({ status, gates, call, onJob, onPrint }: { status: S
 
               {(cur.id === "build-up" || cur.id === "open-feed") && moves.map(moveRow)}
 
-              {cur.id === "load" && action(1, "Pour powder until the cavity is full and level", "by hand",
-                <button className="cta primary" onClick={next}>Powder loaded ✓</button>)}
+              {cur.id === "load" && (
+                <>
+                  {!rc.ok && (
+                    <div className="pr-alert" role="alert">
+                      <b>Don't pour yet</b>
+                      <span>{rc.text}</span>
+                    </div>
+                  )}
+                  {!rc.ok && moveRow(stepMoves("open-feed", s, null)[0])}
+                  {action(rc.ok ? 1 : 2, "Pour powder until the cavity is full and level", rc.ok ? "by hand · the recoater is out of the way" : "by hand · after the recoater is at the start",
+                    <button className="cta primary" disabled={!rc.ok} onClick={next}>Powder loaded ✓</button>)}
+                </>
+              )}
 
               {cur.id === "level" && (
                 <>

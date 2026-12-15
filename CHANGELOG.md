@@ -3,6 +3,18 @@
 Notable changes to the Vention Printer Interface. Versions follow semantic versioning; each entry
 corresponds to a tagged merge to `main`.
 
+## v0.53.0 — 2026-12-14
+
+### Fixed
+- **Priming step by step moves the recoater out of the way before any powder is poured.** The
+  recoater homes on the far side of the feed piston, and its first move to the start came in the
+  Thick precoats step, after Load powder, so it could push the poured mound off the printer. The
+  move "Recoater to start (past the feed)" is now the first move of Open feed cavity. Load powder
+  checks the live recoater position: unless it is homed and at the start target (within 0.05 mm) it
+  shows "Don't pour yet" with the move to run, and "Powder loaded" stays disabled. The move follows
+  the `level_recoat_start_mm` setting, so a flipped bed layout keeps it on the right side. The
+  automatic routine already parked the recoater before its powder pause; that is unchanged.
+
 ## v0.52.0 — 2026-12-14
 
 ### Added

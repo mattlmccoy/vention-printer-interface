@@ -13,9 +13,15 @@ test("build up: the build piston goes to the part-top target", () => {
   ]);
 });
 
-test("open feed: the feed piston drops to the cavity depth", () => {
-  assert.deepEqual(stepMoves("open-feed", S, null).map((m) => [m.axis, m.mode, m.value, m.key]),
-    [[2, "abs", 30, "feed_cavity_mm"]]);
+test("open feed: the recoater moves past the feed FIRST, then the feed piston drops to the cavity", () => {
+  // 2026-12-14 (Matt): the recoater homes on the far side of the feed; moving it across after the
+  // powder is poured pushes the mound off the printer. So it goes first, before any powder loading.
+  assert.deepEqual(stepMoves("open-feed", S, null).map((m) => [m.n, m.axis, m.mode, m.value, m.key]),
+    [[1, 4, "abs", 950, "level_recoat_start_mm"], [2, 2, "abs", 30, "feed_cavity_mm"]]);
+});
+
+test("open feed: the recoater target follows the level_recoat_start_mm setting (a flipped bed puts it on the other side)", () => {
+  assert.equal(stepMoves("open-feed", { ...S, level_recoat_start_mm: 40 }, null)[0].value, 40);
 });
 
 test("thick precoat: recoater past the feed, feed UP (a negative relative move), spread", () => {
@@ -81,7 +87,28 @@ test("idle / another macro / disconnected read plainly with no actions", () => {
 
 // ---- redesign (2026-12-10): live strip cells, step-tile results, the powder alert, auto phases ----
 import { readFileSync } from "node:fs";
-import { axisCell, stepResults, powderAlert, autoPhases } from "./priming_page.ts";
+import { axisCell, stepResults, powderAlert, autoPhases, recoaterClear } from "./priming_page.ts";
+
+// ---- load powder: only once the recoater is verified out of the way -----------------------------
+
+test("recoaterClear: at the start (within tolerance) and homed = clear to pour", () => {
+  assert.deepEqual(recoaterClear({ start: 950, pos: 950.02, referenced: true }),
+    { ok: true, tone: "ok", text: "recoater at the start (950 mm), clear of the feed ✓" });
+});
+
+test("recoaterClear: anywhere else warns not to pour and says where it should be", () => {
+  assert.deepEqual(recoaterClear({ start: 950, pos: 0, referenced: true }),
+    { ok: false, tone: "bad", text: "recoater at 0 mm, not at the start (950 mm): move it past the feed before pouring" });
+});
+
+test("recoaterClear: unhomed, unread or no start target is never reported clear", () => {
+  assert.deepEqual(recoaterClear({ start: 950, pos: 950, referenced: false }),
+    { ok: false, tone: "warn", text: "recoater not homed: can't confirm it is past the feed" });
+  assert.deepEqual(recoaterClear({ start: 950, pos: null, referenced: true }),
+    { ok: false, tone: "warn", text: "recoater position unknown: can't confirm it is past the feed" });
+  assert.deepEqual(recoaterClear({ start: null, pos: 950, referenced: true }),
+    { ok: false, tone: "warn", text: "recoater start target not set" });
+});
 
 // Captured from the lab PC operator (GET /api/priming + /api/primed), not invented.
 const REAL = JSON.parse(readFileSync(new URL("./fixtures/priming_20261210.json", import.meta.url), "utf8"));
@@ -108,21 +135,22 @@ test("powderAlert speaks only when the feed is verified short, and points at Ope
 
 test("stepResults gives each step tile a live one-liner from real settings and the real primed status", () => {
   const budget = primingBudget({ feedDemandMm: 7.2, thickFeedMm: 21, marginMm: 5, feedPosMm: 0, feedReferenced: true, afterPrecoats: false });
-  const r = stepResults({ s: RS, budget, pos: { part: 0, feed: 0 }, referenced: { part: true, feed: true }, prime: REAL.primed.status });
+  const r = stepResults({ s: RS, budget, pos: { part: 0, feed: 0, recoater: 950 }, referenced: { part: true, feed: true, recoater: true }, prime: REAL.primed.status });
   assert.deepEqual(r.map((x) => x.text), [
     "need 33.2 mm · cavity 50 mm",
     "at 0 mm · target 0 mm ✓",
     "feed at 0 mm · target 50 mm",
-    "by hand",
+    "recoater at the start (950 mm), clear of the feed ✓",
     "3 × 7 mm feed",
     "primed for another plan",
   ]);
-  assert.deepEqual(r.map((x) => x.tone), ["ok", "ok", "bad", "", "", "warn"]);
+  assert.deepEqual(r.map((x) => x.tone), ["ok", "ok", "bad", "ok", "", "warn"]);
 });
 
 test("stepResults: a cavity target smaller than the need warns on Amount; an unhomed axis never shows ✓", () => {
   const budget = primingBudget({ feedDemandMm: 40, thickFeedMm: 21, marginMm: 5, feedPosMm: null, feedReferenced: false, afterPrecoats: false });
-  const r = stepResults({ s: RS, budget, pos: { part: 0, feed: null }, referenced: { part: false, feed: false }, prime: { state: "ready", reason: "" } });
+  const r = stepResults({ s: RS, budget, pos: { part: 0, feed: null, recoater: 0 }, referenced: { part: false, feed: false, recoater: true }, prime: { state: "ready", reason: "" } });
+  assert.equal(r[3].tone, "bad");  // the Load tile shows the recoater is still in the way
   assert.deepEqual(r[0], { text: "need 66 mm · cavity 50 mm", tone: "warn" });
   assert.deepEqual(r[1], { text: "build not homed", tone: "warn" });
   assert.deepEqual(r[2], { text: "feed not homed · target 50 mm", tone: "warn" });
@@ -165,7 +193,7 @@ test("build up with a settle drop: to the top, then down by the drop (the print'
 
 test("the build step's target is the settled position, not the top", () => {
   const r = stepResults({ s: SD, budget: primingBudget({ feedDemandMm: 1, thickFeedMm: 22, marginMm: 5, feedPosMm: 40, feedReferenced: true, afterPrecoats: false }),
-    pos: { part: 1, feed: 30 }, referenced: { part: true, feed: true }, prime: null });
+    pos: { part: 1, feed: 30, recoater: null }, referenced: { part: true, feed: true, recoater: false }, prime: null });
   assert.deepEqual(r[1], { text: "at 1 mm · target 1 mm ✓", tone: "ok" });
 });
 

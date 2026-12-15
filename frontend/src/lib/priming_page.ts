@@ -24,7 +24,12 @@ export function stepMoves(id: string, s: Record<string, number> | null, feedOver
     return moves;
   }
   if (id === "open-feed") {
-    return [{ n: 1, label: "Feed piston down to open the cavity", axis: 2, mode: "abs", value: get(s, "feed_cavity_mm"), key: "feed_cavity_mm" }];
+    // The recoater crosses the feed FIRST, before any powder is poured: moving it over a filled
+    // cavity pushes the mound off the printer (2026-12-14). Keyed to the setting, not a side.
+    return [
+      { n: 1, label: "Recoater to start (past the feed)", axis: 4, mode: "abs", value: get(s, "level_recoat_start_mm"), key: "level_recoat_start_mm" },
+      { n: 2, label: "Feed piston down to open the cavity", axis: 2, mode: "abs", value: get(s, "feed_cavity_mm"), key: "feed_cavity_mm" },
+    ];
   }
   if (id === "level") {
     const feed = feedOverride != null && feedOverride > 0 ? feedOverride : get(s, "thick_feed_mm");
@@ -111,11 +116,21 @@ export function powderAlert(b: PrimingBudget, afterPrecoats = false): { text: st
 
 const near = (a: number, b: number) => Math.abs(a - b) < 0.05;
 
+/** Is the recoater verified out of the way (at its start, past the feed) so powder can be poured?
+ *  Only a homed, read position at the start target counts; anything unknown is never "clear". */
+export function recoaterClear(i: { start: number | null; pos: number | null; referenced: boolean }): { ok: boolean; tone: Tone; text: string } {
+  if (i.start == null) return { ok: false, tone: "warn", text: "recoater start target not set" };
+  if (!i.referenced) return { ok: false, tone: "warn", text: "recoater not homed: can't confirm it is past the feed" };
+  if (i.pos == null) return { ok: false, tone: "warn", text: "recoater position unknown: can't confirm it is past the feed" };
+  if (near(i.pos, i.start)) return { ok: true, tone: "ok", text: `recoater at the start (${fmtMmAuto(i.start)}), clear of the feed ✓` };
+  return { ok: false, tone: "bad", text: `recoater at ${fmtMmAuto(i.pos)}, not at the start (${fmtMmAuto(i.start)}): move it past the feed before pouring` };
+}
+
 /** A live one-liner per walkthrough step (same order as WALKTHROUGH_STEPS), so the step tiles
  *  read as the state of the whole job. Never shows ✓ for an axis that isn't homed. */
 export function stepResults(i: {
   s: Record<string, number> | null; budget: PrimingBudget;
-  pos: { part: number | null; feed: number | null }; referenced: { part: boolean; feed: boolean };
+  pos: { part: number | null; feed: number | null; recoater: number | null }; referenced: { part: boolean; feed: boolean; recoater: boolean };
   prime: { state: string; reason: string } | null;
 }): { text: string; tone: Tone }[] {
   const cav = get(i.s, "feed_cavity_mm");
@@ -147,7 +162,8 @@ export function stepResults(i: {
     : st === "none" ? { text: "not captured yet", tone: "" }
     : { text: "can't verify the primed bed", tone: "warn" };
 
-  return [amount, build, feed, { text: "by hand", tone: "" }, level, finish];
+  const rc = recoaterClear({ start: get(i.s, "level_recoat_start_mm"), pos: i.pos.recoater, referenced: i.referenced.recoater });
+  return [amount, build, feed, { text: rc.text, tone: rc.tone }, level, finish];
 }
 
 /** The automatic routine (RUN PRIMING) in the order compile_priming_setup runs it, with the
