@@ -87,3 +87,127 @@ def test_standard_fingerprint_unchanged_and_flipped_differs() -> None:
     # Captured from main (ef5328a) before this change: existing primed beds must stay "ready".
     assert plan_fingerprint(PrintSettings()) == "e6fcc059342b9c4d"
     assert plan_fingerprint(flipped()) != "e6fcc059342b9c4d"
+
+
+# ---- Task 2: flipped print sequence ------------------------------------------------------------
+
+from vention_printer_interface.control.print_settings import (  # noqa: E402
+    CAMERA_TRAVEL_SPEED,
+    FEED,
+    PART,
+    PRINTHEAD,
+    RECOATER,
+    PhasePlan,
+    compile_print,
+)
+
+
+def flipped_plan(n_print: int = 2, **kw: object) -> PrintSettings:
+    base = PrintSettings()
+    p = dataclasses.replace(
+        base,
+        thin_precoat=dataclasses.replace(base.thin_precoat, n_layers=0),
+        printing=dataclasses.replace(base.printing, n_layers=n_print, layer_thickness_mm=0.1,
+                                     feed_thickness_mm=0.3),
+        postcoat_enabled=False,
+        heater_enabled=False,
+        capture_stages=False,
+        bed_layout="flipped",
+        **POSITIONS,  # type: ignore[arg-type]
+    )
+    return dataclasses.replace(p, **kw)  # type: ignore[arg-type]
+
+
+def k(steps: tuple) -> list[tuple]:  # type: ignore[type-arg]
+    return [(s.kind, s.axis, s.value) for s in steps]
+
+
+def test_flipped_moves_the_build_on_motor_2_and_feeds_motor_1() -> None:
+    steps = compile_print(flipped_plan())
+    build = [s for s in steps if s.kind in ("move_rel", "seat_part") and s.axis == FEED]
+    feed = [s for s in steps if s.kind == "move_rel" and s.axis == PART]
+    assert build and all((s.value or 0) > 0 for s in build)  # motor 2 only ever drops
+    assert feed and all((s.value or 0) < 0 for s in feed)  # motor 1 only ever feeds up
+
+
+def test_flipped_layer_order() -> None:
+    p = flipped_plan()
+    ks = [(s.kind, s.axis, s.value) for s in compile_print(p) if s.layer == 2]
+    start = ks.index(("move_abs", RECOATER, 250.0))
+    feed_up = next(i for i, x in enumerate(ks) if x[:2] == ("move_rel", PART))
+    spread = ks.index(("move_abs", RECOATER, 960.0))
+    drop = next(i for i, x in enumerate(ks) if x[:2] == ("move_rel", FEED))
+    back = ks.index(("move_abs", RECOATER, p.recoater_home_mm))
+    assert start < feed_up < spread < drop < back
+    assert ks[back + 1] == ("move_abs", PRINTHEAD, 400.0)  # jet issued with the return
+
+
+def test_flipped_jet_ends_past_the_left_cylinder() -> None:
+    ks = k(compile_print(flipped_plan()))
+    assert ("move_abs", PRINTHEAD, 900.0) not in ks
+    assert ks.count(("move_abs", PRINTHEAD, 400.0)) == 2
+    rp = flipped_plan(meteor_control=True, return_pass_jetting=True, n_jet_passes=2)
+    assert ("move_abs", PRINTHEAD, 900.0) not in k(compile_print(rp))
+
+
+def test_flipped_total_descent_is_every_layer_plus_one() -> None:
+    base = flipped_plan(n_print=3)
+    p = dataclasses.replace(base, thin_precoat=PhasePlan(
+        layer_thickness_mm=0.2, feed_thickness_mm=0.6, n_layers=2))
+    steps = compile_print(p)
+    drops = [s.value or 0.0 for s in steps if s.kind == "move_rel" and s.axis == FEED]
+    assert abs(sum(drops) - 0.8) < 1e-9  # 2x0.2 + 3x0.1 + the last layer's clearance 0.1
+    ks = k(steps)
+    first_drop = next(i for i, x in enumerate(ks) if x[:2] == ("move_rel", FEED))
+    assert first_drop < ks.index(("move_abs", RECOATER, 960.0))  # opened before the first spread
+
+
+def test_flipped_captures_lag_one_layer_and_finish_with_the_last() -> None:
+    p = flipped_plan(n_print=3, capture_stages=True, capture_stages_enabled=("post_jet",))
+    steps = compile_print(p)
+    marks = [(i, s) for i, s in enumerate(steps) if s.label == "capture:post_jet"]
+    assert [s.print_layer for _, s in marks] == [1, 2, 3]
+    for (i, s), layer in zip(marks[:2], (2, 3), strict=True):
+        assert s.layer == layer  # print layer k is photographed at the start of layer k+1
+        feed_up = next(j for j in range(i, len(steps))
+                       if steps[j].kind == "move_rel" and steps[j].axis == PART)
+        assert i < feed_up
+    last_end = max(i for i, s in enumerate(steps) if s.label == "layer_end")
+    assert marks[2][0] > last_end
+    for i, _ in marks:
+        prior = [s for s in steps[:i] if s.kind == "set_speed" and s.axis == RECOATER]
+        assert prior[-1].value == CAMERA_TRAVEL_SPEED
+        after = next(s for s in steps[i:] if s.kind == "set_speed" and s.axis == RECOATER)
+        assert after.value == p.printing.recoater_speed or marks[-1][0] == i
+
+
+def test_flipped_heater_sweeps_the_left_cylinder() -> None:
+    p = flipped_plan(heater_enabled=True, flip_heater_start_mm=820.0, flip_heater_end_mm=900.0)
+    ks = k(compile_print(p))
+    assert ("move_abs", RECOATER, 820.0) in ks and ("move_abs", RECOATER, 900.0) in ks
+    assert ("move_abs", RECOATER, p.heater_start_mm) not in ks
+    assert ("heater", None, 1.0) in ks and ("heater", None, 0.0) in ks
+
+
+def test_flipped_refill_lowers_the_feed_on_motor_1() -> None:
+    p = flipped_plan(n_print=5, feed_end_mm=1.0, printing=dataclasses.replace(
+        flipped_plan().printing, n_layers=5, feed_thickness_mm=0.4))
+    steps = compile_print(p)
+    hold = next(i for i, s in enumerate(steps) if s.kind == "hold")
+    lower = steps[hold - 2]
+    assert (lower.kind, lower.axis, lower.value) == ("move_abs", PART, role_max_mm(p, "feed"))
+    assert len([s for s in steps if s.label == "layer_end"]) == 5
+
+
+def test_standard_ignores_flip_fields() -> None:
+    plain = PrintSettings()
+    with_flips = dataclasses.replace(plain, **POSITIONS, flip_heater_start_mm=1.0,  # type: ignore[arg-type]
+                                     flip_heater_end_mm=2.0, flip_reseat_before_jet=True)
+    full = [(s.kind, s.axis, s.value, s.label) for s in compile_print(plain)]
+    assert full == [(s.kind, s.axis, s.value, s.label) for s in compile_print(with_flips)]
+
+
+def test_flipped_paper_mode_jets_only_over_the_left_cylinder() -> None:
+    ks = k(compile_print(flipped_plan(paper_mode=True)))
+    assert ("move_abs", PRINTHEAD, 400.0) in ks
+    assert ("move_abs", PRINTHEAD, 900.0) not in ks

@@ -615,9 +615,13 @@ def compile_print(plan: PrintSettings, feed_start_mm: float | None = None) -> tu
     previews/estimates, never when the real position is known (see ``control/feed_budget.py``).
     """
     if plan.paper_mode:
+        if plan.bed_layout == "flipped" and plan.flip_printhead_end_mm is not None:
+            plan = dataclasses.replace(plan, printhead_end_mm=plan.flip_printhead_end_mm)
         return _compile_paper(plan)
     out: list[Step] = []
     height = 0.0
+    # The flipped compiler owns its own running height; it reads/writes it through this cell.
+    height_ref: list[float] = [0.0]
 
     def add(
         phase: str,
@@ -629,31 +633,17 @@ def compile_print(plan: PrintSettings, feed_start_mm: float | None = None) -> tu
         print_layer: int | None = None,
         pass_no: int | None = None,
     ) -> None:
-        out.append(Step(len(out), phase, layer, kind, axis, value, label, height, print_layer,
+        h = height_ref[0] if plan.bed_layout == "flipped" else height
+        out.append(Step(len(out), phase, layer, kind, axis, value, label, h, print_layer,
                         pass_no))
 
     # --- SETUP (primed start): home GANTRIES ONLY, then an initial safe profile. No piston home,
     # no home_all, no feed pre-position move (the pistons are already at the primed bed). Each phase
     # overrides these profiles before it moves, so the setup profile is only the start state.
-    add("setup", 0, "home", PRINTHEAD)
-    add("setup", 0, "wait")
-    add("setup", 0, "home", RECOATER)
-    add("setup", 0, "wait")
-    base = plan.thin_precoat  # a representative base profile for all four axes
-    add("setup", 0, "set_speed", PART, base.part_speed)
-    add("setup", 0, "set_accel", PART, base.part_accel)
-    add("setup", 0, "set_speed", FEED, base.feed_speed)
-    add("setup", 0, "set_accel", FEED, base.feed_accel)
-    add("setup", 0, "set_speed", RECOATER, base.recoater_speed)
-    add("setup", 0, "set_accel", RECOATER, base.recoater_accel)
-    add("setup", 0, "set_speed", PRINTHEAD, base.printhead_speed)
-    add("setup", 0, "set_accel", PRINTHEAD, base.printhead_accel)
-    # No printhead park: after homing it stays home (5). Parking it mid-bed (e.g. 250) would sit it
-    # right in the recoater's spread path and block coating. The pistons stay at the primed bed.
-    if plan.meteor_control:
-        # Queue the sliced job on Meteor (pages 1..N) and start its queue before any powder moves:
-        # an unreachable/rejecting Meteor faults the print here, not after a wasted recoat.
-        add("setup", 0, "meteor_arm", label="queue job on Meteor")
+    _emit_setup(add, plan)
+    if plan.bed_layout == "flipped":
+        from vention_printer_interface.control.flipped_compile import flipped_layers
+        return flipped_layers(out, add, plan, feed_start_mm, height_ref)
 
     # Running feed position: starts at the primed feed column top (feed_end_mm) and drops by each
     # feed advance. Mirrors the script's ``current_feed_pos`` guard: when the next advance would
@@ -871,6 +861,31 @@ def compile_print(plan: PrintSettings, feed_start_mm: float | None = None) -> tu
 
 
 AddStep = Callable[..., None]
+
+
+def _emit_setup(add: AddStep, plan: PrintSettings) -> None:
+    """Primed-start setup: home the two gantries only, set a base profile on all four axes (the
+    build role gets the part profile, the feed role the feed profile), queue the Meteor job."""
+    build_axis, feed_axis = roles(plan)
+    add("setup", 0, "home", PRINTHEAD)
+    add("setup", 0, "wait")
+    add("setup", 0, "home", RECOATER)
+    add("setup", 0, "wait")
+    base = plan.thin_precoat  # a representative base profile for all four axes
+    add("setup", 0, "set_speed", build_axis, base.part_speed)
+    add("setup", 0, "set_accel", build_axis, base.part_accel)
+    add("setup", 0, "set_speed", feed_axis, base.feed_speed)
+    add("setup", 0, "set_accel", feed_axis, base.feed_accel)
+    add("setup", 0, "set_speed", RECOATER, base.recoater_speed)
+    add("setup", 0, "set_accel", RECOATER, base.recoater_accel)
+    add("setup", 0, "set_speed", PRINTHEAD, base.printhead_speed)
+    add("setup", 0, "set_accel", PRINTHEAD, base.printhead_accel)
+    # No printhead park: after homing it stays home (5). Parking it mid-bed (e.g. 250) would sit it
+    # right in the recoater's spread path and block coating. The pistons stay at the primed bed.
+    if plan.meteor_control:
+        # Queue the sliced job on Meteor (pages 1..N) and start its queue before any powder moves:
+        # an unreachable/rejecting Meteor faults the print here, not after a wasted recoat.
+        add("setup", 0, "meteor_arm", label="queue job on Meteor")
 
 
 def _jet_passes(add: AddStep, plan: PrintSettings, name: str, layer_no: int,
