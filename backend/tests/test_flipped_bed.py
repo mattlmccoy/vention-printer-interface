@@ -340,7 +340,10 @@ def test_final_capture_comes_before_the_postcoat() -> None:
 
 
 def test_flipped_start_refuses_standard_placement() -> None:
-    assert flipped_start_blockers(flipped(), placement_auto=True)  # placement is middle-cylinder
+    # automatic placement needs the flipped bed's own placement (placement is per bed layout)
+    assert flipped_start_blockers(flipped(), placement_auto=True)
+    assert flipped_start_blockers(flipped(), placement_auto=True, flipped_placement=False)
+    assert flipped_start_blockers(flipped(), placement_auto=True, flipped_placement=True) == []
     assert flipped_start_blockers(flipped(), placement_auto=False) == []
     assert flipped_start_blockers(PrintSettings(), placement_auto=True) == []
 

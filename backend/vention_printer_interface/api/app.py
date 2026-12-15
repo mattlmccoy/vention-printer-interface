@@ -2204,7 +2204,10 @@ def create_app(
         # The ruler sets its own Image X (skip_placement), so automatic placement doesn't apply.
         auto = (not skip_placement
                 and bool(pl_store.load_placement(root / ".calibrations")["auto"]))
-        blockers = flipped_start_blockers(plan, placement_auto=auto)
+        flip_geo = pl_store.load_geometry(root / ".calibrations", "flipped")
+        blockers = flipped_start_blockers(
+            plan, placement_auto=auto, flipped_placement=(
+                flip_geo["pd_to_edge_mm"] is not None or flip_geo["edge_gantry_mm"] is not None))
         if blockers:
             raise HTTPException(409, "; ".join(blockers))
         if not skip_placement:

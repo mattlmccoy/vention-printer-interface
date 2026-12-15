@@ -27,7 +27,7 @@ export interface PendingRuler {
 export interface PlacementStatus {
   geometry: PlacementGeometry;
   /** The bed layout in use, each layout's calibration, and a ruler waiting to be read. Older
-   *  operators (before 0.54.0) send none of these. */
+   *  operators (before 0.55.0) send none of these. */
   layout?: BedLayout;
   layouts?: Record<BedLayout, { calibrated: boolean; source: string | null; saved_at: number | null }>;
   ruler?: PendingRuler | null;
