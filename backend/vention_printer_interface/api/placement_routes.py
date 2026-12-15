@@ -2,7 +2,7 @@
 to put it there.
 
 GET  /api/placement             geometry, the selected job's placement, Meteor's current Image X
-PUT  /api/placement/job         the selected job's part position (null = centred)
+PUT  /api/placement/job         the selected job's part position (null = centered)
 PUT  /api/placement/settings    automatic placement on/off, cylinder diameter
 POST /api/placement/geometry    measure the PD-to-cylinder-edge distance (4 methods)
 POST /api/placement/pd          take the PD sensor position from a run's encoder record
@@ -26,7 +26,7 @@ PRINTHEAD = 3
 
 
 class PlacementJobBody(BaseModel):
-    part_x_mm: float | None = Field(default=None, ge=-50, le=500)  # None -> centred
+    part_x_mm: float | None = Field(default=None, ge=-50, le=500)  # None -> centered
 
 
 class PlacementSettingsBody(BaseModel):

@@ -108,3 +108,25 @@ def test_pd_position_with_slow_refresh_and_scale_error() -> None:
 def test_no_pd_counts_no_summary() -> None:
     r = compare(*(lambda s: (s.enc, s.gan))(simulate()))
     assert r["pd"] is None and r["pd_events"] == []
+
+
+# ---------------------------------------------------------------------------- per bed layout
+def test_flipped_layout_has_its_own_geometry(tmp_path: Path) -> None:
+    pl.save_geometry(tmp_path, layout="flipped", pd_to_edge_mm=300.0, source="ruler")
+    assert pl.load_geometry(tmp_path, "flipped")["pd_to_edge_mm"] == 300.0
+    assert pl.load_geometry(tmp_path)["pd_to_edge_mm"] is None
+    assert (tmp_path / "bed_geometry_flipped.json").is_file()
+    assert not (tmp_path / "bed_geometry.json").exists()
+    assert pl.geometry_history(tmp_path, layout="flipped")[0]["changes"]["pd_to_edge_mm"] == 300.0
+    assert pl.geometry_history(tmp_path) == []
+
+
+def test_standard_layout_keeps_the_existing_file(tmp_path: Path) -> None:
+    pl.save_geometry(tmp_path, pd_to_edge_mm=310.0)
+    assert (tmp_path / "bed_geometry.json").is_file()
+    assert pl.load_geometry(tmp_path, "standard")["pd_to_edge_mm"] == 310.0
+
+
+def test_unknown_layout_is_refused(tmp_path: Path) -> None:
+    with pytest.raises(pl.PlacementError):
+        pl.load_geometry(tmp_path, "sideways")
