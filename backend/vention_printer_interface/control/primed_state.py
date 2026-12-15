@@ -76,7 +76,10 @@ def plan_fingerprint(plan: PrintSettings) -> str:
         for name, ph in (("thin_precoat", plan.thin_precoat), ("printing", plan.printing),
                          ("postcoat", plan.postcoat))
     }
-    blob = json.dumps({"phases": phases, "postcoat": plan.postcoat_enabled}, sort_keys=True)
+    data: dict[str, object] = {"phases": phases, "postcoat": plan.postcoat_enabled}
+    if plan.bed_layout != "standard":  # standard's hash is unchanged so primed beds stay ready
+        data["layout"] = plan.bed_layout
+    blob = json.dumps(data, sort_keys=True)
     return hashlib.sha256(blob.encode()).hexdigest()[:16]
 
 
