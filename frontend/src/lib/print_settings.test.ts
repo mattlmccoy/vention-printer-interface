@@ -236,7 +236,7 @@ test("spitScheduleLabel names when the prep spit fires", () => {
 
 // Item 3 (2026-12-10): page 2 jetted on the RETURN stroke (mirrors backend _jet_passes_there_and_back).
 test("return-pass jetting: out with page 1, back with page 2, home once", () => {
-  const p = { ...DEFAULT_PLAN, paper_mode: true, meteor_control: true, meteor_trigger: "force_pd", pd_park_mm: 250,
+  const p = { ...DEFAULT_PLAN, paper_mode: true, meteor_control: true, meteor_trigger: "force_pd", pd_park_mm: 250, spit_count: 0,
     printhead_end_mm: 900, n_jet_passes: 2, return_pass_jetting: true, return_pass_trigger: "force_pd_far",
     printing: { ...DEFAULT_PLAN.printing, n_layers: 1 } };
   const head = compilePrint(p).filter((s) => s.phase === "printing").flatMap((s) =>
@@ -395,4 +395,9 @@ test("flipped paper test only needs the jet end", () => {
   const p = { ...DEFAULT_PLAN, bed_layout: "flipped", paper_mode: true, flip_printhead_end_mm: 400 };
   assert.ok(!validate(p).some((x) => x.includes("flip")));
   assert.ok(validate({ ...p, flip_printhead_end_mm: null }).some((x) => x.includes("flip_printhead_end_mm")));
+});
+
+test("spit defaults to 1500 per purge window (fires only under Meteor control)", () => {
+  assert.equal(DEFAULT_PLAN.spit_count, 1500);
+  assert.equal(compilePrint(DEFAULT_PLAN).some((s) => s.kind === "meteor_spit"), false);
 });

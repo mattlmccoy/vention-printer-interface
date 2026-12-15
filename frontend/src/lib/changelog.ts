@@ -11,6 +11,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.59.0",
+    date: "2026-12-15",
+    changes: [
+      "Spit 1500 per nozzle at each purge window by default under Meteor control (a saved plan keeps its own count; 0 turns it off).",
+    ],
+  },
+  {
     version: "0.58.0",
     date: "2026-12-15",
     changes: [

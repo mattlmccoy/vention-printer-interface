@@ -438,3 +438,13 @@ def test_print_records_the_head_setup_in_the_run(fake: FakeMetPrint, tmp_path: P
     assert hd["voltage_adj"] == [0.813, 1.063, 1.75, 1.563]
     meta = json.loads((tmp_path / run["run"] / "metadata.json").read_text())
     assert meta["experiment"]["meteor_heads"]["cfg_path"] == str(cfg)
+
+
+def test_spit_defaults_to_1500_and_only_fires_under_meteor_control() -> None:
+    from vention_printer_interface.control.print_settings import PrintSettings, compile_print
+
+    assert PrintSettings().spit_count == 1500
+    assert PrintSettings.from_dict({}).spit_count == 1500
+    assert PrintSettings.from_dict({"spit_count": 0}).spit_count == 0  # still switchable off
+    # Meteor off (the default): the 1500 changes nothing, no spit step is compiled
+    assert not [s for s in compile_print(PrintSettings()) if s.kind == "meteor_spit"]

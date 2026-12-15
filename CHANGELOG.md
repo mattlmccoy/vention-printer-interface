@@ -3,6 +3,13 @@
 Notable changes to the Vention Printer Interface. Versions follow semantic versioning; each entry
 corresponds to a tagged merge to `main`.
 
+## v0.59.0 — 2026-12-15
+
+### Changed
+- **Spit 1500 per nozzle at each purge window by default.** It only fires under Meteor control,
+  over the spittoon (the purge position; set it with Meteor › "Set spittoon" with the printhead
+  over it). A saved plan keeps its own count, and 0 still turns spitting off.
+
 ## v0.58.0 — 2026-12-15
 
 ### Fixed
