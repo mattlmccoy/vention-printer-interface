@@ -3,7 +3,7 @@
 Notable changes to the Vention Printer Interface. Versions follow semantic versioning; each entry
 corresponds to a tagged merge to `main`.
 
-## v0.56.0 — 2026-12-15
+## v0.55.0 — 2026-12-15
 
 ### Added
 - **Shared settings across computers.** Print settings, priming, speed limits, calibrations
