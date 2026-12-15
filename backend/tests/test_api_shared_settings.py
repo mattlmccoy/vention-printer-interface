@@ -90,3 +90,15 @@ def test_server_flag_parsing() -> None:
     assert shared_settings_arg(None) == "auto"  # default: beside the Hot Folder
     assert shared_settings_arg("off") is None
     assert shared_settings_arg("/x/VPI shared settings") == Path("/x/VPI shared settings")
+
+
+def test_camera_settings_live_on_the_operator(env: tuple[TestClient, Path, Path]) -> None:
+    c, root, shared = env
+    assert c.get("/api/camera-settings").json() == {}
+    sci = {"resolution": "5120x3840", "frameRate": 5, "manual": {"exposureTime": 120}}
+    assert c.put("/api/camera-settings", json={"science": sci}).status_code == 200
+    assert c.get("/api/camera-settings").json() == {"science": sci}
+    assert json.loads((root / ".camera_settings.json").read_text())["science"] == sci
+    assert "camera_settings" in c.post("/api/shared-settings/sync").json()["pushed"]
+    bad = c.put("/api/camera-settings", json={"science": {"resolution": 5}})
+    assert bad.status_code == 422  # malformed settings never stored

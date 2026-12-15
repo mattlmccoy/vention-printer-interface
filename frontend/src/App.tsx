@@ -1,3 +1,5 @@
+import { adoptServerCameraSettings } from "./lib/camera_settings_sync.ts";
+import { setCameraSettingsPush } from "./lib/overview_settings.ts";
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import { api, operatorBase, setOperatorBase, SITE_MODE, type VisionStatus } from "./lib/api.ts";
 import { formatError, gates as computeGates } from "./lib/format.ts";
@@ -33,6 +35,15 @@ const INSTALL_PS = "irm https://raw.githubusercontent.com/mattlmccoy/vention-pri
 export function App() {
   const [ui, setUi] = useState(() => loadConsole(storage));
   useEffect(() => saveConsole(storage, ui), [ui]);
+  // Camera settings are shared through the operator: push every change, adopt the operator's copy
+  // on load and every 30 s (it carries other computers' changes via the shared settings folder).
+  useEffect(() => {
+    setCameraSettingsPush((role, s) => { api.setCameraSettings({ [role]: s }).catch(() => undefined); });
+    const adopt = () => api.cameraSettings().then((r) => adoptServerCameraSettings(storage, r)).catch(() => undefined);
+    adopt();
+    const t = setInterval(adopt, 30_000);
+    return () => { clearInterval(t); setCameraSettingsPush(null); };
+  }, []);
   const [status, setStatus] = useState<StatusPayload | null>(null);
   const [reachable, setReachable] = useState(false);
   const [base, setBase] = useState(operatorBase());

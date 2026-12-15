@@ -109,12 +109,19 @@ export function loadCameraSettings(storage: Storage | null, role: SettingsRole):
   }
 }
 
-export function saveCameraSettings(storage: Storage | null, role: SettingsRole, s: OverviewSettings): void {
+/** Hook the app sets to send a saved role's settings to the operator (shared across computers). */
+let onCameraSettingsSaved: ((role: SettingsRole, s: OverviewSettings) => void) | null = null;
+export function setCameraSettingsPush(fn: ((role: SettingsRole, s: OverviewSettings) => void) | null): void {
+  onCameraSettingsSaved = fn;
+}
+
+export function saveCameraSettings(storage: Storage | null, role: SettingsRole, s: OverviewSettings, push = true): void {
   try {
     storage?.setItem(KEYS[role], JSON.stringify(s));
   } catch {
     /* storage disabled: settings just aren't remembered */
   }
+  if (push) onCameraSettingsSaved?.(role, s);
 }
 
 // Overview aliases — the dock live view reads/writes the overview role.
