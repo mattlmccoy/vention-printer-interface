@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<style>
+:root{--bg:#0a0e14;--panel:#111823;--line:#212b38;--line-control:#4a5561;--fg:#dce3ec;--fg-strong:#f5f7fa;--muted:#98a5b3;--label:#adb9c6;--faint:#66727f;--accent:#ffb454;--live:#5cff8a;--live-bg:rgba(92,255,138,.12);--warn-bg:rgba(255,180,84,.10);
+--mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;--ui:"IBM Plex Sans",-apple-system,system-ui,sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 var(--ui);padding:20px}
+.screen{display:none}.screen.on{display:block}
+.crumb{font:12px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--faint);margin-bottom:10px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px;max-width:900px}
+h3{margin:0 0 12px;font:600 12px var(--mono);letter-spacing:.09em;text-transform:uppercase;color:var(--label)}
+p{margin:0 0 12px}.sub{color:var(--muted)}
+.layouts{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0}
+.lay{border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.lay b{font:600 13px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--label)}
+.ok{color:var(--live)}.warn{color:var(--accent)}
+.lay.cur{border-color:var(--line-control)}
+.tag{font:11px var(--mono);color:var(--faint);margin-left:6px}
+.cta{height:52px;padding:0 22px;border:1px solid var(--line-control);background:var(--panel);color:var(--fg-strong);font:600 14px var(--mono);letter-spacing:.04em;border-radius:8px}
+.cta.primary{background:var(--accent);color:var(--bg);border-color:var(--accent)}
+.small{height:34px;padding:0 12px;border:1px solid var(--line-control);background:var(--panel);color:var(--fg);font:13px var(--mono);border-radius:6px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.steps{margin:6px 0 16px;padding-left:22px}.steps li{margin:6px 0}
+.checks{list-style:none;padding:0;margin:12px 0 18px}.checks li{margin:4px 0;font:13px var(--mono)}
+.paper{display:flex;gap:18px;align-items:center;margin:8px 0 14px}
+.seg{display:flex;gap:6px;margin:4px 0 10px}
+.seg button{height:40px;padding:0 14px;border:1px solid var(--line-control);background:transparent;color:var(--fg);font:13px var(--mono);border-radius:6px}
+.seg button.on{background:var(--accent);color:var(--bg);border-color:var(--accent)}
+.seg button .v{opacity:.75;margin-left:6px}
+.result{background:var(--live-bg);border:1px solid rgba(92,255,138,.35);border-radius:10px;padding:12px 14px;margin:14px 0}
+.result .big{font:600 20px var(--mono);color:var(--fg-strong)}
+.hint{font-size:13px;color:var(--faint)}
+svg text{font-family:var(--mono)}
+</style></head><body>
+
+<!-- 1. Settings card -->
+<div class="screen" id="s1">
+ <div class="crumb">Settings › Calibration › Placement in the cylinder</div>
+ <div class="card">
+  <h3>Placement in the cylinder</h3>
+  <p>The console centers every job in the cylinder by itself. To do that it needs to know where the
+   cylinder is under the printhead. Print a ruler on paper once and tap the number in the middle.</p>
+  <div class="layouts">
+   <div class="lay cur"><b>Standard bed</b><span class="tag">in use</span><br><span class="ok">● Calibrated</span> <span class="hint">· 14 Dec, ruler</span></div>
+   <div class="lay"><b>Flipped bed</b><br><span class="warn">● Not calibrated</span> <span class="hint">· switch to flipped to calibrate it</span></div>
+  </div>
+  <div class="row"><button class="cta primary">Print ruler</button><span class="hint">≈ 1 minute · only the printhead moves</span></div>
+  <p class="hint" style="margin-top:14px">▸ Other ways (jog to the edge, type a number)</p>
+ </div>
+</div>
+
+<!-- 2. Paper prompt -->
+<div class="screen" id="s2">
+ <div class="crumb">Settings › Calibration › Placement › Print ruler</div>
+ <div class="card">
+  <h3>Step 1 of 2 · Paper</h3>
+  <div class="paper">
+   <svg width="230" height="150" viewBox="0 0 230 150">
+    <rect x="5" y="20" width="220" height="110" rx="6" fill="#1a2230" stroke="#2c3948"/>
+    <circle cx="115" cy="75" r="44" fill="#0d131c" stroke="#4a5561" stroke-width="2"/>
+    <rect x="45" y="12" width="140" height="126" fill="#f5f7fa" opacity=".82"/>
+    <circle cx="115" cy="75" r="44" fill="none" stroke="#7d8996" stroke-width="2" stroke-dasharray="4 3"/>
+    <rect x="36" y="8" width="22" height="8" fill="#ffb454" transform="rotate(-20 47 12)"/>
+    <rect x="172" y="8" width="22" height="8" fill="#ffb454" transform="rotate(20 183 12)"/>
+    <rect x="36" y="134" width="22" height="8" fill="#ffb454" transform="rotate(20 47 138)"/>
+    <rect x="172" y="134" width="22" height="8" fill="#ffb454" transform="rotate(-20 183 138)"/>
+   </svg>
+   <ol class="steps">
+    <li><b>Tape a sheet of plain paper flat over the build cylinder.</b> You should still see the cylinder's rim through it.</li>
+    <li>Tape all four corners flat, so the printhead can't catch an edge.</li>
+   </ol>
+  </div>
+  <ul class="checks">
+   <li><span class="ok">✓</span> Armed</li>
+   <li><span class="ok">✓</span> Meteor connected</li>
+   <li><span class="ok">✓</span> Standard bed · ruler starts where the console thinks the middle is</li>
+  </ul>
+  <div class="row"><button class="cta primary">Paper's down · print the ruler</button><button class="cta">Cancel</button></div>
+  <p class="hint" style="margin-top:10px">Prints one pass in paper mode: the pistons and recoater don't move. Your print settings aren't changed.</p>
+ </div>
+</div>
+
+<!-- 3. Pick: middle only -->
+<div class="screen" id="s3">
+ <div class="crumb">Settings › Calibration › Placement › Print ruler</div>
+ <div class="card">
+  <h3>Step 2 of 2 · Read the ruler</h3>
+  <p>Look at the paper. <b>Tap the number that sits in the middle of the cylinder.</b> The screen ruler is the one on the paper, drawn the way you see it from the front of the machine.</p>
+  <div class="seg"><button class="on">Middle<span class="v">+3</span></button><button>Left edge<span class="v">—</span></button><button>Right edge<span class="v">—</span></button><span class="hint" style="align-self:center;margin-left:6px">edges are optional: they double-check the middle</span></div>
+  <div id="ruler3"></div>
+  <div class="row" style="justify-content:center;margin-top:6px"><button class="small">◀ 1 mm</button><span style="font:600 18px var(--mono);min-width:90px;text-align:center">+3 mm</span><button class="small">1 mm ▶</button></div>
+  <div class="result"><div class="big">Jobs land 3 mm right of center</div>
+   <div class="hint" style="color:var(--muted)">Saving moves every job on the standard bed 3 mm left, so it sits in the middle.</div></div>
+  <div class="row"><button class="cta primary">Save for the standard bed</button><button class="cta">Print another ruler</button></div>
+ </div>
+</div>
+
+<!-- 4. Pick: with both edges -->
+<div class="screen" id="s4">
+ <div class="crumb">Settings › Calibration › Placement › Print ruler</div>
+ <div class="card">
+  <h3>Step 2 of 2 · Read the ruler</h3>
+  <p>Look at the paper. <b>Tap the number that sits in the middle of the cylinder.</b> The screen ruler is the one on the paper, drawn the way you see it from the front of the machine.</p>
+  <div class="seg"><button>Middle<span class="v">+3</span></button><button>Left edge<span class="v">−47</span></button><button class="on">Right edge<span class="v">+53</span></button><span class="hint" style="align-self:center;margin-left:6px">edges are optional: they double-check the middle</span></div>
+  <div id="ruler4"></div>
+  <div class="row" style="justify-content:center;margin-top:6px"><button class="small">◀ 1 mm</button><span style="font:600 18px var(--mono);min-width:90px;text-align:center">+53 mm</span><button class="small">1 mm ▶</button></div>
+  <div class="result"><div class="big">Jobs land 3 mm right of center</div>
+   <div style="font:13px var(--mono);color:var(--muted);margin-top:6px">
+    <span class="ok">✓</span> Edges −47 and +53 → middle +3.0 · matches your tap<br>
+    <span class="ok">✓</span> Edge to edge 100 mm · the cylinder is 99.2 mm</div></div>
+  <div class="row"><button class="cta primary">Save for the standard bed</button><button class="cta">Print another ruler</button></div>
+ </div>
+</div>
+
+<!-- 5. Pick: edges disagree with middle -->
+<div class="screen" id="s5">
+ <div class="crumb">Settings › Calibration › Placement › Print ruler</div>
+ <div class="card">
+  <h3>Step 2 of 2 · Read the ruler</h3>
+  <div class="seg"><button>Middle<span class="v">+3</span></button><button>Left edge<span class="v">−42</span></button><button class="on">Right edge<span class="v">+58</span></button></div>
+  <div id="ruler5"></div>
+  <div class="result" style="background:var(--warn-bg);border-color:rgba(255,180,84,.45)"><div class="big">Your taps disagree by 5 mm</div>
+   <div style="font:13px var(--mono);color:var(--muted);margin-top:6px">
+    Middle tap <b style="color:var(--fg-strong)">+3</b> · halfway between the edges <b style="color:var(--fg-strong)">+8</b><br>
+    <span class="ok">✓</span> Edge to edge 100 mm matches the 99.2 mm cylinder, so the edges look right.<br>
+    Look at the paper again, or pick which one to trust:</div></div>
+  <div class="row"><button class="cta primary">Use the edges · +8</button><button class="cta">Use my middle · +3</button><button class="cta">Print another ruler</button></div>
+ </div>
+</div>
+
+<script>
+function ruler(el, marks, c=3){
+  const W=860,H=150,x0=20,mm=(W-40)/160,X=v=>x0+(v+80)*mm;
+  let s=`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><rect x="0" y="0" width="${W}" height="${H}" rx="8" fill="#f5f7fa"/>`;
+  // faint cylinder hint (what the operator sees through the paper) -- only drawn in the mock to explain
+  s+=`<rect x="${X(c-49.6)}" y="8" width="${99.2*mm}" height="${H-16}" rx="10" fill="#dfe4ea"/>`;
+  for(let v=-80;v<=80;v++){const L=v%10==0?46:v%5==0?34:20;s+=`<line x1="${X(v)}" x2="${X(v)}" y1="20" y2="${20+L}" stroke="#111" stroke-width="${v%5==0?1.6:1}"/>`;
+    if(v%10==0) s+=`<text x="${X(v)}" y="${90}" font-size="15" text-anchor="middle" fill="#111">${v>0?'+'+v:v}</text>`;}
+  s+=`<line x1="${X(-80)}" x2="${X(80)}" y1="20" y2="20" stroke="#111" stroke-width="2"/>`;
+  for(const [v,lab,c] of marks){s+=`<line x1="${X(v)}" x2="${X(v)}" y1="12" y2="${H-26}" stroke="${c}" stroke-width="3"/><rect x="${X(v)-30}" y="${H-24}" width="60" height="18" rx="4" fill="${c}"/><text x="${X(v)}" y="${H-11}" font-size="11" font-weight="600" text-anchor="middle" fill="#0a0e14">${lab}</text>`;}
+  s+=`<text x="${W-24}" y="14" font-size="10" text-anchor="end" fill="#888">(gray band = the cylinder you see through the paper)</text></svg>`;
+  document.getElementById(el).innerHTML=s;
+}
+ruler('ruler3',[[3,'MIDDLE','#ffb454']]);
+ruler('ruler5',[[3,'MIDDLE','#ffb454'],[-42,'L EDGE','#5cc8ff'],[58,'R EDGE','#5cc8ff']],8);
+ruler('ruler4',[[3,'MIDDLE','#ffb454'],[-47,'L EDGE','#5cc8ff'],[53,'R EDGE','#5cc8ff']]);
+document.getElementById(location.hash.slice(1)||'s1').classList.add('on');
+</script>
+</body></html>
