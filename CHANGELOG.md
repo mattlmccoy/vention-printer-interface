@@ -3,6 +3,18 @@
 Notable changes to the Vention Printer Interface. Versions follow semantic versioning; each entry
 corresponds to a tagged merge to `main`.
 
+## v0.65.0 — 2026-12-15
+
+### Changed
+- **Every job is centered automatically.** Once placement is calibrated (the ruler), VPI sets
+  Meteor's Image X for the selected job at each print start — no switch, no button, no typing
+  it per job in MetIndustrial (Y stays as set there). Not calibrated: the job prints at Meteor's
+  current Image X. Meteor's Setup window must be closed when a print starts (it refuses changes
+  while open; the start says so). The ruler still prints at whatever Image X Meteor has and
+  measures from it.
+- **A page wider than the bore no longer blocks the print.** It's blank margin around a smaller
+  part (the GT logo: a 34 mm part on a 110 mm page); the Print line warns instead.
+
 ## v0.64.0 — 2026-12-15
 
 ### Fixed

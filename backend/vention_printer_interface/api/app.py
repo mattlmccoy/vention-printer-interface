@@ -2201,9 +2201,9 @@ def create_app(
         feed_mm = None if plan.paper_mode else _check_feed_budget(plan, body.accept_feed_risk)
         # Automatic placement: put this job's image where its part sits in the cylinder (sets and
         # reads back Meteor's Image X). Refuses the start if it can't, before any run is opened.
-        # The ruler sets its own Image X (skip_placement), so automatic placement doesn't apply.
-        auto = (not skip_placement
-                and bool(pl_store.load_placement(root / ".calibrations")["auto"]))
+        # Placement is automatic for every print (Image X set per job); the ruler prints at
+        # Meteor's own Image X (skip_placement), so it doesn't apply there.
+        auto = not skip_placement
         flip_geo = pl_store.load_geometry(root / ".calibrations", "flipped")
         blockers = flipped_start_blockers(
             plan, placement_auto=auto, flipped_placement=(

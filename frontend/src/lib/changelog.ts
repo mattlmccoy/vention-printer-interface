@@ -11,6 +11,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.65.0",
+    date: "2026-12-15",
+    changes: [
+      "Every job is centered automatically: once the ruler is saved, VPI sets Meteor's Image X for each job at print start (no switch, no per-job typing).",
+      "A page wider than the bore warns instead of blocking the print (blank margin around a smaller part).",
+    ],
+  },
+  {
     version: "0.64.0",
     date: "2026-12-15",
     changes: [

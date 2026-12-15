@@ -34,14 +34,12 @@ test("placementLine: one line for Print — placed, calibrated or not, Meteor in
       image_x: { true_mm: 374.47, meteor_mm: 374.47, scale_ppm: 0 } },
     meteor: { x_mm: 374.47 },
   };
-  // VPI never writes Meteor's Image X (2026-12-15): say where the part LANDS at Meteor's value
-  assert.deepEqual(placementLine(base), { text: "centered · lands 19.5 mm in, as planned", tone: "ok" });
-  assert.deepEqual(placementLine({ ...base, meteor: { x_mm: 355 } }),
-    { text: "centered · lands 0.0 mm in, 19.5 mm early — Image X 374.47 mm in MetIndustrial would put it there", tone: "warn" });
-  assert.deepEqual(placementLine({ ...base, meteor: { x_mm: 380 } }),
-    { text: "centered · lands 25.0 mm in, 5.5 mm late — Image X 374.47 mm in MetIndustrial would put it there", tone: "warn" });
+  // Image X is set automatically for each job at print start (Matt 2026-12-15)
+  assert.deepEqual(placementLine(base), { text: "centered · 19.5 mm in · Image X 374.47 mm (set at print start)", tone: "ok" });
+  assert.deepEqual(placementLine({ ...base, meteor: { x_mm: 355 } }), { text: "centered · 19.5 mm in · Image X 374.47 mm (set at print start)", tone: "ok" });
   assert.deepEqual(placementLine({ ...base, geometry: { ...base.geometry, pd_to_edge_mm: null } }),
-    { text: "not calibrated — Settings › Calibration › Placement", tone: "warn" });
+    { text: "not calibrated — prints at Meteor's current Image X · Settings › Calibration › Placement", tone: "warn" });
+  // a page wider than the bore (blank margin around a smaller part) warns but still prints
   assert.deepEqual(placementLine({ ...base, plan: { ...base.plan, fit_problems: ["the part ends 3.0 mm past the cylinder's far edge"] } }),
-    { text: "the part ends 3.0 mm past the cylinder's far edge", tone: "bad" });
+    { text: "centered · 19.5 mm in · Image X 374.47 mm (set at print start) · page overhangs the bore: the part ends 3.0 mm past the cylinder's far edge", tone: "warn" });
 });

@@ -32,8 +32,8 @@ from vention_printer_interface.jobs.store import load_job
 from vention_printer_interface.meteor_remote import MeteorError
 
 PRINTHEAD = 3
-NO_IMAGE_X_WRITES = ("VPI no longer changes Meteor's Image X: set it in MetIndustrial "
-                     "(Setup › X/Y Axis)")
+NO_IMAGE_X_WRITES = ("VPI sets Meteor's Image X itself at each print start; there is no "
+                     "manual button or switch")
 RULER_FILE = "ruler_pending.json"
 
 
@@ -135,6 +135,42 @@ def build_placement_router(
             return {"x_mm": x, "y": y}
         except (MeteorError, OSError, TimeoutError, pl.PlacementError) as exc:
             return {"error": str(exc)}
+
+    def set_image_x(x_mm: float) -> dict[str, Any]:
+        """Set Meteor's Image X (keeping its Y) and read it back."""
+        svc = meteor_fn()
+        if svc is None:
+            raise pl.PlacementError("Meteor isn't enabled on this operator")
+        try:
+            svc.ensure_connected()
+            before, y = pl.parse_image_positions(
+                svc.client.get_calibration().get("ImagePositions"))
+            svc.client.update_calibration(ImagePositions=pl.format_image_positions(x_mm, y))
+            after, _ = pl.parse_image_positions(
+                svc.client.get_calibration().get("ImagePositions"))
+        except MeteorError as exc:
+            hint = (" (is Meteor's Setup window open?)" if "Unavailable" in str(exc) else "")
+            raise pl.PlacementError(f"Meteor refused the Image X: {exc}{hint}") from exc
+        except (OSError, TimeoutError) as exc:
+            raise pl.PlacementError(f"Meteor unreachable: {exc}") from exc
+        if abs(after - round(x_mm, 2)) > pl.VERIFY_TOL_MM + 1e-9:
+            raise pl.PlacementError(
+                f"Meteor reports Image X {after:.2f} mm after VPI set {x_mm:.2f} mm")
+        return {"before_mm": before, "after_mm": after, "y": y}
+
+    def apply(reason: str) -> dict[str, Any]:
+        """Center (or place) the selected job: set Meteor's Image X for it. A page wider than the
+        bore is not refused — the page includes blank margin around the part (lab 2026-12-15:
+        the GT logo is a 34 mm part on a 110 mm page)."""
+        p = job_plan()
+        if p["problems"]:
+            raise pl.PlacementError("; ".join(p["problems"]))
+        res = set_image_x(p["image_x"]["meteor_mm"])
+        out = {"job": p["job"], "part_x_mm": p["part_x_mm"], "centred": p["centred"],
+               "image_x": p["image_x"], **res, "reason": reason}
+        event_fn("image_x_set", {k: out[k] for k in ("job", "part_x_mm", "before_mm",
+                                                       "after_mm", "reason")})
+        return out
 
     def calibrated(g: dict[str, Any], trig: dict[str, Any]) -> bool:
         g = pl.resolve(g)
@@ -394,6 +430,16 @@ def build_placement_router(
         return {**get_placement(), **({"warning": warning} if warning else {})}
 
     def apply_for_print() -> dict[str, Any] | None:
-        return None  # VPI never writes Meteor's Image X (Matt 2026-12-15)
+        """At every print start, once placement is calibrated, set Meteor's Image X so the job
+        lands where it's placed (centered unless moved) — automatic, no switch (Matt
+        2026-12-15). Not calibrated, no job or no Meteor: Meteor's value is left alone."""
+        if job_fn() is None or meteor_fn() is None:
+            return None
+        if not calibrated(geometry(), trigger()):
+            return None
+        try:
+            return apply("print start")
+        except pl.PlacementError as exc:
+            raise HTTPException(409, f"couldn't set Meteor's Image X for this job: {exc}") from exc
 
     return r, apply_for_print
