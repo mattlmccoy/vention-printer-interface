@@ -11,6 +11,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.64.0",
+    date: "2026-12-15",
+    changes: [
+      "The placement ruler (and other paper prints) sends the printhead home after a Meteor fault instead of leaving it over the bed.",
+    ],
+  },
+  {
     version: "0.63.0",
     date: "2026-12-15",
     changes: [

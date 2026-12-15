@@ -3,6 +3,7 @@ Image X, a paper print of the ruler, then the pick saved and everything put back
 
 from __future__ import annotations
 
+import time
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -79,3 +80,28 @@ def test_ruler_paper_print_then_pick(api: TestClient, fake: FakeMetPrintCal,
     assert d["auto"] is False
     assert fake.image_positions == "355.00,0"
     assert api.get("/api/status").json()["job"]["folder"] == jd.name
+
+
+def test_a_paper_print_that_faults_on_meteor_sends_the_printhead_home(
+        api: TestClient, fake: FakeMetPrintCal, tmp_path: Path) -> None:
+    # Lab 2026-12-15: the ruler printed but Meteor never said Printed; the fault left the head out
+    # over the bed. A paper print moves only the printhead, so after a Meteor fault it goes home.
+    tap.connect_arm(api)
+    jd = _job(tmp_path)
+    assert api.post("/api/jobs/select", json={"path": str(jd)}).status_code == 200
+    plan: dict[str, Any] = {**tap.FAST, "heater_enabled": False, "meteor_control": True,
+                            "spit_count": 0, "meteor_confirm_timeout_s": 1}
+    assert api.put("/api/print-settings", json=plan).status_code == 200
+    # fake.docs left unset: the page never reports Printed
+    assert api.post("/api/placement/ruler/print").status_code == 200
+    final = tap.wait_print(api, "fault", timeout=60)
+    assert final["state"] == "fault" and "meteor_confirm" in final["reason"]
+    home = api.get("/api/print-settings").json()["plan"]["printhead_home_mm"]
+    end = time.monotonic() + 30
+    pos = None
+    while time.monotonic() < end:
+        pos = api.get("/api/status").json()["controller"]["telemetry"]["positions"]["3"]
+        if abs(pos - home) < 0.5:
+            break
+        time.sleep(0.1)
+    assert pos is not None and abs(pos - home) < 0.5, pos
