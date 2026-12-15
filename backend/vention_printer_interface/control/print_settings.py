@@ -196,7 +196,7 @@ class PrintSettings:
     # force_pd: where the printhead parks, stopped, for every software product detect, so every
     # pass starts counting from the same known position. None = the printhead start.
     pd_park_mm: float | None = None
-    spit_count: int = 0  # fires per nozzle at each purge window; 0 = no spit
+    spit_count: int = 1500  # fires per nozzle per purge window (Meteor control only); 0 = off
     spit_settle_s: float = 0.2  # hold over the spittoon after a spit (a spit takes count/freq s)
     meteor_confirm_timeout_s: float = 30.0  # page must report Printed within this, else FAULT
     part_max_mm: float = 72.0  # final part-cylinder drop position (= part spill-safe depth)
