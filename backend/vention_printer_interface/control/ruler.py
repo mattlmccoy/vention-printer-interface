@@ -2,9 +2,11 @@
 console thinks the cylinder's center is. The operator reads which tick sits in the middle of the
 cylinder (through the paper); that tick says how far the real center is from the predicted one.
 
-Page columns run along the scan (column 0 is printed first, the same assumption ``plan_for_job``
-makes for sliced pages). Value ``v`` (mm, -80..+80) sits ``ZERO_OFFSET_MM + v`` from the page
-start. Ticks: 1 mm (short, at the top and bottom edges), 5 mm (longer), 10 mm (full height, so an
+Page columns run along the scan. Value ``v`` (mm, -80..+80) sits ``ZERO_OFFSET_MM + v`` from the
+first printed column. The machine prints pages reversed (upside down, seen on the first paper ruler
+2026-12-15), so the drawing is stored rotated 180 deg to read right way up, and 0 sits in the exact
+middle of the page so the reading means the same distance whichever way a page prints.
+Ticks: 1 mm (short, at the top and bottom edges), 5 mm (longer), 10 mm (full height, so an
 edge can be read wherever the cylinder is widest), numbers every 10 mm at the top, middle, bottom.
 """
 
@@ -20,9 +22,9 @@ from PIL import Image, ImageDraw, ImageFont
 from vention_printer_interface.jobs.tiff_writer import write_levels_tiff
 
 SPAN_MM = 80
-ZERO_OFFSET_MM = 85.0  # 5 mm margin before -80
-# along the scan (12 mm past +80 so its label fits), across the head (fits the 70.6 mm swath)
-PAGE_MM = (ZERO_OFFSET_MM + SPAN_MM + 12.0, 60.0)
+ZERO_OFFSET_MM = 92.0  # 12 mm margin past each end, so +80's label fits and 0 is the page middle
+# along the scan, across the head (fits the 70.6 mm swath)
+PAGE_MM = (2 * ZERO_OFFSET_MM, 60.0)
 JOB_NAME = "PLACEMENTRULER"
 KIND = "placement_ruler"
 _LINE_PX = 3
@@ -34,8 +36,13 @@ def _px(mm: float, dpi: int) -> int:
     return round(mm * dpi / 25.4)
 
 
-def value_column(v: float, dpi: int = 720) -> int:
+def _drawn_column(v: float, dpi: int) -> int:
     return _px(ZERO_OFFSET_MM + v, dpi)
+
+
+def value_column(v: float, dpi: int = 720) -> int:
+    """Value ``v``'s column in the stored (rotated) page."""
+    return _px(PAGE_MM[0], dpi) - 1 - _drawn_column(v, dpi)
 
 
 def ruler_levels(dpi: int = 720, ink: int = 7) -> np.ndarray:
@@ -45,7 +52,7 @@ def ruler_levels(dpi: int = 720, ink: int = 7) -> np.ndarray:
     short, mid = _px(_SHORT_MM, dpi), _px(_MID_MM, dpi)
     half = _LINE_PX // 2
     for v in range(-SPAN_MM, SPAN_MM + 1):
-        x = value_column(v, dpi)
+        x = _drawn_column(v, dpi)
         if v % 10 == 0:
             d.rectangle((x - half, 0, x + half, h - 1), fill=255)
         else:
@@ -56,10 +63,11 @@ def ruler_levels(dpi: int = 720, ink: int = 7) -> np.ndarray:
     gap = _px(1.0, dpi)
     for v in range(-SPAN_MM, SPAN_MM + 1, 10):
         text = f"+{v}" if v > 0 else str(v)
-        x = value_column(v, dpi) + gap  # beside the line, so the line itself stays readable
+        x = _drawn_column(v, dpi) + gap  # beside the line, so the line itself stays readable
         for y in (mid + gap, h // 2 - _px(_LABEL_MM / 2, dpi), h - mid - gap - _px(_LABEL_MM, dpi)):
             d.text((x, y), text, fill=255, font=font)
-    return np.where(np.asarray(im) >= 128, ink, 0).astype(np.uint8)
+    drawn = np.where(np.asarray(im) >= 128, ink, 0).astype(np.uint8)
+    return np.ascontiguousarray(np.rot90(drawn, 2))  # the machine prints pages upside down
 
 
 def write_ruler_job(root: Path, *, dpi: int = 720, bpp: int = 4, grey_levels: int = 8) -> Path:

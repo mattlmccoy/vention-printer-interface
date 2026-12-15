@@ -3,6 +3,19 @@
 Notable changes to the Vention Printer Interface. Versions follow semantic versioning; each entry
 corresponds to a tagged merge to `main`.
 
+## v0.58.0 — 2026-12-15
+
+### Fixed
+- **The placement ruler prints right way up, and its reading no longer depends on print direction.**
+  The machine prints pages rotated 180°, so the first paper ruler came out upside down and a
+  reading taken from it would have been 7 mm off: the ruler's 0 sat 85 mm from one end of the page
+  and 92 mm from the other. The ruler's 0 is now in the exact middle of the page (184 mm, 12 mm
+  margins), and the drawing is stored rotated so it prints with −80 on the left. A placement saved
+  from an upside-down ruler should be measured again.
+- **Saving a placement calibration turns on "set Meteor's Image X at print start".** Before, the
+  calibration was saved but not used until that box was ticked, so Print kept saying "Meteor's
+  Image X differs". It can still be turned off.
+
 ## v0.57.0 — 2026-12-15
 
 ### Fixed

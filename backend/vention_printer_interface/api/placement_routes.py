@@ -175,6 +175,14 @@ def build_placement_router(
         key = "edge_gantry_mm" if trig["mode"] == "software" else "pd_to_edge_mm"
         return g.get(key) is not None
 
+    def use_calibration() -> None:
+        """A just-saved calibration is put to use: set Meteor's Image X from it at print start
+        (else Print keeps saying Meteor's value differs). The operator can still turn it off."""
+        plc = pl.load_placement(folder_fn())
+        if not plc["auto"]:
+            plc["auto"] = True
+            pl.save_placement(folder_fn(), plc)
+
     def pending_ruler() -> dict[str, Any] | None:
         p = folder_fn() / RULER_FILE
         try:
@@ -299,6 +307,7 @@ def build_placement_router(
         changes[other] = None
         pl.save_geometry(folder, layout=layout_fn(), **changes)
         event_fn("placement_geometry", {key: round(value, 3), "source": src})
+        use_calibration()
         return get_placement()
 
     @r.post("/pd")
@@ -448,6 +457,7 @@ def build_placement_router(
                              **{key: round(value, 3), other: None, "source": src})
             event_fn("placement_geometry", {key: round(value, 3), "source": src,
                                             "layout": p["layout"]})
+            use_calibration()
         warning = restore(p)
         return {**get_placement(), **({"warning": warning} if warning else {})}
 
