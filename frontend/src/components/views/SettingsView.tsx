@@ -24,6 +24,7 @@ import { pistonMaxPatch, type PistonField } from "../../lib/pistons.ts";
 import type { Call } from "./types.ts";
 import { UpdatePanel } from "../UpdatePanel.tsx";
 import { SettingsHome, SettingsSideNav } from "../SettingsList.tsx";
+import { SharedSettingsPanel } from "../SharedSettingsPanel.tsx";
 import { SafetyLimitsPanel } from "../SafetyLimitsPanel.tsx";
 import { SETTINGS_ITEMS, type SettingsKey } from "../../lib/settings_groups.ts";
 import { rowStatus, settingsNext, type SettingsSources } from "../../lib/settings_status.ts";
@@ -645,7 +646,7 @@ export function SettingsView({ status, gates, call, base, onOpenQuickStart }: {
   useEffect(() => {
     // Read-only GETs the section panels already use; a failed one stays null (row shows its description).
     let live = true;
-    Promise.allSettled([api.health(), api.remoteStatus(), api.calibrations(), api.offloadDrives(), api.relayStatus(), api.placement(), api.limits()]).then(([h, r, c, d, rl, pl, li]) => {
+    Promise.allSettled([api.health(), api.remoteStatus(), api.calibrations(), api.offloadDrives(), api.relayStatus(), api.placement(), api.limits(), api.sharedSettings()]).then(([h, r, c, d, rl, pl, li, sh]) => {
       if (!live) return;
       setSrc({
         health: h.status === "fulfilled" ? h.value : null,
@@ -655,6 +656,7 @@ export function SettingsView({ status, gates, call, base, onOpenQuickStart }: {
         relay: rl.status === "fulfilled" && rl.value?.relay ? rl.value : null,
         placement: pl.status === "fulfilled" ? pl.value : null,
         limits: li.status === "fulfilled" ? (li.value as { max_speed?: Record<string, unknown> }) : null,
+        shared: sh.status === "fulfilled" ? sh.value : null,
       });
     });
     return () => { live = false; };
@@ -687,6 +689,7 @@ export function SettingsView({ status, gates, call, base, onOpenQuickStart }: {
           <h3>{current.title} <span className="hint" style={{ textTransform: "none", letterSpacing: 0, fontWeight: 400 }}>· {current.sub}</span></h3>
 
           {sel === "remote" && <RemoteAccessPanel />}
+          {sel === "shared" && <SharedSettingsPanel onStatus={(st) => setSrc((x) => ({ ...x, shared: st }))} />}
           {sel === "limits" && (
             <SafetyLimitsPanel
               locked={gates.printActive ? "a print is running — limits are locked until it ends" : null}

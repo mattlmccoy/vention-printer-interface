@@ -3,6 +3,23 @@
 Notable changes to the Vention Printer Interface. Versions follow semantic versioning; each entry
 corresponds to a tagged merge to `main`.
 
+## v0.56.0 — 2026-12-15
+
+### Added
+- **Shared settings across computers.** Print settings, priming, speed limits, calibrations
+  (placement, encoder, backlash, camera calibration) and camera settings now live in one shared
+  folder in Dropbox — `VPI shared settings`, next to the Hot Folder, so every computer finds it with
+  no setup. Each operator sends its changes within a few seconds and takes other computers' changes
+  automatically, **never during a print** (they apply when it ends). If two computers change the
+  same thing, the newer change wins and the other is kept as a backup file in the shared folder.
+  Adopted settings go through the same safety bounds as at startup. Camera identity (which camera
+  is which), Meteor host/path map, folder paths and machine state stay per computer.
+- Camera settings (resolution, frame rate, exposure…) are kept on the operator instead of in each
+  browser, so every browser uses the same ones.
+- Settings › Data and access › **Shared settings** shows the folder and each item's state, with a
+  Sync now button. `--shared-settings <folder>` / `VPI_SHARED_SETTINGS` overrides the folder; `off`
+  disables sharing.
+
 ## v0.54.0 — 2026-12-14
 
 ### Added
