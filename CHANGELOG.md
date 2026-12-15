@@ -3,6 +3,16 @@
 Notable changes to the Vention Printer Interface. Versions follow semantic versioning; each entry
 corresponds to a tagged merge to `main`.
 
+## v0.67.0 — 2026-12-15
+
+### Added
+- **Interlayer spits keep the nozzles wet.** With Meteor control on, after each layer's last pass
+  the printhead waits over the spittoon (not at home) and spits the spit count (1500 by default)
+  every 2.5 s ("…and again every N s" under Prep spit; 0 = off) through the whole layer change,
+  until the next page is armed. Never between "trigger page" and the page confirmed (an
+  in-flight spit finishes before a page arms), never away from the spittoon (stopped, ±2 mm),
+  never moves the head. The prep spit before each page is unchanged.
+
 ## v0.66.0 — 2026-12-15
 
 ### Added

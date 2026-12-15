@@ -11,6 +11,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.67.0",
+    date: "2026-12-15",
+    changes: [
+      "Interlayer spits: between layers the printhead waits over the spittoon and spits every 2.5 s (Print › Prep spit › \"…and again every N s\"; 0 = off), never while a page is armed.",
+    ],
+  },
+  {
     version: "0.66.0",
     date: "2026-12-15",
     changes: [
