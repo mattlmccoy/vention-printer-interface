@@ -1094,8 +1094,8 @@ button.small.ghost { border-color: transparent; background: transparent; color: 
 .ruler-nudge { justify-content: center; }
 .ruler-now { font: 600 18px var(--font-mono); min-width: 90px; text-align: center; color: var(--fg-strong); }
 .ruler-result { border-radius: 10px; padding: 12px 14px; margin: 14px 0; }
-.ruler-result.ok { background: var(--live-bg); border: 1px solid rgba(92, 255, 138, .35); }
-.ruler-result.warn { background: var(--warn-bg); border: 1px solid rgba(255, 180, 84, .45); }
+.ruler-result.ok { background: var(--live-bg); border: 1px solid var(--live); }
+.ruler-result.warn { background: var(--warn-bg); border: 1px solid var(--warn); }
 .ruler-result .big { font: 600 19px var(--font-mono); color: var(--fg-strong); }
 .ruler-lines { font: 13px var(--font-mono); color: var(--muted); margin-top: 6px; }
 .ruler-lines b { color: var(--fg-strong); }
