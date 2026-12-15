@@ -3,6 +3,16 @@
 Notable changes to the Vention Printer Interface. Versions follow semantic versioning; each entry
 corresponds to a tagged merge to `main`.
 
+## v0.68.0 — 2026-12-15
+
+### Added
+- **Nozzle spitting card on Print** (with Meteor control on), all spit settings in one place:
+  - *Prime before a pass*: N spits per nozzle × **1–10 times**, X s apart, when (every pass /
+    every layer / every N layers) — new: repeats, so you can jet 2–3 times before the pass.
+  - *then wait* (the old purge dwell): flagged when it's not 0, since the nozzles sit idle.
+  - *Keep wet between layers*: its **own spit count** (new, default 1500) every N s.
+  - Where the spittoon is (set with Meteor › Set spittoon).
+
 ## v0.67.0 — 2026-12-15
 
 ### Added

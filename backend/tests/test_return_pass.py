@@ -37,7 +37,7 @@ def _plan(**kw: Any) -> PrintSettings:
     base = PrintSettings().to_dict()
     base.update({"paper_mode": True, "meteor_control": True, "meteor_trigger": "force_pd",
                  "pd_park_mm": 250.0, "printhead_end_mm": 900.0, "n_jet_passes": 2,
-                 "return_pass_jetting": True, "spit_count": 0, **kw})
+                 "return_pass_jetting": True, "spit_count": 0, "spit_interval_s": 0, **kw})
     base["printing"] = {**base["printing"], "n_layers": 1}
     return PrintSettings.bounded(base, SafetyLimits())
 

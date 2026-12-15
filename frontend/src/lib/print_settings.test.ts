@@ -236,7 +236,7 @@ test("spitScheduleLabel names when the prep spit fires", () => {
 
 // Item 3 (2026-12-10): page 2 jetted on the RETURN stroke (mirrors backend _jet_passes_there_and_back).
 test("return-pass jetting: out with page 1, back with page 2, home once", () => {
-  const p = { ...DEFAULT_PLAN, paper_mode: true, meteor_control: true, meteor_trigger: "force_pd", pd_park_mm: 250, spit_count: 0,
+  const p = { ...DEFAULT_PLAN, paper_mode: true, meteor_control: true, meteor_trigger: "force_pd", pd_park_mm: 250, spit_count: 0, spit_interval_s: 0,
     printhead_end_mm: 900, n_jet_passes: 2, return_pass_jetting: true, return_pass_trigger: "force_pd_far",
     printing: { ...DEFAULT_PLAN.printing, n_layers: 1 } };
   const head = compilePrint(p).filter((s) => s.phase === "printing").flatMap((s) =>
@@ -411,4 +411,14 @@ test("the head waits over the spittoon between layers when it spits between them
   assert.equal(head[head.length - 1], 12);
   const off = compilePrint({ ...p, spit_interval_s: 0 }).filter((s) => s.kind === "move_abs" && s.axis === 3).map((s) => s.value);
   assert.equal(off[off.length - 1], p.printhead_home_mm);
+});
+
+// Lab 2026-12-15: "we might want to jet 2 or 3 times before the pass" (mirrors backend)
+test("the prime before a pass repeats spit_count prime_repeats times, spit_settle_s apart", () => {
+  const p = { ...DEFAULT_PLAN, meteor_control: true, paper_mode: true, spit_count: 800, prime_repeats: 3, spit_settle_s: 0.3,
+    printing: { ...DEFAULT_PLAN.printing, n_layers: 1 } };
+  const steps = compilePrint(p);
+  const trig = steps.findIndex((s) => s.kind === "meteor_trigger");
+  const win = steps.slice(0, trig).filter((s) => s.kind === "meteor_spit" || s.kind === "dwell").slice(-6).map((s) => [s.kind, s.value]);
+  assert.deepEqual(win, [["meteor_spit", 800], ["dwell", 0.3], ["meteor_spit", 800], ["dwell", 0.3], ["meteor_spit", 800], ["dwell", 0.3]]);
 });

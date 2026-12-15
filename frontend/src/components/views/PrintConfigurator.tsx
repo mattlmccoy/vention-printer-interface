@@ -6,7 +6,7 @@ import { feedBudgetLine, type BudgetTone } from "../../lib/feed_budget.ts";
 import { printFlow, type PrimeStatus } from "../../lib/print_flow.ts";
 import { estimateDurationS } from "../../lib/estimate.ts";
 import { cleanNum, fmtSecs, type Gates } from "../../lib/format.ts";
-import { CAPTURE_STAGES, CAPTURE_STAGE_LABEL, feedRatioWarnings, multipassMismatch, spitScheduleLabel, toggleCaptureStage, totalLayers, totalThickness, validate, type PrintSettings } from "../../lib/print_settings.ts";
+import { CAPTURE_STAGES, CAPTURE_STAGE_LABEL, feedRatioWarnings, multipassMismatch, purgePosition, toggleCaptureStage, totalLayers, totalThickness, validate, type PrintSettings } from "../../lib/print_settings.ts";
 import type { StatusPayload } from "../../lib/telemetry.ts";
 import { NumberField } from "../NumberField.tsx";
 import { Toggle } from "../Toggle.tsx";
@@ -238,24 +238,55 @@ export function PrintConfigurator({ status, gates, call, onStarted, ep }: {
                   <label><input type="checkbox" checked={status?.auto_log ?? true} onChange={(e) => call("auto-log", () => api.setAutoLog(e.target.checked))} /> record</label>
                 </div>
                 <input type="text" placeholder={job?.name ?? "run name"} value={name} onChange={(e) => setName(e.target.value)} style={{ width: "100%" }} />
-                {plan.meteor_control && (
-                  <div className="row" data-testid="prep-spit" style={{ gap: 8, alignItems: "center", margin: "0 0 10px" }}
-                    data-tip="Spits over the spittoon right before the page is triggered, so the nozzles are primed. Refused unless the printhead is stopped over the spittoon (Print settings › purge position). When it fires follows the purge schedule in Routine Parameters.">
-                    <span>Prep spit</span>
-                    <input type="number" min={0} max={65535} value={plan.spit_count} disabled={running} style={{ width: 80 }}
-                      onChange={(e) => edit({ spit_count: Math.max(0, Math.min(65535, Math.round(num(e.target.value, plan.spit_count)))) })} />
-                    <span className="hint" style={{ margin: 0 }}>per nozzle · {spitScheduleLabel(plan)}</span>
-                  </div>
-                )}
-                {plan.meteor_control && (
-                  <div className="row" data-testid="interlayer-spit" style={{ gap: 8, alignItems: "center", margin: "0 0 10px" }}
-                    data-tip="Between layers the printhead waits over the spittoon and spits the count above this often, until the next page is armed, so the nozzles don't dry out. 0 = only the prep spit.">
-                    <span>…and again every</span>
-                    <input type="number" min={0} max={60} step={0.5} value={plan.spit_interval_s ?? 0} disabled={running} style={{ width: 70 }}
-                      onChange={(e) => edit({ spit_interval_s: Math.max(0, Math.min(60, num(e.target.value, plan.spit_interval_s ?? 0))) })} />
-                    <span className="hint" style={{ margin: 0 }}>s between layers (head waits over the spittoon)</span>
-                  </div>
-                )}
+                {plan.meteor_control && (() => {
+                  const n = (v: string, d: number) => num(v, d);
+                  const row = { gap: 6, alignItems: "center", flexWrap: "wrap", margin: "0 0 6px" } as const;
+                  return (
+                    <div data-testid="nozzle-spitting" className="mtr-card" style={{ margin: "0 0 10px", padding: "10px 12px" }}>
+                      <div className="row" style={{ justifyContent: "space-between", margin: "0 0 8px" }}>
+                        <b style={{ font: "600 12px var(--font-mono)", letterSpacing: ".09em", textTransform: "uppercase" }}>Nozzle spitting</b>
+                        <span className="hint" style={{ margin: 0 }}>spittoon at {purgePosition(plan).toFixed(1)} mm · set it in Meteor › Set spittoon</span>
+                      </div>
+                      <div className="row" style={row} data-tip="Right before the pass, over the spittoon: spit this many per nozzle, this many times, this far apart. Refused unless the head is stopped over the spittoon.">
+                        <span style={{ minWidth: 150 }}>Prime before a pass</span>
+                        <input type="number" min={0} max={65535} value={plan.spit_count} disabled={running} style={{ width: 80 }}
+                          onChange={(e) => edit({ spit_count: Math.max(0, Math.min(65535, Math.round(n(e.target.value, plan.spit_count)))) })} />
+                        <span>spits ×</span>
+                        <select aria-label="prime repeats" value={plan.prime_repeats ?? 1} disabled={running}
+                          onChange={(e) => edit({ prime_repeats: Number(e.target.value) })}>
+                          {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((k) => <option key={k} value={k}>{k}</option>)}
+                        </select>
+                        <span>times,</span>
+                        <input type="number" min={0} max={30} step={0.05} value={plan.spit_settle_s} disabled={running} style={{ width: 64 }}
+                          onChange={(e) => edit({ spit_settle_s: Math.max(0, Math.min(30, n(e.target.value, plan.spit_settle_s))) })} />
+                        <span>s apart · when</span>
+                        <select value={plan.purge_mode} disabled={running} onChange={(e) => edit({ purge_mode: e.target.value })}>
+                          <option value="every_pass">every pass</option>
+                          <option value="per_layer">every layer</option>
+                          <option value="every_n_layers">every N layers</option>
+                        </select>
+                        {plan.purge_mode === "every_n_layers" && <><span>N =</span><input type="number" min={1} value={plan.purge_every_n_layers} disabled={running} style={{ width: 52 }}
+                          onChange={(e) => edit({ purge_every_n_layers: Math.max(1, Math.round(n(e.target.value, plan.purge_every_n_layers))) })} /></>}
+                      </div>
+                      <div className="row" style={row} data-tip="Hold over the spittoon after priming, before the page is triggered. Usually 0: the nozzles start drying the moment spitting stops.">
+                        <span style={{ minWidth: 150 }}></span>
+                        <span>then wait</span>
+                        <input type="number" min={0} max={60} step={0.5} value={plan.purge_dwell_s} disabled={running} style={{ width: 64 }}
+                          onChange={(e) => edit({ purge_dwell_s: Math.max(0, Math.min(60, n(e.target.value, plan.purge_dwell_s))) })} />
+                        <span>s before printing{plan.purge_dwell_s > 0 ? " — the nozzles sit idle this long" : ""}</span>
+                      </div>
+                      <div className="row" style={row} data-tip="Between layers the head waits over the spittoon and spits this many per nozzle this often, until the next page is armed, so the nozzles stay wet. 0 s = off.">
+                        <span style={{ minWidth: 150 }}>Keep wet between layers</span>
+                        <input type="number" min={0} max={65535} value={plan.interlayer_spit_count ?? 1500} disabled={running} style={{ width: 80 }}
+                          onChange={(e) => edit({ interlayer_spit_count: Math.max(0, Math.min(65535, Math.round(n(e.target.value, plan.interlayer_spit_count ?? 1500)))) })} />
+                        <span>spits every</span>
+                        <input type="number" min={0} max={60} step={0.5} value={plan.spit_interval_s ?? 0} disabled={running} style={{ width: 64 }}
+                          onChange={(e) => edit({ spit_interval_s: Math.max(0, Math.min(60, n(e.target.value, plan.spit_interval_s ?? 0))) })} />
+                        <span>s {(plan.spit_interval_s ?? 0) > 0 ? "(head waits over the spittoon)" : "(off)"}</span>
+                      </div>
+                    </div>
+                  );
+                })()}
                 {!running && paper && <div className="hint" data-testid="paper-mode-note">Paper mode · only the printhead moves · {plan.printing.n_layers} printing layer{plan.printing.n_layers === 1 ? "" : "s"}, no precoats, no powder</div>}
                 {!running && !paper && (() => { const l = feedBudgetLine(budget); return <div className={BUDGET_LINE_CLASS[l.tone]} data-tip="Feed powder this print consumes (feed per layer × layers) vs. the powder column in the feed piston now.">powder · {l.text}</div>; })()}
                 {plan?.bed_layout === "flipped" && <div className="warnline flipped-badge" data-tip="Bed layout is flipped (Routine parameters › bed layout): the left cylinder builds, the middle one feeds, the recoater spreads right to left.">FLIPPED BED — build on motor 2 (left cylinder)</div>}

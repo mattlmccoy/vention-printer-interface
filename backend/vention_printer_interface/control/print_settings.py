@@ -201,6 +201,8 @@ class PrintSettings:
     # Interlayer spits (lab 2026-12-15): between passes the head waits over the spittoon and spits
     # spit_count every spit_interval_s until the next page is armed. 0 = only the purge-window spit.
     spit_interval_s: float = 2.5
+    prime_repeats: int = 1  # prime before a pass: spit_count, this many times, spit_settle_s apart
+    interlayer_spit_count: int = 1500  # keep-wet spits between layers (every spit_interval_s)
     meteor_confirm_timeout_s: float = 30.0  # page must report Printed within this, else FAULT
     part_max_mm: float = 72.0  # final part-cylinder drop position (= part spill-safe depth)
     # Per-piston usable max travel FROM HOME (operator sets it per cylinder by jogging to the stop —
@@ -508,6 +510,9 @@ class PrintSettings:
             spit_count=int(_clamp(spits, 0, MAX_SPIT_COUNT)),
             spit_settle_s=_clamp(num("spit_settle_s", base.spit_settle_s), 0.0, 30.0),
             spit_interval_s=_clamp(num("spit_interval_s", base.spit_interval_s), 0.0, 60.0),
+            prime_repeats=int(_clamp(num("prime_repeats", base.prime_repeats), 1, 10)),
+            interlayer_spit_count=int(_clamp(
+                num("interlayer_spit_count", base.interlayer_spit_count), 0, MAX_SPIT_COUNT)),
             meteor_confirm_timeout_s=_clamp(
                 num("meteor_confirm_timeout_s", base.meteor_confirm_timeout_s), 1.0, 600.0
             ),
@@ -587,7 +592,7 @@ def pd_park_position(plan: PrintSettings) -> float:
 
 def interlayer_spits(plan: PrintSettings) -> bool:
     """Spit every spit_interval_s while the head waits between passes (Meteor control only)."""
-    return plan.meteor_control and plan.spit_count > 0 and plan.spit_interval_s > 0
+    return plan.meteor_control and plan.interlayer_spit_count > 0 and plan.spit_interval_s > 0
 
 
 def printhead_rest(plan: PrintSettings) -> float:
@@ -935,12 +940,7 @@ def _jet_passes(add: AddStep, plan: PrintSettings, name: str, layer_no: int,
             add(name, layer_no, "move_abs", PRINTHEAD, purge_pos)
             add(name, layer_no, "wait")
             if spit_on:
-                # Position-gated spit: the executor re-checks the printhead is over the
-                # spittoon (purge_pos) before firing, so it can never spit on the bed.
-                add(name, layer_no, "meteor_spit", PRINTHEAD, float(plan.spit_count),
-                    "spit", print_layer=print_layer)
-                if plan.spit_settle_s > 0:
-                    add(name, layer_no, "dwell", value=plan.spit_settle_s, label="spit settle")
+                _prime_spits(add, plan, name, layer_no, print_layer)
             if plan.purge_dwell_s > 0:
                 add(name, layer_no, "dwell", value=plan.purge_dwell_s, label="nozzle purge")
         if plan.meteor_control:
@@ -974,12 +974,21 @@ def _purge_window(add: AddStep, plan: PrintSettings, name: str, layer_no: int, p
     add(name, layer_no, "move_abs", PRINTHEAD, purge_pos)
     add(name, layer_no, "wait")
     if spit_on:
+        _prime_spits(add, plan, name, layer_no, print_layer)
+    if plan.purge_dwell_s > 0:
+        add(name, layer_no, "dwell", value=plan.purge_dwell_s, label="nozzle purge")
+
+
+def _prime_spits(add: AddStep, plan: PrintSettings, name: str, layer_no: int,
+                 print_layer: int) -> None:
+    """Prime before a pass: spit_count per nozzle, prime_repeats times, spit_settle_s apart.
+    Position-gated: the executor re-checks the head is over the spittoon before each firing,
+    so it can never spit on the bed."""
+    for _ in range(max(1, plan.prime_repeats)):
         add(name, layer_no, "meteor_spit", PRINTHEAD, float(plan.spit_count), "spit",
             print_layer=print_layer)
         if plan.spit_settle_s > 0:
             add(name, layer_no, "dwell", value=plan.spit_settle_s, label="spit settle")
-    if plan.purge_dwell_s > 0:
-        add(name, layer_no, "dwell", value=plan.purge_dwell_s, label="nozzle purge")
 
 
 def _jet_passes_there_and_back(add: AddStep, plan: PrintSettings, name: str, layer_no: int,
