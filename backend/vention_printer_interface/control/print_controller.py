@@ -33,6 +33,7 @@ from vention_printer_interface.control.print_settings import (
     PrintSettings,
     Step,
     compile_print,
+    roles,
 )
 
 log = logging.getLogger(__name__)
@@ -155,7 +156,8 @@ class PrintController:
         tel = self._c.snapshot().get("telemetry")
         if not tel:
             return None
-        value = tel["positions"].get(str(PART))
+        build_axis = roles(self.plan)[0] if self.plan is not None else PART
+        value = tel["positions"].get(str(build_axis))
         return float(value) if isinstance(value, int | float) else None
 
     def pause(self) -> None:

@@ -247,6 +247,18 @@ class PrintSettings:
     # emit the capture mark in place, no capture move (the original behaviour).
     capture_recoater_mm: float = 0.0
     capture_settle_s: float = 0.3
+    # Bed layout (spec 2026-12-14-flipped-bed-design.md). "flipped": motor 2 (the LEFT cylinder)
+    # is the build and motor 1 the feed; the recoater spreads right -> left and the printhead jets
+    # only over the left cylinder. The flip_* positions are measured by jogging; a flipped print
+    # refuses START until they are set. "standard" ignores them entirely.
+    bed_layout: str = "standard"
+    flip_spread_start_mm: float | None = None  # recoater, right of the (new) feed
+    flip_spread_end_mm: float | None = None  # recoater, past the left cylinder (overflow catch)
+    flip_capture_mm: float | None = None  # recoater, camera over the left cylinder
+    flip_printhead_end_mm: float | None = None  # printhead, end of the jet pass past the left cyl.
+    flip_heater_start_mm: float | None = None  # recoater, heater sweep over the left cylinder
+    flip_heater_end_mm: float | None = None
+    flip_reseat_before_jet: bool = False  # re-seat UP to the layer plane before jetting (backlash)
 
     @property
     def total_thickness_mm(self) -> float:
@@ -275,10 +287,11 @@ class PrintSettings:
                 f"{self.feed_end_mm:.1f} mm (V1.py printability check)"
             )
         deepest_part_mm = max(self.total_thickness_mm, self.part_max_mm)
-        if deepest_part_mm > self.build_piston_max_mm:
+        build_max = role_max_mm(self, "build")
+        if deepest_part_mm > build_max:
             reasons.append(
                 f"build reaches {deepest_part_mm:.1f} mm but the build piston's max travel is "
-                f"{self.build_piston_max_mm:.1f} mm from home — it stops there, so the part would "
+                f"{build_max:.1f} mm from home — it stops there, so the part would "
                 f"not finish (silent under-build)"
             )
         for name in PHASES:
@@ -314,13 +327,37 @@ class PrintSettings:
             if self.n_jet_passes < 2 or self.n_jet_passes % 2:
                 reasons.append("jetting on the return pass needs an even number of jet passes "
                                "(page 1 out, page 2 back)")
+        jet_end = self.printhead_end_mm
+        if self.bed_layout == "flipped":
+            reasons += self._flip_reasons()
+            jet_end = self.flip_printhead_end_mm if self.flip_printhead_end_mm is not None \
+                else self.printhead_end_mm
         if self.meteor_control and self.meteor_trigger == "force_pd":
             park = pd_park_position(self)
-            if park >= self.printhead_end_mm:
+            if park >= jet_end:
                 reasons.append(
                     f"the software-PD park ({park:g} mm) must be before the end of the jet pass "
-                    f"({self.printhead_end_mm:g} mm): the image is counted from there")
+                    f"({jet_end:g} mm): the image is counted from there")
         return reasons
+
+    def _flip_reasons(self) -> list[str]:
+        """Flipped-layout checks: every position it moves to must be measured (never invented),
+        and printhead stops must come before the flipped jet end."""
+        need = ["flip_spread_start_mm", "flip_spread_end_mm", "flip_capture_mm",
+                "flip_printhead_end_mm"]
+        if self.heater_enabled:
+            need += ["flip_heater_start_mm", "flip_heater_end_mm"]
+        missing = [f for f in need if getattr(self, f) is None]
+        out: list[str] = []
+        if missing:
+            out.append("flipped bed: measure these positions first (jog the axis, then set it): "
+                       + ", ".join(missing))
+        end = self.flip_printhead_end_mm
+        if end is not None and self.n_jet_passes > 1 \
+                and self.printhead_multipass_return_mm >= end:
+            out.append(f"flipped bed: the multipass return ({self.printhead_multipass_return_mm:g}"
+                       f" mm) must be before the flipped jet end (flip_printhead_end_mm {end:g})")
+        return out
 
     def to_dict(self) -> dict[str, Any]:
         return dataclasses.asdict(self)
@@ -351,6 +388,13 @@ class PrintSettings:
         def num(name: str, default: float) -> float:
             v = d.get(name, default)
             return float(v) if isinstance(v, int | float) and not isinstance(v, bool) else default
+
+        def opt_pos(axis: int, name: str) -> float | None:
+            """A measured flipped-layout position: absent/None stays unmeasured (None)."""
+            v = d.get(name)
+            if not isinstance(v, int | float) or isinstance(v, bool):
+                return None
+            return limits.clamp_position(axis, float(v))
 
         passes = d.get("n_heater_passes", base.n_heater_passes)
         passes = int(passes) if isinstance(passes, int | float) else base.n_heater_passes
@@ -427,6 +471,14 @@ class PrintSettings:
             feed_piston_max_mm=limits.clamp_position(
                 FEED, num("feed_piston_max_mm", base.feed_piston_max_mm)
             ),
+            bed_layout=str(d["bed_layout"]) if d.get("bed_layout") in BED_LAYOUTS else "standard",
+            flip_spread_start_mm=opt_pos(RECOATER, "flip_spread_start_mm"),
+            flip_spread_end_mm=opt_pos(RECOATER, "flip_spread_end_mm"),
+            flip_capture_mm=opt_pos(RECOATER, "flip_capture_mm"),
+            flip_printhead_end_mm=opt_pos(PRINTHEAD, "flip_printhead_end_mm"),
+            flip_heater_start_mm=opt_pos(RECOATER, "flip_heater_start_mm"),
+            flip_heater_end_mm=opt_pos(RECOATER, "flip_heater_end_mm"),
+            flip_reseat_before_jet=bool(d.get("flip_reseat_before_jet", False)),
             heater_speed=limits.clamp_speed(RECOATER, num("heater_speed", base.heater_speed)),
             heater_accel=limits.clamp_accel(RECOATER, num("heater_accel", base.heater_accel)),
             n_heater_passes=int(_clamp(passes, 0, MAX_HEATER_PASSES)),
@@ -503,6 +555,24 @@ class Step:
     pass_no: int | None = None
 
 
+BED_LAYOUTS = ("standard", "flipped")
+CAMERA_TRAVEL_SPEED = 400.0  # recoater hard cap; the controller clamps it to the operator's limit
+
+
+def roles(plan: PrintSettings) -> tuple[int, int]:
+    """(build_axis, feed_axis): standard (1, 2); flipped (2, 1) — the left cylinder builds."""
+    return (FEED, PART) if plan.bed_layout == "flipped" else (PART, FEED)
+
+
+def role_max_mm(plan: PrintSettings, role: str) -> float:
+    """Usable travel of the cylinder playing ``role`` ("build" | "feed"). The two max fields are
+    set per MOTOR in Settings > Pistons (build_piston_max_mm = motor 1, feed_piston_max_mm =
+    motor 2), so flipping the roles swaps which one each role uses."""
+    motor_max = {PART: plan.build_piston_max_mm, FEED: plan.feed_piston_max_mm}
+    build_axis, feed_axis = roles(plan)
+    return motor_max[build_axis if role == "build" else feed_axis]
+
+
 def pd_park_position(plan: PrintSettings) -> float:
     """Where the printhead parks for a software product detect: pd_park_mm, else the printhead
     start."""
@@ -545,9 +615,13 @@ def compile_print(plan: PrintSettings, feed_start_mm: float | None = None) -> tu
     previews/estimates, never when the real position is known (see ``control/feed_budget.py``).
     """
     if plan.paper_mode:
+        if plan.bed_layout == "flipped" and plan.flip_printhead_end_mm is not None:
+            plan = dataclasses.replace(plan, printhead_end_mm=plan.flip_printhead_end_mm)
         return _compile_paper(plan)
     out: list[Step] = []
     height = 0.0
+    # The flipped compiler owns its own running height; it reads/writes it through this cell.
+    height_ref: list[float] = [0.0]
 
     def add(
         phase: str,
@@ -559,31 +633,17 @@ def compile_print(plan: PrintSettings, feed_start_mm: float | None = None) -> tu
         print_layer: int | None = None,
         pass_no: int | None = None,
     ) -> None:
-        out.append(Step(len(out), phase, layer, kind, axis, value, label, height, print_layer,
+        h = height_ref[0] if plan.bed_layout == "flipped" else height
+        out.append(Step(len(out), phase, layer, kind, axis, value, label, h, print_layer,
                         pass_no))
 
     # --- SETUP (primed start): home GANTRIES ONLY, then an initial safe profile. No piston home,
     # no home_all, no feed pre-position move (the pistons are already at the primed bed). Each phase
     # overrides these profiles before it moves, so the setup profile is only the start state.
-    add("setup", 0, "home", PRINTHEAD)
-    add("setup", 0, "wait")
-    add("setup", 0, "home", RECOATER)
-    add("setup", 0, "wait")
-    base = plan.thin_precoat  # a representative base profile for all four axes
-    add("setup", 0, "set_speed", PART, base.part_speed)
-    add("setup", 0, "set_accel", PART, base.part_accel)
-    add("setup", 0, "set_speed", FEED, base.feed_speed)
-    add("setup", 0, "set_accel", FEED, base.feed_accel)
-    add("setup", 0, "set_speed", RECOATER, base.recoater_speed)
-    add("setup", 0, "set_accel", RECOATER, base.recoater_accel)
-    add("setup", 0, "set_speed", PRINTHEAD, base.printhead_speed)
-    add("setup", 0, "set_accel", PRINTHEAD, base.printhead_accel)
-    # No printhead park: after homing it stays home (5). Parking it mid-bed (e.g. 250) would sit it
-    # right in the recoater's spread path and block coating. The pistons stay at the primed bed.
-    if plan.meteor_control:
-        # Queue the sliced job on Meteor (pages 1..N) and start its queue before any powder moves:
-        # an unreachable/rejecting Meteor faults the print here, not after a wasted recoat.
-        add("setup", 0, "meteor_arm", label="queue job on Meteor")
+    _emit_setup(add, plan)
+    if plan.bed_layout == "flipped":
+        from vention_printer_interface.control.flipped_compile import flipped_layers
+        return flipped_layers(out, add, plan, feed_start_mm, height_ref)
 
     # Running feed position: starts at the primed feed column top (feed_end_mm) and drops by each
     # feed advance. Mirrors the script's ``current_feed_pos`` guard: when the next advance would
@@ -801,6 +861,31 @@ def compile_print(plan: PrintSettings, feed_start_mm: float | None = None) -> tu
 
 
 AddStep = Callable[..., None]
+
+
+def _emit_setup(add: AddStep, plan: PrintSettings) -> None:
+    """Primed-start setup: home the two gantries only, set a base profile on all four axes (the
+    build role gets the part profile, the feed role the feed profile), queue the Meteor job."""
+    build_axis, feed_axis = roles(plan)
+    add("setup", 0, "home", PRINTHEAD)
+    add("setup", 0, "wait")
+    add("setup", 0, "home", RECOATER)
+    add("setup", 0, "wait")
+    base = plan.thin_precoat  # a representative base profile for all four axes
+    add("setup", 0, "set_speed", build_axis, base.part_speed)
+    add("setup", 0, "set_accel", build_axis, base.part_accel)
+    add("setup", 0, "set_speed", feed_axis, base.feed_speed)
+    add("setup", 0, "set_accel", feed_axis, base.feed_accel)
+    add("setup", 0, "set_speed", RECOATER, base.recoater_speed)
+    add("setup", 0, "set_accel", RECOATER, base.recoater_accel)
+    add("setup", 0, "set_speed", PRINTHEAD, base.printhead_speed)
+    add("setup", 0, "set_accel", PRINTHEAD, base.printhead_accel)
+    # No printhead park: after homing it stays home (5). Parking it mid-bed (e.g. 250) would sit it
+    # right in the recoater's spread path and block coating. The pistons stay at the primed bed.
+    if plan.meteor_control:
+        # Queue the sliced job on Meteor (pages 1..N) and start its queue before any powder moves:
+        # an unreachable/rejecting Meteor faults the print here, not after a wasted recoat.
+        add("setup", 0, "meteor_arm", label="queue job on Meteor")
 
 
 def _jet_passes(add: AddStep, plan: PrintSettings, name: str, layer_no: int,

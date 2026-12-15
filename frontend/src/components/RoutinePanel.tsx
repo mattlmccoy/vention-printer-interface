@@ -44,6 +44,14 @@ interface Draft {
   feed_clear_mm: number;
   purge_dwell_s: number;
   purge_position_mm: number | null;
+  bed_layout: string;
+  flip_spread_start_mm: number | null;
+  flip_spread_end_mm: number | null;
+  flip_capture_mm: number | null;
+  flip_printhead_end_mm: number | null;
+  flip_heater_start_mm: number | null;
+  flip_heater_end_mm: number | null;
+  flip_reseat_before_jet: boolean;
   purge_mode: string;
   purge_every_n_layers: number;
   pre_heater_drop_mm: number;
@@ -110,6 +118,14 @@ function readDraft(plan: Record<string, unknown>): Draft {
     feed_clear_mm: n(plan.feed_clear_mm, 0.5),
     purge_dwell_s: n(plan.purge_dwell_s),
     purge_position_mm: typeof plan.purge_position_mm === "number" ? plan.purge_position_mm : null,
+    bed_layout: plan.bed_layout === "flipped" ? "flipped" : "standard",
+    flip_spread_start_mm: typeof plan.flip_spread_start_mm === "number" ? plan.flip_spread_start_mm : null,
+    flip_spread_end_mm: typeof plan.flip_spread_end_mm === "number" ? plan.flip_spread_end_mm : null,
+    flip_capture_mm: typeof plan.flip_capture_mm === "number" ? plan.flip_capture_mm : null,
+    flip_printhead_end_mm: typeof plan.flip_printhead_end_mm === "number" ? plan.flip_printhead_end_mm : null,
+    flip_heater_start_mm: typeof plan.flip_heater_start_mm === "number" ? plan.flip_heater_start_mm : null,
+    flip_heater_end_mm: typeof plan.flip_heater_end_mm === "number" ? plan.flip_heater_end_mm : null,
+    flip_reseat_before_jet: plan.flip_reseat_before_jet === true,
     purge_mode: typeof plan.purge_mode === "string" ? (plan.purge_mode as string) : "per_layer",
     purge_every_n_layers: n(plan.purge_every_n_layers, 5),
     pre_heater_drop_mm: n(plan.pre_heater_drop_mm),
@@ -170,6 +186,14 @@ export function RoutinePanel({ gates, call }: { gates: Gates; call: Call }) {
       feed_clear_mm: d.feed_clear_mm,
       purge_dwell_s: d.purge_dwell_s,
       purge_position_mm: d.purge_position_mm,
+      bed_layout: d.bed_layout,
+      flip_spread_start_mm: d.flip_spread_start_mm,
+      flip_spread_end_mm: d.flip_spread_end_mm,
+      flip_capture_mm: d.flip_capture_mm,
+      flip_printhead_end_mm: d.flip_printhead_end_mm,
+      flip_heater_start_mm: d.flip_heater_start_mm,
+      flip_heater_end_mm: d.flip_heater_end_mm,
+      flip_reseat_before_jet: d.flip_reseat_before_jet,
       purge_mode: d.purge_mode,
       purge_every_n_layers: d.purge_every_n_layers,
       pre_heater_drop_mm: d.pre_heater_drop_mm,
@@ -231,6 +255,19 @@ export function RoutinePanel({ gates, call }: { gates: Gates; call: Call }) {
           <div className="rp-note">Thick precoats live in the Priming routine, not here.</div>
         </div>
 
+        <div className="rp-card">
+          <h4>bed layout</h4>
+          <div className="rp-row"><span data-tip="Flipped: the LEFT cylinder (motor 2) is the build and the middle one (motor 1) the feed. The recoater spreads right to left and the printhead jets only over the left cylinder. Standard is unchanged.">flipped bed</span><span className="rv"><Toggle checked={d.bed_layout === "flipped"} disabled={!ok} onChange={(v) => setD({ bed_layout: v ? "flipped" : "standard" })} /></span></div>
+          {d.bed_layout === "flipped" && (<>
+            <div className="rp-row"><span data-tip="Recoater position RIGHT of the feed (motor 1) where each spread starts. Jog the recoater there and read it.">spread start (recoater, mm)</span><span className="rv"><input type="text" style={{ width: 80, textAlign: "right" }} placeholder="measure" value={d.flip_spread_start_mm ?? ""} disabled={!ok} onChange={(e) => setD({ flip_spread_start_mm: e.target.value === "" ? null : Number(e.target.value) })} /></span></div>
+            <div className="rp-row"><span data-tip="Recoater position past the LEFT cylinder (over the overflow catch) where each spread ends.">spread end (recoater, mm)</span><span className="rv"><input type="text" style={{ width: 80, textAlign: "right" }} placeholder="measure" value={d.flip_spread_end_mm ?? ""} disabled={!ok} onChange={(e) => setD({ flip_spread_end_mm: e.target.value === "" ? null : Number(e.target.value) })} /></span></div>
+            <div className="rp-row"><span data-tip="Recoater position that puts the science camera over the left cylinder.">camera pose (recoater, mm)</span><span className="rv"><input type="text" style={{ width: 80, textAlign: "right" }} placeholder="measure" value={d.flip_capture_mm ?? ""} disabled={!ok} onChange={(e) => setD({ flip_capture_mm: e.target.value === "" ? null : Number(e.target.value) })} /></span></div>
+            <div className="rp-row"><span data-tip="Printhead position just past the left cylinder's far edge — where each jet pass stops.">jet end (printhead, mm)</span><span className="rv"><input type="text" style={{ width: 80, textAlign: "right" }} placeholder="measure" value={d.flip_printhead_end_mm ?? ""} disabled={!ok} onChange={(e) => setD({ flip_printhead_end_mm: e.target.value === "" ? null : Number(e.target.value) })} /></span></div>
+            <div className="rp-row"><span data-tip="Heater sweep start over the left cylinder (only needed with the heater on).">heater start (recoater, mm)</span><span className="rv"><input type="text" style={{ width: 80, textAlign: "right" }} placeholder="measure" value={d.flip_heater_start_mm ?? ""} disabled={!ok} onChange={(e) => setD({ flip_heater_start_mm: e.target.value === "" ? null : Number(e.target.value) })} /></span></div>
+            <div className="rp-row"><span data-tip="Heater sweep end over the left cylinder (only needed with the heater on).">heater end (recoater, mm)</span><span className="rv"><input type="text" style={{ width: 80, textAlign: "right" }} placeholder="measure" value={d.flip_heater_end_mm ?? ""} disabled={!ok} onChange={(e) => setD({ flip_heater_end_mm: e.target.value === "" ? null : Number(e.target.value) })} /></span></div>
+            <div className="rp-row"><span data-tip="Raise the build back up to the layer plane before jetting (reverses the piston, so backlash applies). Off: the head jets one layer lower.">re-seat before jet</span><span className="rv"><Toggle checked={d.flip_reseat_before_jet} disabled={!ok} onChange={(v) => setD({ flip_reseat_before_jet: v })} /></span></div>
+          </>)}
+        </div>
         <div className="rp-card">
           <h4>multipass</h4>
           <div className="rp-row"><span data-tip="prints each layer N times without dropping the build piston">passes / layer</span><span className="rv"><NumberField value={d.n_jet_passes} disabled={!ok} onChange={(v) => setD({ n_jet_passes: v })} /></span></div>
