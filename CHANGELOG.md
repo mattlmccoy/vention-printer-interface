@@ -3,6 +3,15 @@
 Notable changes to the Vention Printer Interface. Versions follow semantic versioning; each entry
 corresponds to a tagged merge to `main`.
 
+## v0.60.0 — 2026-12-15
+
+### Fixed
+- **Print settings stick.** The Print form and Routine parameters lost edits two ways: a reload
+  (a connection blip, or picking a job) replaced unsaved edits with the operator's copy, and a save
+  sent the form's whole plan, so an older copy could put back values saved elsewhere. Both forms
+  now save only the fields that changed, and a reload keeps unsaved edits on top of the operator's
+  plan (a field the operator changed meanwhile, like a job's layer count, keeps its new value).
+
 ## v0.59.0 — 2026-12-15
 
 ### Changed

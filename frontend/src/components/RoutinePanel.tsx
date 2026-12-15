@@ -159,7 +159,8 @@ export function RoutinePanel({ gates, call }: { gates: Gates; call: Call }) {
   const [dirty, setDirty] = useState(false);
   useEffect(() => {
     let live = true;
-    api.printSettings().then((x) => { if (live) { setP(x); setDraft(readDraft(x.plan)); } }).catch(() => {});
+    // keep an unsaved draft across a reload (connection blip) instead of wiping it
+    api.printSettings().then((x) => { if (live) { setP(x); if (!dirty) setDraft(readDraft(x.plan)); } }).catch(() => {});
     return () => { live = false; };
   }, [gates.reachable]);
   const ok = gates.controllable && !gates.printActive;

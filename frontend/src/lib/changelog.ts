@@ -11,6 +11,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.60.0",
+    date: "2026-12-15",
+    changes: [
+      "Print settings stick: forms save only what you changed and keep unsaved edits when the page reloads, so a save can no longer put back older values.",
+    ],
+  },
+  {
     version: "0.59.0",
     date: "2026-12-15",
     changes: [
