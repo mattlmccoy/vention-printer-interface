@@ -3,6 +3,14 @@
 Notable changes to the Vention Printer Interface. Versions follow semantic versioning; each entry
 corresponds to a tagged merge to `main`.
 
+## v0.64.0 — 2026-12-15
+
+### Fixed
+- **A paper print (the placement ruler, paper tests) sends the printhead home after a Meteor
+  fault.** A Meteor failure (e.g. the page never reported Printed) stopped the print with the head
+  left out over the bed. Paper prints move only the printhead, so it now goes home. Motion faults
+  (e-stop, limits) still stop dead, and powder prints are unchanged.
+
 ## v0.63.0 — 2026-12-15
 
 ### Fixed

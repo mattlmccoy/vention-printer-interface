@@ -30,6 +30,7 @@ from vention_printer_interface.control.controller import Controller, ControllerS
 from vention_printer_interface.control.print_settings import (
     METEOR_STEP_KINDS,
     PART,
+    PRINTHEAD,
     PrintSettings,
     Step,
     compile_print,
@@ -232,6 +233,18 @@ class PrintController:
             self._finished_at = self._clock()
         self._emit("print_fault", {"reason": reason})
 
+    def _home_printhead_after_paper_fault(self) -> None:
+        """A paper print (placement ruler, paper tests) moves only the printhead, so after a
+        Meteor failure — a bookkeeping fault, not a motion one — send the head home instead of
+        leaving it out over the bed (lab 2026-12-15). Motion faults still stop dead."""
+        plan = self.plan
+        if plan is None or not plan.paper_mode:
+            return
+        try:
+            self._c.move_absolute(PRINTHEAD, float(plan.printhead_home_mm))
+        except Exception as exc:  # noqa: BLE001 - best effort; the fault stands either way
+            log.warning("couldn't send the printhead home after the fault: %s", exc)
+
     def _stop_safe(self) -> None:
         for fn in (self._c.stop_all, self._c.heater_off):
             try:
@@ -350,6 +363,7 @@ class PrintController:
             )
             self._finished_at = now
             self._stop_safe()
+            self._home_printhead_after_paper_fault()
             return ("print_fault", {"reason": self.reason})
         data: dict[str, Any] = {"kind": step.kind, "layer": step.layer, "step": step.index}
         if step.print_layer is not None:
