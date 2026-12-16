@@ -1,4 +1,4 @@
-import { useEffect, useState, type MouseEvent as ReactMouseEvent } from "react";
+import { memo, useEffect, useMemo, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { Board } from "../Board.tsx";
 import { EditBar, EditPageButton, useEditPage } from "../EditPage.tsx";
 import { api, type RunMeta } from "../../lib/api.ts";
@@ -11,6 +11,7 @@ import {
   layerAccuracySummary,
   motionSeries,
   parseLayerAccuracy,
+  thinSeries,
   type LayerAccuracy,
   type Metric,
 } from "../../lib/motion.ts";
@@ -78,7 +79,7 @@ const METRIC_UNIT: Record<Metric, string> = { pos: "mm", vel: "mm/s", accel: "mm
 const METRIC_LABEL: Record<Metric, string> = { pos: "position", vel: "velocity", accel: "acceleration" };
 
 /** One axis's metric over time (its own y-scale), for the stacked small-multiples. */
-function AxisPanel({ series, tMax, label, color, unit }: { series: { t: number; v: number }[]; tMax: number; label: string; color: string; unit: string }) {
+const AxisPanel = memo(function AxisPanel({ series, tMax, label, color, unit }: { series: { t: number; v: number }[]; tMax: number; label: string; color: string; unit: string }) {
   const [hi2, setHi2] = useState<number | null>(null);
   const W = 560, H = 82, padL = 54, padR = 10, padB = 4, padT = 6, plotH = H - padT - padB, plotW = W - padL - padR;
   const vs = series.map((p) => p.v);
@@ -116,7 +117,7 @@ function AxisPanel({ series, tMax, label, color, unit }: { series: { t: number; 
       <text x={padL - 30} y={padT + plotH / 2} fontSize="8.5" fill="var(--faint)" textAnchor="middle" fontFamily={PLOT_FONT} transform={`rotate(-90 ${padL - 30} ${padT + plotH / 2})`}>{unit}</text>
     </svg>
   );
-}
+});
 
 /** layer_accuracy.csv → per-layer ACTUAL build-piston thickness as bars, each against its own
  *  commanded target (a solid tick across the bar) with the tolerance shown as an error-bar whisker
@@ -226,8 +227,8 @@ function CumulativeHeightChart({ rows }: { rows: LayerAccuracy[] }) {
 
 /** Activity timeline: a lane per axis, filled where the axis is actually moving (|v| > threshold).
  *  The gaps are dead time between commands — the inter-step latency, made visible. (Approach G.) */
-function ActivityTimeline({ csv, axisList }: { csv: string; axisList: readonly { axis: number; label: string; token: string }[] }) {
-  const series = axisList.map((a) => ({ ...a, s: motionSeries(csv, "vel", a.axis) })).filter((a) => a.s.length >= 2);
+type ActivityLane = { axis: number; label: string; token: string; s: { t: number; v: number }[] };
+const ActivityTimeline = memo(function ActivityTimeline({ series }: { series: ActivityLane[] }) {
   if (series.length === 0) return null;
   const tMax = Math.max(1, ...series.map((a) => a.s[a.s.length - 1].t));
   const W = 560, laneH = 26, l = 62, r = 12, t = 6, b = 22, TH = 0.5;
@@ -259,7 +260,7 @@ function ActivityTimeline({ csv, axisList }: { csv: string; axisList: readonly {
       <text x={W - r} y={H - b + 16} fontSize="9" fill="var(--muted)" textAnchor="end" fontFamily={PLOT_FONT}>time (s) — gaps = idle between commands</text>
     </svg>
   );
-}
+});
 
 export function RunsView({ status, gates, call, base }: { status: StatusPayload | null; gates: Gates; call: Call; base: string }) {
   const ep = useEditPage("runs");
@@ -271,6 +272,15 @@ export function RunsView({ status, gates, call, base }: { status: StatusPayload 
   const [runEvents, setRunEvents] = useState<EventItem[]>([]);
   const [metric, setMetric] = useState<Metric>("vel");
   const [axes, setAxes] = useState<number[]>([1, 2, 3, 4]); // all axes stacked by default
+  // Parse the motion log once per run / metric / axis choice, never on a status redraw (a 1 h print
+  // re-parsed 8x per redraw froze the lab PC, 2026-12-16); charts draw a thinned series.
+  const motionPanels = useMemo(() => AXES.filter((a) => axes.includes(a.axis))
+    .map((a) => ({ meta: a, s: thinSeries(motionSeries(motionCsv, metric, a.axis), 1200) }))
+    .filter((p) => p.s.length >= 2), [motionCsv, metric, axes]);
+  const activityLanes = useMemo(() => AXES.filter((a) => axes.includes(a.axis))
+    .map((a) => ({ ...a, s: motionSeries(motionCsv, "vel", a.axis) }))
+    .filter((a) => a.s.length >= 2), [motionCsv, axes]);
+  const nativeSpeed = useMemo(() => hasNativeSpeed(motionCsv), [motionCsv]);
   const [tolUm, setTolUm] = useState("100"); // build-piston tolerance band (µm); floored at the 0.1 mm readout
   const [name, setName] = useState("");
   const [notes, setNotes] = useState("");
@@ -522,7 +532,7 @@ export function RunsView({ status, gates, call, base }: { status: StatusPayload 
             ) : null,
             motion: selRun ? (
               <div className="card">
-                <h3>motion profiles — per axis{hasNativeSpeed(motionCsv) ? <span className="hint" style={{ textTransform: "none", letterSpacing: 0, fontWeight: 400 }}>velocity = native measured speed</span> : null}</h3>
+                <h3>motion profiles — per axis{nativeSpeed ? <span className="hint" style={{ textTransform: "none", letterSpacing: 0, fontWeight: 400 }}>velocity = native measured speed</span> : null}</h3>
                 <div className="chart-controls">
                   <span className="seg">{(["pos", "vel", "accel"] as Metric[]).map((m) => <button key={m} type="button" className={metric === m ? "on" : ""} onClick={() => setMetric(m)}>{METRIC_LABEL[m]}</button>)}</span>
                   <span className="chart-axes">{AXES.map((a) => {
@@ -534,9 +544,7 @@ export function RunsView({ status, gates, call, base }: { status: StatusPayload 
                   })}</span>
                 </div>
                 {(() => {
-                  const panels = AXES.filter((a) => axes.includes(a.axis))
-                    .map((a) => ({ meta: a, s: motionSeries(motionCsv, metric, a.axis) }))
-                    .filter((p) => p.s.length >= 2);
+                  const panels = motionPanels;
                   if (panels.length === 0) return <div className="chart-empty">no motion profile for this run (or no axis selected)</div>;
                   const tMax = Math.max(1, ...panels.map((p) => p.s[p.s.length - 1].t));
                   return (
@@ -547,7 +555,7 @@ export function RunsView({ status, gates, call, base }: { status: StatusPayload 
                   );
                 })()}
                 <div className="hint" style={{ margin: "16px 0 6px", textTransform: "none", letterSpacing: 0, borderTop: "1px solid var(--line)", paddingTop: 12 }}>activity timeline — filled where the axis is moving; the gaps are idle time between commands</div>
-                <ActivityTimeline csv={motionCsv} axisList={AXES.filter((a) => axes.includes(a.axis))} />
+                <ActivityTimeline series={activityLanes} />
               </div>
             ) : null,
             encoder: selRun ? <EncoderReportCard run={sel} /> : null,

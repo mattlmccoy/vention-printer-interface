@@ -114,3 +114,25 @@ export function layerAccuracySummary(rows: LayerAccuracy[]): AccuracySummary {
   });
   return { n: scored.length, meanAbsDevMm: mean, maxAbsDevMm: maxAbs, maxLayer };
 }
+
+/** At most ``max`` points for drawing: the first and last sample plus, per time bucket, its lowest
+ *  and highest sample in time order, so short spikes survive. Short series come back unchanged. */
+export function thinSeries<P extends { t: number; v: number }>(s: P[], max: number): P[] {
+  if (s.length <= max) return s;
+  const inner = s.length - 2;
+  const buckets = Math.max(1, Math.floor((max - 2) / 2));
+  const size = Math.ceil(inner / buckets);
+  const out: P[] = [s[0]];
+  for (let start = 1; start <= inner; start += size) {
+    const end = Math.min(inner + 1, start + size);
+    let lo = start, hi = start;
+    for (let i = start; i < end; i++) {
+      if (s[i].v < s[lo].v) lo = i;
+      if (s[i].v > s[hi].v) hi = i;
+    }
+    if (lo === hi) out.push(s[lo]);
+    else out.push(s[Math.min(lo, hi)], s[Math.max(lo, hi)]);
+  }
+  out.push(s[s.length - 1]);
+  return out;
+}
