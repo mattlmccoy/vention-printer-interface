@@ -16,7 +16,7 @@ export const CHANGELOG: Release[] = [
     changes: [
       "The console is now called RFAM Printerface (title bar, browser tab, RFAM Suite card). Commands, URL and settings are unchanged.",
       "NOZZLE MAINTENANCE works with no print running too: heater off, printhead to the maintenance position (Print settings › printhead). DONE brings the head back to where it was. A print can't start while the head is parked.",
-      "Jet & clean window: a NOZZLE MAINTENANCE / DONE button and the idle auto-spit switch (every N s, count per nozzle) at the bottom.",
+      "Jet & clean window: a collapsible 'Maintenance & auto-spit' section (NOZZLE MAINTENANCE and the idle auto-spit switch), closed by default and remembered. While the head is parked, DONE stays visible even when it's collapsed.",
     ],
   },
   {

@@ -40,3 +40,15 @@ test("the window remembers floating vs docked in the sidebar (default floating)"
   m.set("vpi.jetPanel.mode", "junk");
   assert.equal(loadJetMode(store), "float");
 });
+
+test("the extras (maintenance, auto-spit) start collapsed and remember being opened", async () => {
+  const { loadMoreOpen, saveMoreOpen } = await import("./jet_panel.ts");
+  const m = new Map<string, string>();
+  const store = { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => { m.set(k, v); } };
+  assert.equal(loadMoreOpen(store), false);
+  saveMoreOpen(store, true);
+  assert.equal(loadMoreOpen(store), true);
+  saveMoreOpen(store, false);
+  assert.equal(loadMoreOpen(store), false);
+  assert.equal(loadMoreOpen(null), false);
+});

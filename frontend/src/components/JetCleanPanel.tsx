@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { api, type MeteorTelemetry } from "../lib/api.ts";
 import type { StatusPayload } from "../lib/telemetry.ts";
-import { jetPanelState, placePanel } from "../lib/jet_panel.ts";
+import { jetPanelState, loadMoreOpen, placePanel, saveMoreOpen } from "../lib/jet_panel.ts";
 import { loadQuickDefaults, rememberTyped, saveQuickDefaults } from "../lib/quick_actions.ts";
 import { maintenanceView } from "../lib/maintenance.ts";
 import { AutoSpitRow } from "./meteor/AutoSpitRow.tsx";
@@ -32,6 +32,7 @@ export function JetCleanPanel({ status, onClose, docked = false, onToggleDock }:
   const [tel, setTel] = useState<MeteorTelemetry | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [more, setMore] = useState(() => loadMoreOpen(store));
   const [pos, setPos] = useState(() => placePanel(loadPos(), SIZE, { w: window.innerWidth, h: window.innerHeight }));
   const drag = useRef<{ dx: number; dy: number } | null>(null);
 
@@ -109,10 +110,10 @@ export function JetCleanPanel({ status, onClose, docked = false, onToggleDock }:
         : { position: "fixed", left: pos.x, top: pos.y, width: SIZE.w, zIndex: 900, background: "var(--panel)",
           border: "1px solid var(--line-strong)", borderRadius: "var(--radius)", boxShadow: "var(--shadow)", padding: 14 }}>
       <div onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp}
-        style={{ display: "flex", alignItems: "center", justifyContent: "space-between", cursor: docked ? "default" : "move", margin: "-4px 0 10px", userSelect: "none" }}
+        style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, cursor: docked ? "default" : "move", margin: "-4px 0 10px", userSelect: "none" }}
         title={docked ? undefined : "drag to move · snaps to the right edge"}>
         <b style={{ font: "600 12px var(--font-mono)", letterSpacing: ".09em", textTransform: "uppercase", whiteSpace: "nowrap" }}>Jet &amp; clean</b>
-        <span className="row" style={{ gap: 8, alignItems: "center" }}>
+        <span className="row" style={{ gap: 6, alignItems: "center", flexWrap: "nowrap", flexShrink: 0, whiteSpace: "nowrap" }}>
           <span className="muted mono" style={{ fontSize: 12 }}>head {tel?.printhead_mm != null ? `${tel.printhead_mm.toFixed(1)} mm` : "—"}</span>
           {onToggleDock && <button className="small" aria-label={docked ? "float jet and clean" : "dock jet and clean in the sidebar"}
             title={docked ? "Float it over the console" : "Put it in the right sidebar"} onClick={onToggleDock}>{docked ? "⇱" : "⇥"}</button>}
@@ -140,12 +141,22 @@ export function JetCleanPanel({ status, onClose, docked = false, onToggleDock }:
         <button className="cta" style={big} disabled={!st.cleanOk || !cleanInputsOk || busy} onClick={startClean}>CLEAN</button>
       )}
 
-      <div style={{ height: 1, background: "var(--line)", margin: "14px 0" }} />
+      <div style={{ height: 1, background: "var(--line)", margin: "14px 0 8px" }} />
+      {/* parked: the way out stays on screen even with the extras collapsed */}
       {mv?.banner && <div className="hint" data-testid="jet-maintenance" style={{ margin: "0 0 8px" }}>{mv.banner}</div>}
-      {mv?.button && <button className="cta" style={{ width: "100%" }} disabled={busy}
-        title="Heater off, printhead to the maintenance position (during a print: after the pass in flight)" onClick={park}>NOZZLE MAINTENANCE</button>}
-      {mv?.done && <button className="cta primary" style={{ width: "100%" }} disabled={busy} onClick={unpark}>DONE — HEAD BACK</button>}
-      <div style={{ marginTop: 12 }}><AutoSpitRow /></div>
+      {mv?.done && <button className="cta primary" style={{ width: "100%", marginBottom: 8 }} disabled={busy} onClick={unpark}>DONE — HEAD BACK</button>}
+      <button className="small" aria-expanded={more} data-testid="jet-more"
+        style={{ width: "100%", display: "flex", justifyContent: "space-between", background: "transparent", border: "none", padding: "4px 0", cursor: "pointer" }}
+        onClick={() => { setMore(!more); saveMoreOpen(store, !more); }}>
+        <span>Maintenance &amp; auto-spit</span><span aria-hidden>{more ? "▾" : "▸"}</span>
+      </button>
+      {more && (
+        <div style={{ marginTop: 8 }}>
+          {mv?.button && <button className="cta" style={{ width: "100%" }} disabled={busy}
+            title="Heater off, printhead to the maintenance position (during a print: after the pass in flight)" onClick={park}>NOZZLE MAINTENANCE</button>}
+          <div style={{ marginTop: 12 }}><AutoSpitRow /></div>
+        </div>
+      )}
 
       {st.why && <div className="hint" style={{ marginTop: 10, color: "var(--warn)" }}>{st.why}</div>}
       {msg && <div className={msg.ok ? "hint" : "errline"} style={{ marginTop: 10 }}>{msg.text}</div>}

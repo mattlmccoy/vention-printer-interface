@@ -11,8 +11,10 @@ corresponds to a tagged merge to `main`.
   position from the saved print settings. **DONE** returns the head to where it was. Starting a
   print or a park macro is refused while the head is parked. During a print it works as before
   (RESUME ends it). API: `POST /api/print/maintenance/end`.
-- Jet & clean window: the maintenance button and the idle auto-spit switch (every N s, count per
-  nozzle; spits only while the head is stopped over the spittoon and no print runs).
+- Jet & clean window: a collapsible "Maintenance & auto-spit" section (closed by default, remembered)
+  with the maintenance button and the idle auto-spit switch (every N s, count per nozzle; spits
+  only while the head is stopped over the spittoon and no print runs). While the head is parked
+  for maintenance, the banner and DONE stay visible even with the section collapsed.
 
 ### Changed
 - Renamed in the UI to **RFAM Printerface**: browser title, top bar, offline page, installed-app
