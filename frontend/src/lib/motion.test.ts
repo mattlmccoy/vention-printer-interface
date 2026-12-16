@@ -65,3 +65,19 @@ test("layerAccuracySummary is empty (not zero) when nothing is scorable", () => 
   assert.equal(s.meanAbsDevMm, null);
   assert.equal(s.maxLayer, null);
 });
+
+// Runs page slow on the lab PC (Matt 2026-12-16): a 1 h print has ~36k samples per axis; drawing
+// them all (and re-parsing on every redraw) froze the console. Charts draw a thinned series.
+test("thinSeries caps the points but keeps the first, last and every bucket's extremes", async () => {
+  const { thinSeries } = await import("./motion.ts");
+  const s = Array.from({ length: 36000 }, (_, i) => ({ t: i / 10, v: Math.sin(i / 50) }));
+  s[12345] = { t: s[12345].t, v: 9 }; // a one-sample spike must survive
+  const out = thinSeries(s, 1200);
+  assert.ok(out.length <= 1200, `got ${out.length}`);
+  assert.deepEqual(out[0], s[0]);
+  assert.deepEqual(out[out.length - 1], s[s.length - 1]);
+  assert.ok(out.some((p) => p.v === 9));
+  assert.ok(out.every((p, i) => i === 0 || p.t >= out[i - 1].t)); // still in time order
+  const small = s.slice(0, 500);
+  assert.equal(thinSeries(small, 1200), small); // short series untouched
+});

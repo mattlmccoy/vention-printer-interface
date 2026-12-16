@@ -11,6 +11,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.73.1",
+    date: "2026-12-16",
+    changes: [
+      "Fixed: the Runs page froze the whole console for long prints (the selected run's motion log was re-read on every screen update). It now reads it once and draws a thinned chart that keeps the peaks.",
+    ],
+  },
+  {
     version: "0.73.0",
     date: "2026-12-16",
     changes: [

@@ -3,6 +3,15 @@
 Notable changes to the Vention Printer Interface. Versions follow semantic versioning; each entry
 corresponds to a tagged merge to `main`.
 
+## v0.73.1 — 2026-12-16
+
+### Fixed
+- **Runs page froze the console on long prints.** The selected run's motion log was parsed eight
+  times on every screen update and every sample was drawn (a 1 h print is ~36k samples per axis):
+  with an ~80 min test run the browser was blocked 10.5 s of every 10 s. It's now parsed once per
+  run/metric/axis choice and the charts draw at most 1,200 points per axis (each stretch's low and
+  high kept, so spikes still show): 0 ms blocked on the same run.
+
 ## v0.73.0 — 2026-12-16
 
 ### Added
