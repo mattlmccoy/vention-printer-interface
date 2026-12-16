@@ -44,6 +44,13 @@
       "label": "Meteor path map",
       "env": "VPI_METEOR_PATH_MAP",
       "help": "SRC=DST, when queuing prints on a Meteor PC from another computer."
+    },
+    {
+      "key": "VPI_RELAY_LINK",
+      "label": "Relay to the lab PC",
+      "env": "VPI_RELAY_LINK",
+      "kind": "file",
+      "help": "On any computer other than the lab PC: pick the lab's 'VPI remote link.html' in Dropbox. This computer's console then drives the lab PC (Meteor included) through its remote access, using the passcode saved with vpi-serve --save-passcode. Leave empty on the lab PC."
     }
   ],
   "busy": [

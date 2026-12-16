@@ -28,3 +28,15 @@ export function placePanel(at: { x: number; y: number }, size: { w: number; h: n
   if (at.x >= right - SNAP_PX) return { x: right, y, snapped: true };
   return { x: Math.max(0, at.x), y, snapped: false };
 }
+
+export type JetMode = "float" | "dock";
+type Store = Pick<Storage, "getItem" | "setItem"> | null;
+const MODE_KEY = "vpi.jetPanel.mode";
+
+export function loadJetMode(store: Store): JetMode {
+  return store?.getItem(MODE_KEY) === "dock" ? "dock" : "float";
+}
+
+export function saveJetMode(store: Store, mode: JetMode): void {
+  try { store?.setItem(MODE_KEY, mode); } catch { /* private mode */ }
+}

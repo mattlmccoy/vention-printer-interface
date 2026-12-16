@@ -4,7 +4,7 @@ import { cleanFires, spitDurationS, spitMode, type HeadTarget } from "../../lib/
 import type { StatusPayload } from "../../lib/telemetry.ts";
 import { ConfirmButton, Field, NumIn, Result, useAction } from "./ui.tsx";
 import { AutoSpitRow } from "./AutoSpitRow.tsx";
-import { saveQuickDefaults } from "../../lib/quick_actions.ts";
+import { loadQuickDefaults, saveQuickDefaults } from "../../lib/quick_actions.ts";
 
 const quickStore = typeof localStorage === "undefined" ? null : localStorage;
 
@@ -18,11 +18,12 @@ export function NozzleControls({ status, tel, targets, compact = false, onChange
   compact?: boolean; onChanged?: () => void;
 }) {
   const [targetIdx, setTargetIdx] = useState(0);
-  const [count, setCount] = useState<number | null>(200);
+  const remembered = loadQuickDefaults(quickStore); // shared with the Jet & clean window
+  const [count, setCount] = useState<number | null>(remembered.spitCount);
   const [spitHz, setSpitHz] = useState<number | null>(null);
   const [park, setPark] = useState(true);
   const [byEye, setByEye] = useState(false);
-  const [cleanS, setCleanS] = useState<number | null>(5);
+  const [cleanS, setCleanS] = useState<number | null>(remembered.cleanS);
   const [cleanHz, setCleanHz] = useState<number | null>(null);
   const [res, run] = useAction();
 
@@ -125,7 +126,7 @@ export function NozzleControls({ status, tel, targets, compact = false, onChange
       <div className={compact ? "" : "mtr-sect"}>
         {!compact && <div className="t">Spit <span>fire every nozzle a set number of times</span></div>}
         <div className="mtr-fields">
-          <Field label="Spits per nozzle"><NumIn value={count} onChange={setCount} min={1} max={65535} /></Field>
+          <Field label="Spits per nozzle"><NumIn value={count} onChange={(v) => { setCount(v); if (v != null) saveQuickDefaults(quickStore, { spitCount: v }); }} min={1} max={65535} /></Field>
           {!compact && <Field label="Frequency (Hz)" title="Blank = the current spit/tickle frequency"><NumIn value={spitHz} onChange={setSpitHz} min={82} max={100000} placeholder={String(baseHz)} /></Field>}
           <div className="mtr-calc">≈ {(spitDurationS(count ?? 0, spitHz ?? baseHz) * 1000).toFixed(0)} ms</div>
           <ConfirmButton tone="primary" label={spitLabel} confirm={spitConfirm} yes="Spit"
@@ -148,7 +149,7 @@ export function NozzleControls({ status, tel, targets, compact = false, onChange
             </>
           ) : (
             <div className="mtr-fields">
-              <Field label="Time (s)"><NumIn value={cleanS} onChange={setCleanS} min={0.1} max={120} step={0.5} /></Field>
+              <Field label="Time (s)"><NumIn value={cleanS} onChange={(v) => { setCleanS(v); if (v != null) saveQuickDefaults(quickStore, { cleanS: v }); }} min={0.1} max={120} step={0.5} /></Field>
               <Field label="Frequency (Hz)" title="Blank = the current spit/tickle frequency"><NumIn value={cleanHz} onChange={setCleanHz} min={82} max={100000} placeholder={String(baseHz)} /></Field>
               <div className="mtr-calc">= {fmtInt(cleanFires(cleanS ?? 0, effCleanHz))} fires per nozzle</div>
               <ConfirmButton tone="primary" label={parking ? "Park & clean" : "Start clean"}

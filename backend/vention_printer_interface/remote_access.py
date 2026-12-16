@@ -365,8 +365,10 @@ class Tunnel:
                 proc.wait(timeout=5)
             except subprocess.TimeoutExpired:
                 proc.kill()
+        had_tunnel = proc is not None or self.url is not None
         self.state, self.url = "stopped", None
-        self._notify(None)
+        if had_tunnel:  # never overwrite a link this computer didn't publish (e.g. the lab PC's)
+            self._notify(None)
 
     def status(self) -> dict[str, Any]:
         return {"state": self.state, "url": self.url, "error": self.error,

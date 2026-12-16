@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } f
 import { api, type MeteorTelemetry } from "../lib/api.ts";
 import type { StatusPayload } from "../lib/telemetry.ts";
 import { jetPanelState, placePanel } from "../lib/jet_panel.ts";
-import { loadQuickDefaults, saveQuickDefaults } from "../lib/quick_actions.ts";
+import { loadQuickDefaults, rememberTyped, saveQuickDefaults } from "../lib/quick_actions.ts";
 
 const store = typeof localStorage === "undefined" ? null : localStorage;
 const POS_KEY = "vpi.jetPanel.pos";
@@ -20,7 +20,9 @@ function loadPos(): { x: number; y: number } {
  *  right edge it snaps there. JET fires N spits per nozzle, CLEAN spits continuously for T s at
  *  F Hz, wherever the head is stopped: no spittoon check and no confirm (the position is logged).
  *  Not while a print is printing; a paused print (or NOZZLE MAINTENANCE) is fine. */
-export function JetCleanPanel({ status, onClose }: { status: StatusPayload | null; onClose: () => void }) {
+export function JetCleanPanel({ status, onClose, docked = false, onToggleDock }: {
+  status: StatusPayload | null; onClose: () => void; docked?: boolean; onToggleDock?: () => void;
+}) {
   const q = loadQuickDefaults(store);
   const [count, setCount] = useState(String(q.spitCount));
   const [cleanS, setCleanS] = useState(String(q.cleanS));
@@ -45,7 +47,7 @@ export function JetCleanPanel({ status, onClose }: { status: StatusPayload | nul
   }, []);
 
   const onDown = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if ((e.target as HTMLElement).closest("button")) return;
+    if (docked || (e.target as HTMLElement).closest("button")) return;
     drag.current = { dx: e.clientX - pos.x, dy: e.clientY - pos.y };
     e.currentTarget.setPointerCapture(e.pointerId);
   };
@@ -96,29 +98,33 @@ export function JetCleanPanel({ status, onClose }: { status: StatusPayload | nul
   const field = { display: "grid", gridTemplateColumns: "1fr 96px", alignItems: "center", gap: 8, margin: "0 0 8px" } as const;
   const big = { width: "100%", height: 56, fontSize: 20, letterSpacing: ".12em" } as const;
   return (
-    <div data-testid="jet-panel" role="dialog" aria-label="Jet and clean"
-      style={{ position: "fixed", left: pos.x, top: pos.y, width: SIZE.w, zIndex: 900, background: "var(--panel)",
-        border: "1px solid var(--line-strong)", borderRadius: "var(--radius)", boxShadow: "var(--shadow)", padding: 14 }}>
+    <div data-testid="jet-panel" role={docked ? "region" : "dialog"} aria-label="Jet and clean"
+      style={docked
+        ? { margin: "12px 0", background: "var(--panel)", border: "1px solid var(--line)", borderRadius: "var(--radius)", padding: 12 }
+        : { position: "fixed", left: pos.x, top: pos.y, width: SIZE.w, zIndex: 900, background: "var(--panel)",
+          border: "1px solid var(--line-strong)", borderRadius: "var(--radius)", boxShadow: "var(--shadow)", padding: 14 }}>
       <div onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp}
-        style={{ display: "flex", alignItems: "center", justifyContent: "space-between", cursor: "move", margin: "-4px 0 10px", userSelect: "none" }}
-        title="drag to move · snaps to the right edge">
+        style={{ display: "flex", alignItems: "center", justifyContent: "space-between", cursor: docked ? "default" : "move", margin: "-4px 0 10px", userSelect: "none" }}
+        title={docked ? undefined : "drag to move · snaps to the right edge"}>
         <b style={{ font: "600 12px var(--font-mono)", letterSpacing: ".09em", textTransform: "uppercase" }}>Jet &amp; clean</b>
         <span className="row" style={{ gap: 8, alignItems: "center" }}>
           <span className="muted mono" style={{ fontSize: 12 }}>head {tel?.printhead_mm != null ? `${tel.printhead_mm.toFixed(1)} mm` : "—"}</span>
+          {onToggleDock && <button className="small" aria-label={docked ? "float jet and clean" : "dock jet and clean in the sidebar"}
+            title={docked ? "Float it over the console" : "Put it in the right sidebar"} onClick={onToggleDock}>{docked ? "⇱" : "⇥"}</button>}
           <button className="small" aria-label="close jet and clean" onClick={onClose}>✕</button>
         </span>
       </div>
 
       <label style={field}><span>Jet count (per nozzle)</span>
-        <input type="number" min={1} max={65535} value={count} onChange={(e) => setCount(e.target.value)} /></label>
+        <input type="number" min={1} max={65535} value={count} onChange={(e) => { setCount(e.target.value); rememberTyped(store, "spitCount", e.target.value); }} /></label>
       <button className="cta" style={big} disabled={!st.jetOk || !countOk || busy} onClick={jet}>JET</button>
 
       <div style={{ height: 1, background: "var(--line)", margin: "14px 0" }} />
 
       <label style={field}><span>Clean time (s)</span>
-        <input type="number" min={0.1} max={120} step={0.5} value={cleanS} disabled={cleaning} onChange={(e) => setCleanS(e.target.value)} /></label>
+        <input type="number" min={0.1} max={120} step={0.5} value={cleanS} disabled={cleaning} onChange={(e) => { setCleanS(e.target.value); rememberTyped(store, "cleanS", e.target.value); }} /></label>
       <label style={field}><span>Clean frequency (Hz)</span>
-        <input type="number" min={82} max={100000} value={cleanHz} disabled={cleaning} onChange={(e) => setCleanHz(e.target.value)} /></label>
+        <input type="number" min={82} max={100000} value={cleanHz} disabled={cleaning} onChange={(e) => { setCleanHz(e.target.value); rememberTyped(store, "cleanHz", e.target.value); }} /></label>
       {cleaning && clean ? (
         <>
           <button className="cta" style={{ ...big, background: "var(--err-btn)" }} disabled={busy} onClick={cancel}>STOP CLEAN</button>

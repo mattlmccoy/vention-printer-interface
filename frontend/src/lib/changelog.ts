@@ -11,6 +11,16 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.72.0",
+    date: "2026-12-15",
+    changes: [
+      "Jet & clean can sit in the right sidebar (⇥ in its title; ⇱ floats it again), and its jet count, clean time and frequency are remembered as you type. The Meteor tab's spit & clean card shares those values.",
+      "Print › Nozzle spitting card laid out as one setting per line, units next to each box.",
+      "RFAM Suite: new 'Relay to the lab PC' setting. Pick the lab's 'VPI remote link.html' and this computer's console drives the lab PC (Meteor included) through its remote access.",
+      "Fixed: an operator that never ran remote access wrote 'Remote access to the lab PC is off' into its link file when it stopped.",
+    ],
+  },
+  {
     version: "0.71.0",
     date: "2026-12-15",
     changes: [

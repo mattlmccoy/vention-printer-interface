@@ -74,3 +74,9 @@ export function quickExtras(i: { connected: boolean; controllable: boolean; prin
 export function quickButtonDisabled(id: string, editing: boolean, reason: string | null): boolean {
   return reason != null || (editing && id !== "stop");
 }
+
+/** Remember a value as it is typed (blank or non-numeric input is ignored until it parses). */
+export function rememberTyped(store: Store, field: keyof QuickDefaults, raw: string): void {
+  const v = raw.trim() === "" ? NaN : Number(raw);
+  if (Number.isFinite(v)) saveQuickDefaults(store, { [field]: v });
+}

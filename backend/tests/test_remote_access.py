@@ -261,3 +261,16 @@ def test_config_persists_without_the_passcode(tmp_path: Path) -> None:
     again = RemoteAccess(tmp_path, 8020)
     assert check_passcode(again.cfg, PASS)
 
+
+
+def test_shutdown_without_a_tunnel_leaves_the_link_file_alone(
+    tmp_path: Path, remote: RemoteAccess
+) -> None:
+    # Lab 2026-12-15: a Mac operator that never ran a tunnel wrote "Remote access to the lab PC is
+    # off" on shutdown; pointed at the shared folder, that would clobber the lab PC's live link.
+    (tmp_path / LINK_FILE).write_text("the lab PC's live link")
+    app = create_app(backend="none", experiments_root=tmp_path, poll_interval_s=0.05,
+                     remote_access=remote)
+    with TestClient(app):
+        pass
+    assert (tmp_path / LINK_FILE).read_text() == "the lab PC's live link"

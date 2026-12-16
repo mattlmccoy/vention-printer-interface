@@ -3,6 +3,26 @@
 Notable changes to the Vention Printer Interface. Versions follow semantic versioning; each entry
 corresponds to a tagged merge to `main`.
 
+## v0.72.0 — 2026-12-15
+
+### Added
+- **Jet & clean in the sidebar.** The window's ⇥ button docks it in the right sidebar (machine
+  monitor), ⇱ floats it again; the choice is remembered.
+- **RFAM Suite "Relay to the lab PC" setting** (`VPI_RELAY_LINK`, a file). On any computer other
+  than the lab PC, pick the lab's `VPI remote link.html` in Dropbox: that computer's operator
+  then forwards everything to the lab PC through its remote access (logging in with the passcode
+  saved by `vpi-serve --save-passcode`), so its console drives the lab printer and Meteor.
+
+### Changed
+- Jet & clean values (jet count, clean time, frequency) are saved as you type, so closing the
+  window keeps them; the Meteor tab's spit & clean card starts from and saves the same values.
+- Print › Nozzle spitting: one setting per line (label, box, unit), section headings for
+  "Prime before a pass" and "Keep wet between layers", notes on their own line.
+
+### Fixed
+- An operator that never ran a remote-access tunnel no longer writes "Remote access to the lab
+  PC is off" into its link file when it shuts down (it could overwrite the lab PC's live link).
+
 ## v0.71.0 — 2026-12-15
 
 ### Added

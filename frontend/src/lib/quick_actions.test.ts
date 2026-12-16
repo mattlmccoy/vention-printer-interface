@@ -71,3 +71,16 @@ test("in Edit page only Stop motion stays clickable", () => {
     assert.equal(quickButtonDisabled(id, false, null), false, id);
   }
 });
+
+// Lab 2026-12-15: "the values in the jet tool need to be retained after closing" — saved as typed,
+// not only when JET/CLEAN is pressed.
+test("rememberTyped saves a typed number right away and ignores blanks / junk", async () => {
+  const { rememberTyped, loadQuickDefaults } = await import("./quick_actions.ts");
+  const m = new Map<string, string>();
+  const store = { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) };
+  rememberTyped(store, "spitCount", "1500");
+  rememberTyped(store, "cleanS", "12.5");
+  rememberTyped(store, "cleanHz", "");
+  rememberTyped(store, "cleanHz", "abc");
+  assert.deepEqual(loadQuickDefaults(store), { spitCount: 1500, cleanS: 12.5, cleanHz: 10000 });
+});
