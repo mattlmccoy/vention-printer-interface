@@ -207,7 +207,7 @@ export function App() {
     <ErrorBoundary>
       <div className="console">
         <header className="top">
-          <span className="wordmark">VENTION PRINTER INTERFACE<span className="sub">MachineMotion 2</span></span>
+          <span className="wordmark">RFAM PRINTERFACE<span className="sub">MachineMotion 2</span></span>
           <nav className="tabs">
             <div className="tabgroup build">
               <span className="tglabel">BUILD</span>

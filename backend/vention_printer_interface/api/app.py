@@ -340,7 +340,7 @@ def _console_pointer_page(reason: str, site_url: str | None) -> str:
             f'<a href="{html.escape(site_url)}">{html.escape(site_url)}</a></p>'
             if site_url else "<p>Build the console (frontend: npm run build) or use the site "
             "console.</p>")
-    return (f'<!doctype html><meta charset="utf-8"><title>Binder Jet console</title>{go}'
+    return (f'<!doctype html><meta charset="utf-8"><title>RFAM Printerface</title>{go}'
             '<body style="font:16px system-ui;margin:40px;max-width:640px">'
             "<h1 style=\"font-size:20px\">The console on this computer is out of date</h1>"
             f"<p>{html.escape(reason)}. It is not shown, so you never operate the printer "
@@ -2270,11 +2270,22 @@ def create_app(
     @app.post("/api/print/maintenance")
     def print_maintenance() -> dict[str, Any]:
         """Park the printhead for nozzle maintenance (after a pass in flight has printed)."""
+        saved = getattr(app.state, "print_settings", None)
         try:
-            printer().request_maintenance()
+            printer().request_maintenance(
+                float(getattr(saved, "maintenance_position_mm", 250.0)))
         except RuntimeError as exc:
             raise HTTPException(409, str(exc)) from exc
         ev("maintenance_requested", {})
+        return printer().snapshot()
+
+    @app.post("/api/print/maintenance/end")
+    def print_maintenance_end() -> dict[str, Any]:
+        """DONE for maintenance with no print running: the printhead back to where it was."""
+        try:
+            printer().end_maintenance()
+        except RuntimeError as exc:
+            raise HTTPException(409, str(exc)) from exc
         return printer().snapshot()
 
     @app.post("/api/print/resume")

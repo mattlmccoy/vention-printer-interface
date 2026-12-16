@@ -212,7 +212,7 @@ def safe_next(query: str) -> str:
 
 LOGIN_PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Binder Jet Console - remote login</title>
+<title>RFAM Printerface - remote login</title>
 <style>
 body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;
 background:#090d13;color:#dfe5ee;font:15px/1.5 system-ui,sans-serif}

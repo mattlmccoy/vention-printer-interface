@@ -422,3 +422,24 @@ test("the prime before a pass repeats spit_count prime_repeats times, spit_settl
   const win = steps.slice(0, trig).filter((s) => s.kind === "meteor_spit" || s.kind === "dwell").slice(-6).map((s) => [s.kind, s.value]);
   assert.deepEqual(win, [["meteor_spit", 800], ["dwell", 0.3], ["meteor_spit", 800], ["dwell", 0.3], ["meteor_spit", 800], ["dwell", 0.3]]);
 });
+
+// Matt 2026-12-16 (mirrors backend): with post-jet stills at an overhead pose, printed layer 1 also
+// stops at the capture position for a still of the precoated bed BEFORE its build drop and recoat.
+test("science print: a still of the precoated bed before printed layer 1's drop and recoat", () => {
+  const p = {
+    ...DEFAULT_PLAN,
+    thin_precoat: { ...DEFAULT_PLAN.thin_precoat, n_layers: 2 },
+    printing: { ...DEFAULT_PLAN.printing, n_layers: 3 },
+    postcoat: { ...DEFAULT_PLAN.postcoat, n_layers: 0 },
+    capture_stages: true, capture_stages_enabled: ["post_jet"], capture_recoater_mm: 462, capture_settle_s: 0.5,
+  };
+  const steps = compilePrint(p);
+  const first = steps.findIndex((s) => s.phase === "printing" && s.label === "layer_start");
+  const caps = steps.flatMap((s, i) => (s.label === "capture:post_jet" ? [i] : []));
+  assert.equal(caps.length, 4);
+  assert.ok(caps[0] < first);
+  assert.deepEqual([steps[caps[0] - 3].kind, steps[caps[0] - 3].axis, steps[caps[0] - 3].value], ["move_abs", 4, 462]);
+  assert.equal(steps[caps[0] + 1].kind, "await_capture");
+  // without an overhead pose (fixed camera) nothing changes
+  assert.equal(compilePrint({ ...p, capture_recoater_mm: 0 }).filter((s) => s.label === "capture:post_jet").length, 3);
+});

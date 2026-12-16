@@ -129,6 +129,8 @@ class PrintController:
         with self._lock:
             if self.state in (PrintState.RUNNING, PrintState.PAUSED):
                 raise RuntimeError("a print is already running")
+            if self.maintenance is not None:
+                raise RuntimeError("the printhead is parked for nozzle maintenance: press DONE")
             reasons = plan.validate(self._c.limits)
             if reasons:
                 raise RuntimeError("print settings invalid: " + "; ".join(reasons))
@@ -150,6 +152,8 @@ class PrintController:
         with self._lock:
             if self.state in (PrintState.RUNNING, PrintState.PAUSED):
                 raise RuntimeError("a print or macro is already running")
+            if self.maintenance is not None:
+                raise RuntimeError("the printhead is parked for nozzle maintenance: press DONE")
             if not steps:
                 raise RuntimeError("macro has no steps")
             self._c._require_armed()
@@ -172,34 +176,52 @@ class PrintController:
             if self.state == PrintState.RUNNING:
                 self._pause_requested = True
 
-    def request_maintenance(self) -> None:
+    def request_maintenance(self, idle_position_mm: float = 250.0) -> None:
         """Park the printhead for nozzle maintenance at the next safe point: after a jet pass
-        that's in flight has printed, at the end of the current step otherwise."""
-        enter = False
+        that's in flight has printed, at the end of the current step otherwise. With no print
+        running it parks now at ``idle_position_mm`` (the saved print settings' position)."""
         with self._lock:
             if self.maintenance is not None:
                 return
             if self.state == PrintState.RUNNING:
                 self._maint_requested = True
-            elif self.state == PrintState.PAUSED and not self._page_open:
-                enter = True
-            else:
-                raise RuntimeError("no print to pause for maintenance"
-                                   if self.state != PrintState.PAUSED
-                                   else "a page is armed; resume to let it print first")
-        if enter:
-            with self._lock:
+                return
+            if self.state == PrintState.PAUSED:
+                if self._page_open:
+                    raise RuntimeError("a page is armed; resume to let it print first")
                 event = self._enter_maintenance(self._c.snapshot())
-            self._emit(*event)
+            else:  # no print: park now; DONE (end_maintenance) brings the head back
+                self._c._require_armed()
+                event = self._enter_maintenance(self._c.snapshot(), idle_position_mm)
+        self._emit(*event)
 
-    def _enter_maintenance(self, snapshot: dict[str, Any]) -> tuple[str, dict[str, Any]]:
-        """Pause, heater off, printhead to the maintenance position (caller holds the lock)."""
+    def end_maintenance(self) -> None:
+        """DONE for maintenance with no print: the printhead back to where it was."""
+        with self._lock:
+            m = self.maintenance
+            if m is None:
+                return
+            if not m.get("idle"):
+                raise RuntimeError("this maintenance is part of a print: RESUME ends it")
+            self._c._require_armed()
+            if m.get("head_was_mm") is not None:
+                self._c.move_absolute(PRINTHEAD, float(m["head_was_mm"]))
+            self.maintenance = None
+        self._emit("maintenance_ended", {})
+
+    def _enter_maintenance(self, snapshot: dict[str, Any],
+                           idle_position_mm: float | None = None) -> tuple[str, dict[str, Any]]:
+        """Pause (a print), heater off, printhead to the maintenance position (caller holds the
+        lock). ``idle_position_mm`` set = no print running: nothing to pause."""
         tel = snapshot.get("telemetry") or {}
         was = (tel.get("positions") or {}).get(str(PRINTHEAD))
-        pos = float(self.plan.maintenance_position_mm) if self.plan is not None else 250.0
+        idle = idle_position_mm is not None
+        pos = (float(idle_position_mm) if idle_position_mm is not None
+               else float(self.plan.maintenance_position_mm) if self.plan is not None else 250.0)
         self._maint_requested = self._pause_requested = False
-        self.state = PrintState.PAUSED
-        self.maintenance = {"position_mm": pos,
+        if not idle:
+            self.state = PrintState.PAUSED
+        self.maintenance = {"position_mm": pos, "idle": idle,
                             "head_was_mm": float(was) if isinstance(was, int | float) else None}
         try:
             self._c.heater_off()  # hands near the head: never a hot lamp during maintenance

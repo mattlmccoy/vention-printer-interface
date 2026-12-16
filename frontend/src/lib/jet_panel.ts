@@ -40,3 +40,14 @@ export function loadJetMode(store: Store): JetMode {
 export function saveJetMode(store: Store, mode: JetMode): void {
   try { store?.setItem(MODE_KEY, mode); } catch { /* private mode */ }
 }
+
+const MORE_KEY = "vpi.jetPanel.more";
+
+/** The window's extras (maintenance, auto-spit) start collapsed; opening them is remembered. */
+export function loadMoreOpen(store: Store): boolean {
+  return store?.getItem(MORE_KEY) === "1";
+}
+
+export function saveMoreOpen(store: Store, open: boolean): void {
+  try { store?.setItem(MORE_KEY, open ? "1" : "0"); } catch { /* private mode */ }
+}

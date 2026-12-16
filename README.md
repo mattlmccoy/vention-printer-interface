@@ -1,4 +1,4 @@
-# Vention Printer Interface
+# RFAM Printerface
 
 Operator backend + (planned) browser UI for the **Vention MachineMotion 2** four-drive controller
 that runs the binder-jet printer (part piston, feed piston, printhead gantry, recoater gantry with
@@ -44,7 +44,7 @@ this checkout's version. It refuses while a print, macro, homing, recording or t
 NOT yet run against the physical controller.** Protocol layer, simulator, real HTTP+MQTT
 transport, supervisory controller (ARM gate, E-STOP, pure protection, heater watchdog), the V1.py
 print settings as a pausable step machine, run recorder with per-layer log, FastAPI + `/ws/telemetry`,
-three CLIs, sliced-job intake (Meteor RIP folders), and the **Binder Jet Console** UI (Print /
+three CLIs, sliced-job intake (Meteor RIP folders), and the **RFAM Printerface** UI (Print /
 Job / Control / Runs, draggable self-sized modules) are implemented and tested (181 backend tests,
 30 frontend tests). An independent review pass fixed several safety gaps (see `plan/task_plan.md`).
 The console was browser-verified against the simulator with real sliced jobs from the lab hot
@@ -69,7 +69,7 @@ cross-section with progress.
 | CLIs `vpi-serve`, `vpi-probe` (read-only), `vpi-monitor` | `backend/.../api/server.py`, `probe.py`, `monitor.py` | run against the simulator |
 | Park macros on the step machine (`load_cart`, `clear_bed`), event log, measured part height, duration estimate | `backend/.../control/{macros,events}.py`, `print_controller.py`, `api/app.py` | tested |
 | Sliced-job intake: Meteor RIP `job_info.json` folders + `_Page<N>_Clr1.tif` pages (real format captured), layer PNGs, job → print settings mapping | `backend/.../jobs/store.py`, `/api/jobs*` | tested with captured-shape fixtures; verified on real jobs |
-| Binder Jet Console: Print (current layer cross-section + progress, print card, machine), Job (pick a sliced job, preview any layer, powder stack, start), Control (jog pads, park macros, heater), Runs; draggable self-sized modules; connect takes control (read-only optional); E-STOP always on screen | `frontend/` (Vite + React + TS; FLIR design language, printer layout) | logic tested (`node --test`, 30); browser-verified with real jobs |
+| RFAM Printerface: Print (current layer cross-section + progress, print card, machine), Job (pick a sliced job, preview any layer, powder stack, start), Control (jog pads, park macros, heater), Runs; draggable self-sized modules; connect takes control (read-only optional); E-STOP always on screen | `frontend/` (Vite + React + TS; FLIR design language, printer layout) | logic tested (`node --test`, 30); browser-verified with real jobs |
 
 ## Remote access (from anywhere)
 

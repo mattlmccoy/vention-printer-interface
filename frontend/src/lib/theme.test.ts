@@ -76,7 +76,7 @@ test("every font url() referenced in theme.css exists under public/fonts as a re
 
 test("index.html sets the app title and links no external Google Fonts", () => {
   const html = readFileSync(indexHtmlPath, "utf8");
-  assert.match(html, /<title>Vention Printer Interface<\/title>/);
+  assert.match(html, /<title>RFAM Printerface<\/title>/);
   assert.doesNotMatch(html, /fonts\.googleapis\.com|fonts\.gstatic\.com/);
 });
 
