@@ -430,6 +430,16 @@ export function compilePrint(plan: PrintSettings): Step[] {
         feedPos = plan.feed_piston_max_mm;
         feedLowered = 0; // the absolute move replaced any clearance drop
       }
+      if (name === "printing" && printLayer === 0 && plan.capture_stages
+          && plan.capture_stages_enabled.includes("post_jet") && plan.capture_recoater_mm > 0) {
+        // Matt 2026-12-16: a still of the precoated bed before printed layer 1's drop and recoat
+        // (layers 2+ get theirs from the previous post-jet still). Mirrors backend compile_print.
+        add(name, layerNo, "move_abs", RECOATER, plan.capture_recoater_mm);
+        add(name, layerNo, "wait");
+        if (plan.capture_settle_s > 0) add(name, layerNo, "dwell", null, plan.capture_settle_s, "camera settle");
+        add(name, layerNo, "mark", null, null, "capture:post_jet");
+        add(name, layerNo, "await_capture", null, CAPTURE_TIMEOUT_S, "wait for science still");
+      }
       layerNo++;
       if (PART_DROP_PHASES.has(name)) height += ph.layer_thickness_mm;
 

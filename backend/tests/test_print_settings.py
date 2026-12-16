@@ -19,6 +19,7 @@ from vention_printer_interface.control.print_settings import (
     RECOATER,
     PhasePlan,
     PrintSettings,
+    Step,
     compile_print,
     estimate_duration_s,
 )
@@ -982,3 +983,53 @@ def test_feed_clearance_zero_keeps_the_concurrent_spread_and_jet() -> None:
     kinds = [(s.kind, s.axis, s.value) for s in compile_print(p)]
     spread = kinds.index(("move_abs", RECOATER, p.recoater_home_mm))
     assert kinds[spread + 1][1] == PRINTHEAD  # no wait: jet trails the spread, as before
+
+
+def _science(**kw: object) -> PrintSettings:
+    """Matt's lab settings (2026-12-16): 2 precoats + 3 printing layers, post-jet stills only,
+    overhead camera at recoater 462 mm."""
+    base = PrintSettings()
+    fields: dict[str, object] = {
+        "capture_stages": True, "capture_stages_enabled": ("post_jet",),
+        "capture_recoater_mm": 462.0, "capture_settle_s": 0.5, **kw}
+    return dataclasses.replace(
+        base,
+        thin_precoat=dataclasses.replace(base.thin_precoat, n_layers=2),
+        printing=dataclasses.replace(base.printing, n_layers=3),
+        postcoat=dataclasses.replace(base.postcoat, n_layers=0),
+        **fields,  # type: ignore[arg-type]
+    )
+
+
+def _first_printed_layer(steps: tuple[Step, ...]) -> int:
+    return next(i for i, s in enumerate(steps)
+                if s.phase == "printing" and s.label == "layer_start")
+
+
+def test_first_printed_layer_photographs_the_bed_before_its_drop_and_recoat() -> None:
+    # Matt 2026-12-16: every recoat in a science print is preceded by a stop at the capture
+    # position and a still; only then does the build drop and the recoater pass to 950. Layers 2+
+    # got that from the previous layer's post-jet still; printed layer 1 recoated without it.
+    steps = compile_print(_science())
+    first = _first_printed_layer(steps)
+    cap = [i for i, s in enumerate(steps) if s.label == "capture:post_jet"]
+    assert len(cap) == 4  # the precoated bed + one per printed layer
+    i = cap[0]
+    assert i < first  # before the first printed layer starts (its build drop)...
+    assert (steps[i - 3].kind, steps[i - 3].axis, steps[i - 3].value) == ("move_abs", RECOATER,
+                                                                          462.0)
+    assert steps[i + 1].kind == "await_capture"
+    after = [s for s in steps[i:] if s.axis == RECOATER and s.kind == "move_abs"]
+    assert after[0].value == PrintSettings().recoater_end_mm  # ...then on to the recoat start
+    assert steps[i].layer == 2 and steps[i].print_layer is None  # tagged to the precoated bed
+    assert [steps[k].print_layer for k in cap[1:]] == [1, 2, 3]
+
+
+def test_no_first_layer_stop_without_post_jet_stills_or_an_overhead_pose() -> None:
+    for plan in (_science(capture_stages_enabled=("pre_jet",)),
+                 _science(capture_stages=False)):
+        steps = compile_print(plan)
+        first = _first_printed_layer(steps)
+        assert not any(s.label and s.label.startswith("capture:") for s in steps[:first])
+    fixed = compile_print(dataclasses.replace(_science(), capture_recoater_mm=0.0))
+    assert [s.print_layer for s in fixed if s.label == "capture:post_jet"] == [1, 2, 3]

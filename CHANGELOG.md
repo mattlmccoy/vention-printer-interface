@@ -17,6 +17,11 @@ corresponds to a tagged merge to `main`.
   for maintenance, the banner and DONE stay visible even with the section collapsed.
 
 ### Changed
+- **Science prints photograph the bed before the first printed layer.** With post-jet stills on
+  and a capture position set, printed layer 1 now stops at the capture position for a still of
+  the precoated bed, then the build drops, the recoater goes out to 950, the feed rises and it
+  recoats, as every later layer already did (each previous post-jet still). The still is tagged
+  to the last precoat layer (no printed-layer number).
 - Renamed in the UI to **RFAM Printerface**: browser title, top bar, offline page, installed-app
   name, remote login page, RFAM Suite card ("Printerface") and the README heading. The repo, URL,
   `vpi-*` commands, Python package and `VPI_*` settings keep their names for now.

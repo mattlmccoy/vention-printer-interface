@@ -716,6 +716,13 @@ def compile_print(plan: PrintSettings, feed_start_mm: float | None = None) -> tu
                     label="Feed refill: fill the feed with powder to flush, level it, then Resume")
                 feed_pos = plan.feed_piston_max_mm
                 feed_lowered = 0.0  # the absolute move replaced any clearance drop
+            if (name == "printing" and print_layer == 0 and plan.capture_stages
+                    and "post_jet" in plan.capture_stages_enabled
+                    and plan.capture_recoater_mm > 0):
+                # Matt 2026-12-16: every recoat of a science print follows a stop at the capture
+                # position and a still (layers 2+ get it from the previous post-jet still). Printed
+                # layer 1 gets one of the precoated bed, tagged to the last precoat layer.
+                _capture_stop(add, plan, name, layer_no, "post_jet", None)
             layer_no += 1
             if name in _PART_DROP_PHASES:
                 height += ph.layer_thickness_mm
@@ -782,36 +789,7 @@ def compile_print(plan: PrintSettings, feed_start_mm: float | None = None) -> tu
                 absolute_layer: int = layer_no,
                 printing_layer: int = print_layer,
             ) -> None:
-                """Put the recoater-mounted camera at its calibrated pose and hold through the
-                asynchronous browser exposure. A zero pose preserves fixed-camera operation."""
-                if plan.capture_recoater_mm > 0:
-                    add(phase, absolute_layer, "move_abs", RECOATER, plan.capture_recoater_mm)
-                    add(phase, absolute_layer, "wait")
-                    if plan.capture_settle_s > 0:
-                        add(
-                            phase,
-                            absolute_layer,
-                            "dwell",
-                            value=plan.capture_settle_s,
-                            label="camera settle",
-                        )
-                add(
-                    phase,
-                    absolute_layer,
-                    "mark",
-                    label=f"capture:{stage}",
-                    print_layer=printing_layer,
-                )
-                # Hold until the operator has STORED this still (or the timeout), so the carriage
-                # never leaves the pose mid-capture. Returns at once when nothing is capturing.
-                # (A fixed capture_hold_s dwell used to precede this; removed 2026-12-14.)
-                add(
-                    phase,
-                    absolute_layer,
-                    "await_capture",
-                    value=CAPTURE_TIMEOUT_S,
-                    label="wait for science still",
-                )
+                _capture_stop(add, plan, phase, absolute_layer, stage, printing_layer)
 
             if "pre_jet" in cap_stages:
                 # Stop during the 950 -> home spreading return when the calibrated camera reaches
@@ -888,6 +866,24 @@ def compile_print(plan: PrintSettings, feed_start_mm: float | None = None) -> tu
 
 
 AddStep = Callable[..., None]
+
+
+def _capture_stop(add: AddStep, plan: PrintSettings, phase: str, absolute_layer: int,
+                  stage: str, printing_layer: int | None) -> None:
+    """Put the recoater-mounted camera at its calibrated pose and hold through the asynchronous
+    browser exposure. A zero pose preserves fixed-camera operation (no move)."""
+    if plan.capture_recoater_mm > 0:
+        add(phase, absolute_layer, "move_abs", RECOATER, plan.capture_recoater_mm)
+        add(phase, absolute_layer, "wait")
+        if plan.capture_settle_s > 0:
+            add(phase, absolute_layer, "dwell", value=plan.capture_settle_s,
+                label="camera settle")
+    add(phase, absolute_layer, "mark", label=f"capture:{stage}", print_layer=printing_layer)
+    # Hold until the operator has STORED this still (or the timeout), so the carriage never leaves
+    # the pose mid-capture. Returns at once when nothing is capturing. (A fixed capture_hold_s
+    # dwell used to precede this; removed 2026-12-14.)
+    add(phase, absolute_layer, "await_capture", value=CAPTURE_TIMEOUT_S,
+        label="wait for science still")
 
 
 def _emit_setup(add: AddStep, plan: PrintSettings) -> None:
