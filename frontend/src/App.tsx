@@ -16,6 +16,7 @@ import { MachineDock } from "./components/MachineDock.tsx";
 import { ScienceCaptureClient } from "./components/ScienceCaptureClient.tsx";
 import { OverviewTimelapseClient } from "./components/OverviewTimelapseClient.tsx";
 import { CameraStudio } from "./components/CameraStudio.tsx";
+import { JetCleanPanel } from "./components/JetCleanPanel.tsx";
 import { QuickStartVision } from "./components/QuickStartVision.tsx";
 import { PrintView } from "./components/views/PrintView.tsx";
 import { JobView } from "./components/views/JobView.tsx";
@@ -66,6 +67,7 @@ export function App() {
   const [visionStatus, setVisionStatus] = useState<VisionStatus | null>(null);
   const [quickStartOpen, setQuickStartOpen] = useState(false); // explicit re-open, e.g. from Settings
   const [cameraStudio, setCameraStudio] = useState(false); // both-cameras studio modal (#12)
+  const [jetPanel, setJetPanel] = useState(false); // floating Jet & clean window
   const [theme, setTheme] = useState<"dark" | "light">(() => {
     const q = typeof location !== "undefined" ? new URLSearchParams(location.search).get("theme") : null;
     if (q === "light" || q === "dark") return q;
@@ -214,6 +216,9 @@ export function App() {
           {handshake && <span className="pill warn">{handshake}</span>}
           <span className="spacer" />
           {busy && <span className="muted mono">{busy}…</span>}
+          <button className={`iconbtn${jetPanel ? " on" : ""}`} onClick={() => setJetPanel((v) => !v)} title="Jet & clean — jet or clean the nozzles wherever the head is" aria-label="jet and clean" aria-pressed={jetPanel}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="5" y="3" width="14" height="7" rx="1.5" /><path d="M8 13v3M12 13v6M16 13v3" /></svg>
+          </button>
           <button className="iconbtn" onClick={() => setCameraStudio(true)} title="Camera studio — both cameras, snapshots & recording" aria-label="open camera studio">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" /><circle cx="12" cy="13" r="4" /></svg>
           </button>
@@ -341,6 +346,7 @@ export function App() {
         <ScienceCaptureClient status={status} onError={setErr} />
         <OverviewTimelapseClient status={status} />
         {cameraStudio && <CameraStudio status={status} onClose={() => setCameraStudio(false)} />}
+        {jetPanel && <JetCleanPanel status={status} onClose={() => setJetPanel(false)} />}
       </div>
     </ErrorBoundary>
   );

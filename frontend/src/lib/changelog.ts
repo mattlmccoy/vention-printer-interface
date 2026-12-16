@@ -11,6 +11,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.71.0",
+    date: "2026-12-15",
+    changes: [
+      "Jet & clean window (nozzle button in the top bar): a big JET with a count, and CLEAN with time and frequency. Fires wherever the head is stopped, no spittoon check, no confirm. Drag it anywhere; it snaps to the right edge.",
+    ],
+  },
+  {
     version: "0.70.0",
     date: "2026-12-15",
     changes: [

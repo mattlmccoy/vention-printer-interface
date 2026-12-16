@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import subprocess
 import sys
 import threading
@@ -206,6 +207,11 @@ class MeteorService:
         except SpitInterlockError as exc:
             return "unknown" in str(exc)
 
+    def _tolerance(self, anywhere: bool) -> float:
+        """Maintenance jet/clean (lab 2026-12-15): ``anywhere`` drops the over-the-spittoon
+        check. The head must still be known and stopped, and its position is still logged."""
+        return math.inf if anywhere else self.tolerance_mm
+
     @staticmethod
     def target_label(pcc: int, hdc: int) -> str:
         return "all heads" if pcc == 0 and hdc == 0 else f"HDC {pcc}:{hdc}" if hdc else f"PCC {pcc}"
@@ -234,7 +240,8 @@ class MeteorService:
 
     def spit(self, count: int, reason: str, layer: int | None = None,
              plan: PrintSettings | None = None, *, pcc: int = 0, hdc: int = 0,
-             freq_hz: int | None = None, attested: bool = False) -> SpitRecord:
+             freq_hz: int | None = None, attested: bool = False,
+             anywhere: bool = False) -> SpitRecord:
         """Interlocked spit on all heads (pcc=hdc=0) or one PCC/HDC, optionally at a temporary
         frequency. Raises SpitInterlockError (nothing fired) if the head isn't parked over the
         spittoon, or MeteorError if MetPrint rejects it."""
@@ -246,10 +253,12 @@ class MeteorService:
         detail = [self.target_label(pcc, hdc)] + ([f"{freq_hz} Hz"] if freq_hz else [])
         if attested and self.position_unknown():
             detail.append("position confirmed by operator")
+        if anywhere:
+            detail.append("anywhere")
         reason = f"{reason} · {' · '.join(detail)}"
         sched = SpitScheduler(
             SpitPolicy(count=int(count), spittoon_mm=self.spittoon_mm(plan),
-                       position_tolerance_mm=self.tolerance_mm),
+                       position_tolerance_mm=self._tolerance(anywhere)),
             spit_fn=lambda c, w: self._fire(c, pcc, hdc, freq_hz),
             position_fn=self._position_fn(attested),
         )
@@ -399,7 +408,8 @@ class MeteorService:
         return dict(self._clean) if self._clean else None
 
     def start_clean(self, duration_s: float, freq_hz: int, pcc: int = 0, hdc: int = 0,
-                    plan: PrintSettings | None = None, attested: bool = False) -> dict[str, Any]:
+                    plan: PrintSettings | None = None, attested: bool = False,
+                    anywhere: bool = False) -> dict[str, Any]:
         """Spit continuously for duration_s at freq_hz (duration x freq fires per nozzle), in
         ~1 s chunks: each chunk re-checks the spittoon interlock and the cancel flag, so a
         cancel or a moved carriage stops it within about a second. The base frequency is
@@ -415,7 +425,10 @@ class MeteorService:
         posfn = self._position_fn(attested)
         by_eye = attested and self.position_unknown()
         pos = posfn()
-        if abs(pos - spittoon) > self.tolerance_mm:
+        tol = self._tolerance(anywhere)
+        if anywhere:
+            spittoon = pos  # logged where it actually cleaned
+        if abs(pos - spittoon) > tol:
             raise SpitInterlockError(
                 f"printhead at {pos:.2f} mm, spittoon at {spittoon:.2f} +/- {self.tolerance_mm} mm"
                 " — refusing to clean onto the bed"
@@ -425,18 +438,20 @@ class MeteorService:
         self._clean = {
             "state": "running", "duration_s": duration_s, "freq_hz": freq_hz,
             "target": self.target_label(pcc, hdc)
-            + (" · position confirmed by operator" if by_eye else ""),
+            + (" · position confirmed by operator" if by_eye else "")
+            + (" · anywhere" if anywhere else ""),
             "pcc": pcc, "hdc": hdc,
             "total": total, "fired": 0, "started": time.time(), "error": None,
         }
-        threading.Thread(target=self._clean_loop, args=(spittoon, posfn), name="meteor-clean",
+        threading.Thread(target=self._clean_loop, args=(spittoon, posfn, tol), name="meteor-clean",
                          daemon=True).start()
         return dict(self._clean)
 
     def cancel_clean(self) -> None:
         self._clean_cancel.set()
 
-    def _clean_loop(self, spittoon: float, posfn: Callable[[], float]) -> None:
+    def _clean_loop(self, spittoon: float, posfn: Callable[[], float],
+                    tol: float | None = None) -> None:
         job = self._clean
         assert job is not None
         freq, chunk_max = int(job["freq_hz"]), max(1, min(65535, int(job["freq_hz"])))
@@ -449,7 +464,7 @@ class MeteorService:
                         final = "cancelled"
                         break
                     pos = posfn()
-                    if abs(pos - spittoon) > self.tolerance_mm:
+                    if abs(pos - spittoon) > (self.tolerance_mm if tol is None else tol):
                         raise SpitInterlockError(f"printhead left the spittoon ({pos:.1f} mm)")
                     n = min(chunk_max, job["total"] - job["fired"])
                     self.client.spit(n, job["pcc"], job["hdc"])

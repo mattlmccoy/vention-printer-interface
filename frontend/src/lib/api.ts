@@ -131,8 +131,8 @@ export interface MeteorClean {
   state: "running" | "done" | "cancelled" | "failed"; duration_s: number; freq_hz: number; target: string;
   total: number; fired: number; started: number; ended?: number; error: string | null;
 }
-export interface MeteorSpitBody { count: number; park?: boolean; confirm_during_print?: boolean; cancel?: boolean; pcc?: number; hdc?: number; freq_hz?: number | null; operator_confirms_position?: boolean }
-export interface MeteorCleanBody { duration_s: number; freq_hz: number; pcc?: number; hdc?: number; park?: boolean; confirm_during_print?: boolean; operator_confirms_position?: boolean }
+export interface MeteorSpitBody { count: number; park?: boolean; confirm_during_print?: boolean; cancel?: boolean; pcc?: number; hdc?: number; freq_hz?: number | null; operator_confirms_position?: boolean; anywhere?: boolean }
+export interface MeteorCleanBody { duration_s: number; freq_hz: number; pcc?: number; hdc?: number; park?: boolean; confirm_during_print?: boolean; operator_confirms_position?: boolean; anywhere?: boolean }
 export interface MeteorOverview {
   telemetry: MeteorTelemetry;
   api?: { uplinkcommands?: string[]; downlinkcommands?: string[]; error?: string };
