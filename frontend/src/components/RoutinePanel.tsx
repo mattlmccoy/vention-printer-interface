@@ -6,6 +6,7 @@ import { NumberField } from "./NumberField.tsx";
 import { feedRatioLabel, type PrintSettings } from "../lib/print_settings.ts";
 import { parseSettingsFile, planChanges } from "../lib/settings_file.ts";
 import { Toggle } from "./Toggle.tsx";
+import { readSpitting, type SpitDraft } from "../lib/spitting.ts";
 
 /** Edit the print routine (thin precoat, printing multi-pass, postcoat) plus the heater-exposure
  *  inputs, and show the backend-computed IPA exposure readout. The thick precoats live in the
@@ -55,6 +56,8 @@ interface Draft {
   flip_reseat_before_jet: boolean;
   purge_mode: string;
   purge_every_n_layers: number;
+  spit: SpitDraft;
+  meteor_on: boolean; // read-only: spits only fire with Meteor control on
   pre_heater_drop_mm: number;
   postcoat_enabled: boolean;
   target_carbon_wt: number;
@@ -129,6 +132,8 @@ function readDraft(plan: Record<string, unknown>): Draft {
     flip_reseat_before_jet: plan.flip_reseat_before_jet === true,
     purge_mode: typeof plan.purge_mode === "string" ? (plan.purge_mode as string) : "per_layer",
     purge_every_n_layers: n(plan.purge_every_n_layers, 5),
+    spit: readSpitting(plan),
+    meteor_on: plan.meteor_control === true,
     pre_heater_drop_mm: n(plan.pre_heater_drop_mm),
     postcoat_enabled: typeof plan.postcoat_enabled === "boolean" ? plan.postcoat_enabled : true,
     target_carbon_wt: n(plan.target_carbon_wt),
@@ -198,6 +203,7 @@ export function RoutinePanel({ gates, call }: { gates: Gates; call: Call }) {
       flip_reseat_before_jet: d.flip_reseat_before_jet,
       purge_mode: d.purge_mode,
       purge_every_n_layers: d.purge_every_n_layers,
+      ...d.spit,
       pre_heater_drop_mm: d.pre_heater_drop_mm,
       postcoat_enabled: d.postcoat_enabled,
       postcoat: { ...d.postcoat, ...d.postcoat_speeds },
@@ -295,11 +301,21 @@ export function RoutinePanel({ gates, call }: { gates: Gates; call: Call }) {
         </div>
 
         <div className="rp-card">
-          <h4>nozzle purge</h4>
+          <h4>nozzle spitting &amp; purge</h4>
           <div className="rp-row"><span data-tip="Firing is external, so this holds the printhead for this many seconds before a jet pass — a window for the printhead controller to purge. 0 = off.">purge dwell (s)</span><span className="rv"><NumberField step="0.1" value={d.purge_dwell_s} disabled={!ok} style={{ width: 64 }} onChange={(v) => setD({ purge_dwell_s: v })} /></span></div>
           <div className="rp-row"><span data-tip="Absolute printhead position (mm) where the purge dwell holds. Blank = use the printhead start position.">purge position (mm)</span><span className="rv"><input type="text" style={{ width: 80, textAlign: "right" }} placeholder={`${d.printhead_start_mm} (start)`} value={d.purge_position_mm ?? ""} disabled={!ok} onChange={(e) => setD({ purge_position_mm: e.target.value === "" ? null : Number(e.target.value) })} /></span></div>
           <div className="rp-row" style={{ alignItems: "flex-start" }}><span data-tip="How often the nozzle-purge dwell runs: every jet pass, once per layer, or every N layers.">frequency</span><span className="seg">{([["every_pass", "every pass"], ["per_layer", "per layer"], ["every_n_layers", "every N"]] as const).map(([m, lbl]) => <button key={m} type="button" className={`small${d.purge_mode === m ? " on" : ""}`} aria-pressed={d.purge_mode === m} disabled={!ok} onClick={() => setD({ purge_mode: m })}>{lbl}</button>)}</span></div>
           {d.purge_mode === "every_n_layers" && <div className="rp-row"><span data-tip="Run the purge dwell every N printing layers (used with the 'every N' frequency).">N (layers)</span><span className="rv"><NumberField value={d.purge_every_n_layers} disabled={!ok} style={{ width: 56 }} onChange={(v) => setD({ purge_every_n_layers: v })} /></span></div>}
+          <div className="rp-row"><span data-tip="Right before a pass, over the spittoon (the purge position): spit this many per nozzle, this many times, this far apart. Runs on the frequency above. 0 = no prime.">prime before a pass</span><span className="rv">
+            <NumberField value={d.spit.spit_count} disabled={!ok} style={{ width: 64 }} onChange={(v) => setD({ spit: { ...d.spit, spit_count: Math.max(0, Math.min(65535, Math.round(v))) } })} /> ×{" "}
+            <select aria-label="prime repeats" value={d.spit.prime_repeats} disabled={!ok} onChange={(e) => setD({ spit: { ...d.spit, prime_repeats: Number(e.target.value) } })}>
+              {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((k) => <option key={k} value={k}>{k}</option>)}
+            </select>
+          </span></div>
+          <div className="rp-row"><span data-tip="Time between the prime's spits, and the hold after the last one, s.">prime spits apart (s)</span><span className="rv"><NumberField step="0.05" value={d.spit.spit_settle_s} disabled={!ok} style={{ width: 64 }} onChange={(v) => setD({ spit: { ...d.spit, spit_settle_s: Math.max(0, Math.min(30, v)) } })} /></span></div>
+          <div className="rp-row"><span data-tip="Keep-wet: while the head waits over the spittoon between layers, spit this many per nozzle every N seconds. 0 = off.">keep-wet spits</span><span className="rv"><NumberField value={d.spit.interlayer_spit_count} disabled={!ok} style={{ width: 64 }} onChange={(v) => setD({ spit: { ...d.spit, interlayer_spit_count: Math.max(0, Math.min(65535, Math.round(v))) } })} /></span></div>
+          <div className="rp-row"><span data-tip="How often the keep-wet spit fires while the head waits over the spittoon, s. 0 = off.">keep-wet every (s)</span><span className="rv"><NumberField step="0.5" value={d.spit.spit_interval_s} disabled={!ok} style={{ width: 64 }} onChange={(v) => setD({ spit: { ...d.spit, spit_interval_s: Math.max(0, v) } })} /></span></div>
+          {!d.meteor_on && <div className="hint">Spits fire only with Meteor control on (Print › advanced › meteor).</div>}
         </div>
 
         <div className="rp-card">

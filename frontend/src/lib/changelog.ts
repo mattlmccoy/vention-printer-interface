@@ -11,6 +11,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.70.0",
+    date: "2026-12-15",
+    changes: [
+      "Routine parameters › nozzle spitting & purge: prime before a pass (count × repeats, spits apart) and keep-wet spits (count, every N s) are now edited and saved with the rest of the print settings.",
+    ],
+  },
+  {
     version: "0.69.0",
     date: "2026-12-15",
     changes: [
