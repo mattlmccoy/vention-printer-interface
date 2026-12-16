@@ -3,6 +3,15 @@
 Notable changes to the Vention Printer Interface. Versions follow semantic versioning; each entry
 corresponds to a tagged merge to `main`.
 
+## v0.70.0 — 2026-12-15
+
+### Changed
+- **Spit and prime settings in the print settings panel.** Routine parameters › "nozzle spitting
+  & purge" now holds the prime before a pass (spit count × 1–10 repeats, spits apart) and the
+  keep-wet spits between layers (count, every N s), next to the purge dwell, frequency and
+  position. They save, load and download with the other print settings. Before, they were only
+  on the Print page's start card, and only with Meteor control on.
+
 ## v0.69.0 — 2026-12-15
 
 ### Added
