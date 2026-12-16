@@ -3,6 +3,17 @@
 Notable changes to the Vention Printer Interface. Versions follow semantic versioning; each entry
 corresponds to a tagged merge to `main`.
 
+## v0.71.0 — 2026-12-15
+
+### Added
+- **Jet & clean window.** A nozzle button in the top bar opens a small floating window: a big
+  JET button with a jet count (per nozzle), and CLEAN with a time (s) and frequency (Hz), plus
+  STOP while a clean runs. It fires wherever the printhead is stopped, for maintenance: no
+  spittoon check and no confirm. The head's position is still logged with every jet and clean.
+  Refused while a print is printing; a paused print (or NOZZLE MAINTENANCE) is fine. Drag it by
+  its title; near the right edge it snaps there. Counts are remembered.
+- API: `anywhere` on `POST /api/meteor/spit` and `/api/meteor/clean`.
+
 ## v0.70.0 — 2026-12-15
 
 ### Changed

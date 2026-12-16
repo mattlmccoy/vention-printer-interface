@@ -591,6 +591,9 @@ class MeteorSpitBody(BaseModel):
     # No controller connected (position unknown): the operator confirms by eye that the head is
     # over the spittoon. Ignored whenever a real position exists; refused during a print.
     operator_confirms_position: bool = False
+    # Maintenance jet (Jet & clean window): fire wherever the head is stopped, not only over the
+    # spittoon. Refused while a print is printing (paused is fine).
+    anywhere: bool = False
 
 
 class MeteorCleanBody(BaseModel):
@@ -601,6 +604,7 @@ class MeteorCleanBody(BaseModel):
     park: bool = False
     confirm_during_print: bool = False
     operator_confirms_position: bool = False
+    anywhere: bool = False  # maintenance clean wherever the head is stopped (see MeteorSpitBody)
 
 
 class PrintStartBody(BaseModel):
@@ -2379,6 +2383,8 @@ def create_app(
         busy = state in (PrintState.RUNNING, PrintState.PAUSED)
         if busy and not body.confirm_during_print:
             raise HTTPException(409, "a print is in progress — confirm to spit during the print")
+        if body.anywhere and state == PrintState.RUNNING:
+            raise HTTPException(409, "won't jet off the spittoon while printing — pause first")
         if state == PrintState.RUNNING:
             plan = printer().plan
             if body.cancel:
@@ -2402,7 +2408,7 @@ def create_app(
         try:
             rec_ = svc.spit(body.count, "manual" + (" (paused print)" if busy else ""),
                             pcc=body.pcc, hdc=body.hdc, freq_hz=body.freq_hz,
-                            attested=body.operator_confirms_position)
+                            attested=body.operator_confirms_position, anywhere=body.anywhere)
         except SpitInterlockError as exc:
             raise HTTPException(409, f"not spitting: {exc}") from exc
         except (ValueError, RuntimeError) as exc:
@@ -2440,7 +2446,8 @@ def create_app(
             _park_printhead(svc, busy)
         try:
             job_ = svc.start_clean(body.duration_s, body.freq_hz, body.pcc, body.hdc,
-                                   attested=body.operator_confirms_position)
+                                   attested=body.operator_confirms_position,
+                                   anywhere=body.anywhere)
         except SpitInterlockError as exc:
             raise HTTPException(409, f"not cleaning: {exc}") from exc
         except (ValueError, RuntimeError) as exc:

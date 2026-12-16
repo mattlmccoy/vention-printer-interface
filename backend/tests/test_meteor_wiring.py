@@ -484,3 +484,47 @@ def test_prime_spits_repeat_before_the_pass_and_keep_wet_has_its_own_count() -> 
     assert [(s.kind, s.value) for s in window] == [("meteor_spit", 800.0), ("dwell", 0.3)] * 3
     b = PrintSettings.bounded({"prime_repeats": 99, "interlayer_spit_count": -5}, SafetyLimits())
     assert b.prime_repeats == 10 and b.interlayer_spit_count == 0
+
+
+# Jet & clean pop-out (lab 2026-12-15): "jet and clean when not over the spittoon for
+# maintenance purposes ... without confirm". The position is still read and logged.
+def test_anywhere_spit_and_clean_fire_off_the_spittoon(
+    svc: tuple[MeteorService, Head], fake: FakeMetPrint
+) -> None:
+    s, head = svc
+    head.pos = 450.0  # over the bed: refused normally, allowed with anywhere
+    with pytest.raises(SpitInterlockError, match="refusing"):
+        s.spit(100, "manual")
+    rec = s.spit(100, "manual", anywhere=True)
+    assert rec.position_mm == 450.0 and "anywhere" in rec.reason and spits(fake) == [100]
+    s.start_clean(0.5, 1000, anywhere=True)
+    st = wait_clean(s)
+    assert st["state"] == "done" and st["fired"] == 500 and "anywhere" in st["target"]
+    assert s.spits[-1].position_mm == 450.0
+
+
+def test_api_anywhere_jets_off_spittoon_idle_but_not_while_printing(
+    api: TestClient, fake: FakeMetPrint, tmp_path: Path
+) -> None:
+    import test_api_print as tap
+
+    tap.connect_arm(api)
+    api.put("/api/print-settings", json={"purge_position_mm": 20.0, "printhead_start_mm": 20.0})
+    r = api.post("/api/meteor/spit", json={"count": 120, "anywhere": True})
+    assert r.status_code == 200, r.json()
+    assert r.json()["fired"] and spits(fake) == [120]
+    jd = _job(tmp_path, layers=1)
+    assert api.post("/api/jobs/select", json={"path": str(jd)}).status_code == 200
+    plan = {**tap.FAST, "heater_enabled": False, "meteor_control": True, "spit_count": 0,
+            "meteor_confirm_timeout_s": 3}
+    assert api.put("/api/print-settings", json=plan).status_code == 200
+    fake.docs[0] = "Printed"
+    r = api.post("/api/print/start", json={**tap.START, "accept_prime_risk": True})
+    assert r.status_code == 200
+    r = api.post("/api/meteor/spit",
+                 json={"count": 80, "anywhere": True, "confirm_during_print": True})
+    assert r.status_code == 409 and "printing" in r.json()["detail"]
+    r = api.post("/api/meteor/clean", json={"duration_s": 1, "freq_hz": 1000, "anywhere": True,
+                                             "confirm_during_print": True})
+    assert r.status_code == 409
+    tap.wait_print(api, "done")
