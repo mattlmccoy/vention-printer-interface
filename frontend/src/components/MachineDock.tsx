@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { api } from "../lib/api.ts";
 import { fmtSecs, type Gates } from "../lib/format.ts";
 import { type AxisNo, type StatusPayload } from "../lib/telemetry.ts";
@@ -15,12 +16,13 @@ const CHIP_ORDER: AxisNo[] = [3, 4, 2, 1];
 /** The persistent right-side machine monitor — mockup layout: a LARGE, clear machine schematic on
  *  top (the centerpiece), then compact 2x2 axis chips, an on-demand overview PIP, heater/health,
  *  and pause/abort while a print runs. Kept clean and uncluttered. */
-export function MachineDock({ status, base, gates, call, view }: {
+export function MachineDock({ status, base, gates, call, view, jet }: {
   status: StatusPayload | null;
   base: string;
   gates: Gates;
   call: Call;
   view: View;
+  jet?: ReactNode; // the Jet & clean window when docked in the sidebar
 }) {
   const c = status?.controller;
   const t = c?.telemetry ?? null;
@@ -59,6 +61,8 @@ export function MachineDock({ status, base, gates, call, view }: {
             );
           })}
         </div>
+
+        {jet}
 
         <OverviewCameraPanel base={base} view={view} />
 

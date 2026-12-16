@@ -17,6 +17,7 @@ import { ScienceCaptureClient } from "./components/ScienceCaptureClient.tsx";
 import { OverviewTimelapseClient } from "./components/OverviewTimelapseClient.tsx";
 import { CameraStudio } from "./components/CameraStudio.tsx";
 import { JetCleanPanel } from "./components/JetCleanPanel.tsx";
+import { loadJetMode, saveJetMode, type JetMode } from "./lib/jet_panel.ts";
 import { QuickStartVision } from "./components/QuickStartVision.tsx";
 import { PrintView } from "./components/views/PrintView.tsx";
 import { JobView } from "./components/views/JobView.tsx";
@@ -67,7 +68,14 @@ export function App() {
   const [visionStatus, setVisionStatus] = useState<VisionStatus | null>(null);
   const [quickStartOpen, setQuickStartOpen] = useState(false); // explicit re-open, e.g. from Settings
   const [cameraStudio, setCameraStudio] = useState(false); // both-cameras studio modal (#12)
-  const [jetPanel, setJetPanel] = useState(false); // floating Jet & clean window
+  const [jetPanel, setJetPanel] = useState(false); // Jet & clean window open
+  const [jetMode, setJetMode] = useState<JetMode>(() => loadJetMode(storage)); // floating or in the sidebar
+  const toggleJetDock = () => setJetMode((m) => {
+    const next: JetMode = m === "dock" ? "float" : "dock";
+    saveJetMode(storage, next);
+    if (next === "dock") setDock((d) => ({ ...d, open: true }));
+    return next;
+  });
   const [theme, setTheme] = useState<"dark" | "light">(() => {
     const q = typeof location !== "undefined" ? new URLSearchParams(location.search).get("theme") : null;
     if (q === "light" || q === "dark") return q;
@@ -335,7 +343,8 @@ export function App() {
             </div>
             <aside className={`dock${dock.open ? "" : " collapsed"}`} style={{ "--dock-w": `${dock.w}px` } as CSSProperties}>
               <div className="dock-resize" onPointerDown={dockDrag} title="drag to resize · snaps" />
-              <MachineDock status={status} base={base} gates={g} call={call} view={ui.view} />
+              <MachineDock status={status} base={base} gates={g} call={call} view={ui.view}
+                jet={jetPanel && jetMode === "dock" ? <JetCleanPanel status={status} docked onClose={() => setJetPanel(false)} onToggleDock={toggleJetDock} /> : null} />
             </aside>
           </div>
         )}
@@ -346,7 +355,7 @@ export function App() {
         <ScienceCaptureClient status={status} onError={setErr} />
         <OverviewTimelapseClient status={status} />
         {cameraStudio && <CameraStudio status={status} onClose={() => setCameraStudio(false)} />}
-        {jetPanel && <JetCleanPanel status={status} onClose={() => setJetPanel(false)} />}
+        {jetPanel && jetMode === "float" && <JetCleanPanel status={status} onClose={() => setJetPanel(false)} onToggleDock={toggleJetDock} />}
       </div>
     </ErrorBoundary>
   );
