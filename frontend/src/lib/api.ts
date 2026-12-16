@@ -393,6 +393,7 @@ export const api = {
   printFeedBudget: () => req<FeedBudgetPayload>("GET", "/api/print/feed-budget"),
   printPause: () => req<StatusPayload["print"]>("POST", "/api/print/pause"),
   printResume: () => req<StatusPayload["print"]>("POST", "/api/print/resume"),
+  printMaintenance: () => req<StatusPayload["print"]>("POST", "/api/print/maintenance"),
   printStep: () => req<StatusPayload["print"]>("POST", "/api/print/step"),
   printAbort: () => req<StatusPayload["print"]>("POST", "/api/print/abort"),
   setSingleStep: (on: boolean) => req<StatusPayload["print"]>("POST", "/api/print/single-step", { on }),

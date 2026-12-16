@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { maintenanceView } from "../../lib/maintenance.ts";
 import { api } from "../../lib/api.ts";
 import { cleanNum, fmtMm, fmtSecs, heightMismatch, type Gates } from "../../lib/format.ts";
 import type { StatusPayload } from "../../lib/telemetry.ts";
@@ -178,8 +179,11 @@ export function PrintView({ status, gates, call, base, onJob, onRuns, onMeteor }
           </div>
         )}
         {refillPrompt(r) && <div className="refill-prompt" role="alert">{refillPrompt(r)}</div>}
+        {r && maintenanceView(r).banner && <div className="refill-prompt" role="status" data-testid="maintenance-banner">{maintenanceView(r).banner}</div>}
         <span className="spacer" />
         <div className="cmd-actions">
+          {r && maintenanceView(r).button && <button className="cta sm" disabled={!gates.controllable} title="Finish a pass in flight, then park the printhead at the maintenance position with everything held"
+            onClick={() => call("nozzle maintenance", api.printMaintenance)}>NOZZLE MAINTENANCE</button>}
           {r?.state === "running" && <button className="cta sm danger" disabled={!gates.connected} onClick={() => call("pause", api.printPause)}>PAUSE</button>}
           {r?.state === "paused" && <button className="cta sm primary" disabled={!gates.controllable} onClick={() => call(r.single_step ? "step" : "resume", r.single_step ? api.printStep : api.printResume)}>{r.single_step ? "NEXT STEP" : "RESUME"}</button>}
           {active

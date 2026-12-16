@@ -11,6 +11,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.69.0",
+    date: "2026-12-15",
+    changes: [
+      "Print › NOZZLE MAINTENANCE: finishes a pass in flight, pauses everything, heater off, printhead to 250 mm; RESUME primes at the spittoon, returns the head and carries on.",
+    ],
+  },
+  {
     version: "0.68.0",
     date: "2026-12-15",
     changes: [

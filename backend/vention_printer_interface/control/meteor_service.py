@@ -137,6 +137,8 @@ class MeteorService:
         # confirmed the head must not spit; _arm_lock lets an in-flight spit finish before arming.
         self.page_armed = False
         self._arm_lock = threading.Lock()
+        # Nozzle maintenance in progress: hands near the head, never spit (wired by the app)
+        self.hold_spits_fn: Callable[[], bool] = lambda: False
         self._inter_last: float | None = None
         self._auto_path: Path | None = None
         self._auto_stop = threading.Event()
@@ -328,6 +330,9 @@ class MeteorService:
     def _interlayer_tick(self, now: float) -> SpitRecord | None:
         """During a print: spit the plan's spit_count every spit_interval_s while the head waits
         over the spittoon between passes (never while a page is armed, never away from it)."""
+        if self.hold_spits_fn():
+            self._auto_waiting = "nozzle maintenance in progress"
+            return None
         plan = self._plan_fn()
         if plan is None or not interlayer_spits(plan):
             self._auto_waiting = "a print is running (it spits on its own schedule)"

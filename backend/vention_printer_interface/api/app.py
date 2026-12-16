@@ -1353,6 +1353,7 @@ def create_app(
             # schedule); the setting is kept next to the other Meteor settings.
             meteor_svc.print_active_fn = lambda: printer.state in (PrintState.RUNNING,
                                                                     PrintState.PAUSED)
+            meteor_svc.hold_spits_fn = lambda: printer.maintenance is not None
             meteor_svc.load_auto_spit(root / ".meteor_auto_spit.json")
             meteor_svc.start_auto_spit()
             app.state.meteor = meteor_svc
@@ -2260,6 +2261,16 @@ def create_app(
     @app.post("/api/print/pause")
     def print_pause() -> dict[str, Any]:
         printer().pause()
+        return printer().snapshot()
+
+    @app.post("/api/print/maintenance")
+    def print_maintenance() -> dict[str, Any]:
+        """Park the printhead for nozzle maintenance (after a pass in flight has printed)."""
+        try:
+            printer().request_maintenance()
+        except RuntimeError as exc:
+            raise HTTPException(409, str(exc)) from exc
+        ev("maintenance_requested", {})
         return printer().snapshot()
 
     @app.post("/api/print/resume")

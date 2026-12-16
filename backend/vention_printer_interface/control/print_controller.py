@@ -34,6 +34,7 @@ from vention_printer_interface.control.print_settings import (
     PrintSettings,
     Step,
     compile_print,
+    purge_position,
     roles,
 )
 
@@ -96,6 +97,11 @@ class PrintController:
         self.single_step = False
         self.reason = ""
         self._pause_requested = False
+        # Nozzle maintenance (Matt 2026-12-15): requested any time; starts at the next step
+        # boundary that isn't inside a jet pass (a page between its trigger and its confirm).
+        self._maint_requested = False
+        self._page_open = False
+        self.maintenance: dict[str, Any] | None = None
         self._capture_missed = False
         self._step_granted = False
         self._in_flight: Step | None = None
@@ -166,14 +172,85 @@ class PrintController:
             if self.state == PrintState.RUNNING:
                 self._pause_requested = True
 
+    def request_maintenance(self) -> None:
+        """Park the printhead for nozzle maintenance at the next safe point: after a jet pass
+        that's in flight has printed, at the end of the current step otherwise."""
+        enter = False
+        with self._lock:
+            if self.maintenance is not None:
+                return
+            if self.state == PrintState.RUNNING:
+                self._maint_requested = True
+            elif self.state == PrintState.PAUSED and not self._page_open:
+                enter = True
+            else:
+                raise RuntimeError("no print to pause for maintenance"
+                                   if self.state != PrintState.PAUSED
+                                   else "a page is armed; resume to let it print first")
+        if enter:
+            with self._lock:
+                event = self._enter_maintenance(self._c.snapshot())
+            self._emit(*event)
+
+    def _enter_maintenance(self, snapshot: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+        """Pause, heater off, printhead to the maintenance position (caller holds the lock)."""
+        tel = snapshot.get("telemetry") or {}
+        was = (tel.get("positions") or {}).get(str(PRINTHEAD))
+        pos = float(self.plan.maintenance_position_mm) if self.plan is not None else 250.0
+        self._maint_requested = self._pause_requested = False
+        self.state = PrintState.PAUSED
+        self.maintenance = {"position_mm": pos,
+                            "head_was_mm": float(was) if isinstance(was, int | float) else None}
+        try:
+            self._c.heater_off()  # hands near the head: never a hot lamp during maintenance
+            self._c.move_absolute(PRINTHEAD, pos)
+        except Exception as exc:  # noqa: BLE001 - stays paused; the operator sees the reason
+            log.warning("couldn't park the printhead for maintenance: %s", exc)
+            self.maintenance["error"] = str(exc)
+        return ("maintenance_started", dict(self.maintenance))
+
+    def _maintenance_return_steps(self) -> list[Step]:
+        """Resume from maintenance: prime at the spittoon (Meteor control), then the head back
+        to where it was, before the print's own next step."""
+        plan, m = self.plan, self.maintenance or {}
+        nxt = self.steps[self.step_index] if self.step_index < len(self.steps) else None
+        idx, phase, layer = ((nxt.index, nxt.phase, nxt.layer) if nxt is not None
+                             else (len(self.steps), "", self._layer))
+        out: list[Step] = []
+
+        def add(kind: str, axis: int | None = None, value: float | None = None,
+                label: str = "") -> None:
+            out.append(Step(idx, phase, layer, kind, axis, value, label))
+
+        if plan is not None and plan.meteor_control and plan.spit_count > 0:
+            add("move_abs", PRINTHEAD, purge_position(plan), "maintenance: to the spittoon")
+            add("wait")
+            for _ in range(max(1, plan.prime_repeats)):
+                add("meteor_spit", PRINTHEAD, float(plan.spit_count), "maintenance prime")
+                if plan.spit_settle_s > 0:
+                    add("dwell", value=plan.spit_settle_s, label="spit settle")
+        if m.get("head_was_mm") is not None:
+            add("move_abs", PRINTHEAD, float(m["head_was_mm"]), "maintenance: head back")
+            add("wait")
+        return out
+
     def resume(self) -> None:
+        resumed_from_maintenance = False
         with self._lock:
             if self.state != PrintState.PAUSED:
                 return
             self._c._require_armed()
+            if self.maintenance is not None:
+                inject = self._maintenance_return_steps()
+                i = self.step_index
+                self.steps = (*self.steps[:i], *inject, *self.steps[i:])
+                self.maintenance = None
+                resumed_from_maintenance = True
             self.single_step = False
             self._pause_requested = False
             self.state = PrintState.RUNNING
+        if resumed_from_maintenance:
+            self._emit("maintenance_ended", {})
         self._emit("print_resumed", {})
 
     def step(self) -> None:
@@ -317,6 +394,12 @@ class PrintController:
                 )  # after home: the build piston's true zero
             if meteor_event is not None:
                 self._emit(*meteor_event)  # RLock: the hook may read our snapshot re-entrantly
+            if inflight.kind == "meteor_trigger":
+                self._page_open = True  # armed: jetting until its confirm
+            elif inflight.kind == "meteor_confirm":
+                self._page_open = False
+            if self._maint_requested and not self._page_open:
+                return self._enter_maintenance(snapshot)
             if self._pause_requested or (self.single_step and not self._step_granted):
                 self._pause_requested, self._step_granted = False, False
                 self.state = PrintState.PAUSED
@@ -510,6 +593,9 @@ class PrintController:
                 "elapsed_s": round(elapsed, 1),
                 "single_step": self.single_step,
                 "reason": self.reason,
+                "maintenance": {"pending": self._maint_requested,
+                                "active": self.maintenance is not None,
+                                **(self.maintenance or {})},
                 "current_step": None
                 if cur is None
                 else {
