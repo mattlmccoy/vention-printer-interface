@@ -66,6 +66,7 @@ export interface PrintSnap {
   part_height_mm: number;
   elapsed_s: number;
   single_step: boolean;
+  maintenance?: import("./maintenance.ts").MaintenanceState;
   reason: string;
   current_step: { index: number; kind: string; axis: number | null; value: number | null; label: string } | null;
   plan: Record<string, unknown> | null;

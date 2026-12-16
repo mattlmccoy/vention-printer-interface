@@ -203,6 +203,8 @@ class PrintSettings:
     spit_interval_s: float = 2.5
     prime_repeats: int = 1  # prime before a pass: spit_count, this many times, spit_settle_s apart
     interlayer_spit_count: int = 1500  # keep-wet spits between layers (every spit_interval_s)
+    # Nozzle maintenance during a print: the printhead parks here (reachable for the operator).
+    maintenance_position_mm: float = 250.0
     meteor_confirm_timeout_s: float = 30.0  # page must report Printed within this, else FAULT
     part_max_mm: float = 72.0  # final part-cylinder drop position (= part spill-safe depth)
     # Per-piston usable max travel FROM HOME (operator sets it per cylinder by jogging to the stop —
@@ -467,6 +469,9 @@ class PrintSettings:
             ),
             printhead_multipass_return_mm=limits.clamp_position(
                 PRINTHEAD, num("printhead_multipass_return_mm", base.printhead_multipass_return_mm)
+            ),
+            maintenance_position_mm=limits.clamp_position(
+                PRINTHEAD, num("maintenance_position_mm", base.maintenance_position_mm)
             ),
             printhead_start_mm=limits.clamp_position(
                 PRINTHEAD, num("printhead_start_mm", base.printhead_start_mm)

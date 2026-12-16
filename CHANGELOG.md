@@ -3,6 +3,16 @@
 Notable changes to the Vention Printer Interface. Versions follow semantic versioning; each entry
 corresponds to a tagged merge to `main`.
 
+## v0.69.0 — 2026-12-15
+
+### Added
+- **Nozzle maintenance during a print.** Print › NOZZLE MAINTENANCE, any time a print runs: a
+  jet pass in flight finishes (its page confirmed printed) first, otherwise it stops at the end
+  of the current move; then the print pauses, the heater goes off, keep-wet spits stop and the
+  printhead parks at the maintenance position (250 mm, Print settings › printhead). RESUME primes
+  at the spittoon (spit count × repeats, Meteor control), returns the head to where it was and
+  carries on. ABORT and E-STOP work as always.
+
 ## v0.68.0 — 2026-12-15
 
 ### Added
