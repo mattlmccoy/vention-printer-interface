@@ -1,6 +1,6 @@
 {
-  "name": "Vention Printer Interface",
-  "short_name": "VPI",
+  "name": "RFAM Printerface",
+  "short_name": "Printerface",
   "description": "Operator interface for the Vention binder-jet printer: axes, heater, recipes, recording.",
   "start_url": ".",
   "scope": ".",

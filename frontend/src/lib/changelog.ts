@@ -11,6 +11,15 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.73.0",
+    date: "2026-12-16",
+    changes: [
+      "The console is now called RFAM Printerface (title bar, browser tab, RFAM Suite card). Commands, URL and settings are unchanged.",
+      "NOZZLE MAINTENANCE works with no print running too: heater off, printhead to the maintenance position (Print settings › printhead). DONE brings the head back to where it was. A print can't start while the head is parked.",
+      "Jet & clean window: a NOZZLE MAINTENANCE / DONE button and the idle auto-spit switch (every N s, count per nozzle) at the bottom.",
+    ],
+  },
+  {
     version: "0.72.0",
     date: "2026-12-15",
     changes: [

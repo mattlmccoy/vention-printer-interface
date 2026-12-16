@@ -91,3 +91,37 @@ def test_resume_primes_at_the_spittoon_then_returns_the_head(
     assert all(abs(r.position_mm - 5.0) <= 2.0 for r in primes)
     assert was is not None
     assert tap.wait_print(api, "done", timeout=60)["state"] == "done"
+
+
+def test_idle_maintenance_parks_the_head_and_done_brings_it_back(
+        api: TestClient, tmp_path: Path) -> None:  # noqa: F811
+    """No print running (Matt 2026-12-16): NOZZLE MAINTENANCE parks the head at the saved
+    maintenance position with the heater off; DONE returns it to where it was."""
+    tap.connect_arm(api)
+    body = {**tap.FAST, "heater_enabled": False, "maintenance_position_mm": 200.0}
+    assert api.put("/api/print-settings", json=body).status_code == 200
+    was = _head(api)
+    r = api.post("/api/print/maintenance")
+    assert r.status_code == 200, r.json()
+    m = r.json()["maintenance"]
+    assert m["active"] is True and m["idle"] is True and m["position_mm"] == 200.0
+    assert r.json()["state"] == "idle"
+    assert _until(lambda: abs(_head(api) - 200.0) < 0.5)
+    # a print can't start with the head parked for maintenance
+    assert api.post("/api/print/start", json={"name": "x", "accept_feed_risk": True,
+                                               "accept_prime_risk": True}).status_code == 409
+    r = api.post("/api/print/maintenance/end")
+    assert r.status_code == 200, r.json()
+    assert r.json()["maintenance"]["active"] is False
+    assert _until(lambda: abs(_head(api) - was) < 0.5)
+
+
+def test_done_is_refused_for_maintenance_during_a_print(
+        api: TestClient, tmp_path: Path) -> None:  # noqa: F811
+    _start(api, tmp_path, maintenance_position_mm=250.0)
+    assert _until(lambda: api.get("/api/status").json()["print"]["phase"] == "printing")
+    assert api.post("/api/print/maintenance").status_code == 200
+    assert _until(lambda: (api.get("/api/status").json()["print"].get("maintenance") or {})
+                  .get("active") is True)
+    r = api.post("/api/print/maintenance/end")
+    assert r.status_code == 409 and "RESUME" in r.json()["detail"]

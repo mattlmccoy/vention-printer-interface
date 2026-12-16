@@ -3,10 +3,12 @@ import { api, type MeteorTelemetry } from "../lib/api.ts";
 import type { StatusPayload } from "../lib/telemetry.ts";
 import { jetPanelState, placePanel } from "../lib/jet_panel.ts";
 import { loadQuickDefaults, rememberTyped, saveQuickDefaults } from "../lib/quick_actions.ts";
+import { maintenanceView } from "../lib/maintenance.ts";
+import { AutoSpitRow } from "./meteor/AutoSpitRow.tsx";
 
 const store = typeof localStorage === "undefined" ? null : localStorage;
 const POS_KEY = "vpi.jetPanel.pos";
-const SIZE = { w: 280, h: 420 }; // h: tallest state (progress + message), for keeping it on screen
+const SIZE = { w: 300, h: 620 }; // h: tallest state (progress + message), for keeping it on screen
 
 function loadPos(): { x: number; y: number } {
   try {
@@ -93,6 +95,9 @@ export function JetCleanPanel({ status, onClose, docked = false, onToggleDock }:
     return `Cleaning for ${s} s at ${hz.toLocaleString()} Hz…`;
   });
   const cancel = () => act(async () => { await api.meteorCleanCancel(); return "Cancelling — stops within about a second."; });
+  const mv = status?.print ? maintenanceView(status.print) : null;
+  const park = () => act(async () => { await api.printMaintenance(); return "Parking the printhead for maintenance (heater off)…"; });
+  const unpark = () => act(async () => { await api.printMaintenanceEnd(); return "Printhead going back."; });
   const pct = clean ? Math.min(100, (100 * clean.fired) / Math.max(1, clean.total)) : 0;
 
   const field = { display: "grid", gridTemplateColumns: "1fr 96px", alignItems: "center", gap: 8, margin: "0 0 8px" } as const;
@@ -106,7 +111,7 @@ export function JetCleanPanel({ status, onClose, docked = false, onToggleDock }:
       <div onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp}
         style={{ display: "flex", alignItems: "center", justifyContent: "space-between", cursor: docked ? "default" : "move", margin: "-4px 0 10px", userSelect: "none" }}
         title={docked ? undefined : "drag to move · snaps to the right edge"}>
-        <b style={{ font: "600 12px var(--font-mono)", letterSpacing: ".09em", textTransform: "uppercase" }}>Jet &amp; clean</b>
+        <b style={{ font: "600 12px var(--font-mono)", letterSpacing: ".09em", textTransform: "uppercase", whiteSpace: "nowrap" }}>Jet &amp; clean</b>
         <span className="row" style={{ gap: 8, alignItems: "center" }}>
           <span className="muted mono" style={{ fontSize: 12 }}>head {tel?.printhead_mm != null ? `${tel.printhead_mm.toFixed(1)} mm` : "—"}</span>
           {onToggleDock && <button className="small" aria-label={docked ? "float jet and clean" : "dock jet and clean in the sidebar"}
@@ -134,6 +139,13 @@ export function JetCleanPanel({ status, onClose, docked = false, onToggleDock }:
       ) : (
         <button className="cta" style={big} disabled={!st.cleanOk || !cleanInputsOk || busy} onClick={startClean}>CLEAN</button>
       )}
+
+      <div style={{ height: 1, background: "var(--line)", margin: "14px 0" }} />
+      {mv?.banner && <div className="hint" data-testid="jet-maintenance" style={{ margin: "0 0 8px" }}>{mv.banner}</div>}
+      {mv?.button && <button className="cta" style={{ width: "100%" }} disabled={busy}
+        title="Heater off, printhead to the maintenance position (during a print: after the pass in flight)" onClick={park}>NOZZLE MAINTENANCE</button>}
+      {mv?.done && <button className="cta primary" style={{ width: "100%" }} disabled={busy} onClick={unpark}>DONE — HEAD BACK</button>}
+      <div style={{ marginTop: 12 }}><AutoSpitRow /></div>
 
       {st.why && <div className="hint" style={{ marginTop: 10, color: "var(--warn)" }}>{st.why}</div>}
       {msg && <div className={msg.ok ? "hint" : "errline"} style={{ marginTop: 10 }}>{msg.text}</div>}

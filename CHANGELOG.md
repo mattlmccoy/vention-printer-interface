@@ -3,6 +3,22 @@
 Notable changes to the Vention Printer Interface. Versions follow semantic versioning; each entry
 corresponds to a tagged merge to `main`.
 
+## v0.73.0 — 2026-12-16
+
+### Added
+- **Nozzle maintenance with no print running.** NOZZLE MAINTENANCE (Print, and the Jet & clean
+  window) now also works when no print is running: heater off, printhead to the maintenance
+  position from the saved print settings. **DONE** returns the head to where it was. Starting a
+  print or a park macro is refused while the head is parked. During a print it works as before
+  (RESUME ends it). API: `POST /api/print/maintenance/end`.
+- Jet & clean window: the maintenance button and the idle auto-spit switch (every N s, count per
+  nozzle; spits only while the head is stopped over the spittoon and no print runs).
+
+### Changed
+- Renamed in the UI to **RFAM Printerface**: browser title, top bar, offline page, installed-app
+  name, remote login page, RFAM Suite card ("Printerface") and the README heading. The repo, URL,
+  `vpi-*` commands, Python package and `VPI_*` settings keep their names for now.
+
 ## v0.72.0 — 2026-12-15
 
 ### Added
