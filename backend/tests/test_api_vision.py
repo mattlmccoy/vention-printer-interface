@@ -2058,3 +2058,33 @@ def test_legacy_calibrate_rejects_an_oversized_bed_raster(client: TestClient) ->
     })
     assert r.status_code == 400
     assert "20000x20000" in r.json()["detail"]
+
+
+def test_vision_run_file_thumb_is_a_small_cached_jpeg(
+    app_and_client: tuple[FastAPI, TestClient],
+) -> None:
+    """Runs page slow on the lab PC (Matt 2026-12-17): the stills grid decoded up to 24 full-res
+    lossless stills. ``thumb=1`` serves a <=480 px JPEG, made once and cached beside the run.
+    (Shape-only: a synthetic 2592x1944 still stands in for a real camera still.)"""
+    from io import BytesIO
+
+    from PIL import Image
+
+    app, client = app_and_client
+    run_name, record = _capture_one_run(app, client, "vision-thumb-e2e")
+    run_dir = Path(app.state.recorder.root) / run_name
+    still = run_dir / record["registered"]
+    Image.fromarray(np.random.default_rng(0).integers(0, 255, (1944, 2592, 3), dtype=np.uint8)
+                    ).save(still, "WEBP", lossless=True)
+
+    r = client.get(record["url"] + "&thumb=1")
+    assert r.status_code == 200 and r.headers["content-type"] == "image/jpeg"
+    im = Image.open(BytesIO(r.content))
+    assert im.size == (480, 360)  # aspect kept
+    assert len(r.content) < still.stat().st_size / 20
+    cached = list((run_dir / "vision" / ".thumbs").rglob("*.jpg"))
+    assert len(cached) == 1
+    assert client.get(record["url"] + "&thumb=1").content == r.content  # served from the cache
+    full = client.get(record["url"])  # full resolution unchanged without thumb
+    assert full.headers["content-type"] == "image/webp"
+    assert Image.open(BytesIO(full.content)).size == (2592, 1944)

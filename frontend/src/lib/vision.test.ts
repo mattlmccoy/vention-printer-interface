@@ -294,3 +294,11 @@ test("formatValidation honors an explicit tolMm override", () => {
   const result = formatValidation({ rms_mm: 0.15, max_mm: 0.15, scale_bias: 1.1 }, 0.2);
   assert.equal(result.pass, true);
 });
+
+// Runs page slow on the lab PC (2026-12-17): the stills grid asks the operator for a small JPEG.
+test("thumbUrl adds thumb=1 to a capture URL (with or without a query)", async () => {
+  const { thumbUrl } = await import("./vision.ts");
+  assert.equal(thumbUrl("/api/vision/runs/r1/file?path=vision%2Flayer_0001%2Fpost_jet.raw.webp"),
+    "/api/vision/runs/r1/file?path=vision%2Flayer_0001%2Fpost_jet.raw.webp&thumb=1");
+  assert.equal(thumbUrl("/x/still.webp"), "/x/still.webp?thumb=1");
+});

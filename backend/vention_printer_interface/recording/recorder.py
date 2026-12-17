@@ -379,18 +379,31 @@ def _layer_count(run: Path) -> int | None:
 
 
 def _telemetry_duration_s(run: Path) -> float | None:
-    """(last - first) ``host_timestamp_ns`` / 1e9 from telemetry.csv, or ``None`` when < 2 rows."""
+    """(last - first) ``host_timestamp_ns`` / 1e9 from telemetry.csv, or ``None`` when < 2 rows.
+    Reads only the header, the first row and the file's tail: a long print's 10 Hz log re-parsed
+    for every run made the Runs list slow on the lab PC (2026-12-17)."""
     try:
-        with (run / "telemetry.csv").open(newline="") as f:
-            stamps = [
-                t for row in csv.DictReader(f) if (t := _to_float(row.get("host_timestamp_ns")))
-                is not None
-            ]
+        with (run / "telemetry.csv").open("rb") as f:
+            header = f.readline().decode("utf-8", "replace").strip().split(",")
+            first = f.readline().decode("utf-8", "replace").strip()
+            f.seek(0, 2)
+            size = f.tell()
+            f.seek(max(0, size - 4096))
+            tail = f.read().decode("utf-8", "replace").strip().splitlines()
     except OSError:
         return None
-    if len(stamps) < 2:
+    if "host_timestamp_ns" not in header or not first or not tail or tail[-1].strip() == first:
         return None
-    return round((stamps[-1] - stamps[0]) / 1e9, 3)
+    col = header.index("host_timestamp_ns")
+
+    def stamp(line: str) -> float | None:
+        cells = line.split(",")
+        return _to_float(cells[col]) if col < len(cells) else None
+
+    t0, t1 = stamp(first), stamp(tail[-1])
+    if t0 is None or t1 is None:
+        return None
+    return round((t1 - t0) / 1e9, 3)
 
 
 def _sha256(path: Path) -> str:

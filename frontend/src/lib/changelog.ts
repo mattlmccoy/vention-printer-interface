@@ -11,6 +11,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.74.1",
+    date: "2026-12-17",
+    changes: [
+      "Runs page lighter on the lab PC: the stills grid shows small thumbnails (made once, cached with the run) that load as you scroll; the full-resolution still only loads when you open it. The run list no longer reads every run's whole telemetry log to show its duration.",
+    ],
+  },
+  {
     version: "0.74.0",
     date: "2026-12-17",
     changes: [
