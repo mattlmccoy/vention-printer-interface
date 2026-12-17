@@ -182,12 +182,16 @@ def test_meteor_plan_refused_without_connection() -> None:
 
 # ---------------------------------------------------------------- service: interlock + queue
 class Head:
-    def __init__(self, pos: float | None = 5.0, still: bool = True) -> None:
-        self.pos, self.still = pos, still
+    def __init__(self, pos: float | None = 5.0, still: bool = True,
+                 referenced: bool | None = None) -> None:
+        self.pos, self.still, self.referenced = pos, still, referenced
 
     def snapshot(self) -> dict[str, Any]:
-        return {"telemetry": {"positions": {str(PRINTHEAD): self.pos},
-                              "motion_complete": {str(PRINTHEAD): self.still}}}
+        tel: dict[str, Any] = {"positions": {str(PRINTHEAD): self.pos},
+                               "motion_complete": {str(PRINTHEAD): self.still}}
+        if self.referenced is not None:  # the real controller always sends it
+            tel["referenced"] = {str(PRINTHEAD): self.referenced}
+        return {"telemetry": tel}
 
 
 @pytest.fixture()
@@ -288,6 +292,13 @@ def test_api_manual_spit_idle_is_interlocked_then_parks(
         time.sleep(0.02)
     assert api.post("/api/arm").status_code == 200
     api.put("/api/print-settings", json={"purge_position_mm": 20.0, "printhead_start_mm": 20.0})
+    r = api.post("/api/meteor/spit", json={"count": 120})
+    assert r.status_code == 409 and "homed" in r.json()["detail"]  # fresh link: never homed
+    assert api.post("/api/motion/home", json={"axes": [3]}).status_code == 200
+    for _ in range(200):  # the home settles before the axis counts as referenced
+        if api.get("/api/status").json()["controller"]["telemetry"]["referenced"]["3"]:
+            break
+        time.sleep(0.05)
     r = api.post("/api/meteor/spit", json={"count": 120})
     assert r.status_code == 409 and "refusing" in r.json()["detail"]  # head at home, not 20 mm
     r = api.post("/api/meteor/spit", json={"count": 120, "park": True})

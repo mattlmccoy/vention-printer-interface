@@ -59,9 +59,10 @@ export function ControlView({ status, gates, call, gantryStep, pistonStep, setGa
   const ep = useEditPage("control");
   const c = status?.controller;
   const t = c?.telemetry;
-  const ok = gates.controllable && !gates.printActive;
+  const parked = status?.print?.maintenance?.active === true; // nozzle maintenance: hands at the head
+  const ok = gates.controllable && !gates.printActive && !parked;
   const anyUnref = t?.referenced ? Object.values(t.referenced).some((v) => v === false) : false;
-  const lock = !gates.controllable ? (gates.connected ? "read-only · take control from the connection pill" : "connect a controller to jog") : gates.printActive ? "a print is running · manual motion is locked" : null;
+  const lock = !gates.controllable ? (gates.connected ? "read-only · take control from the connection pill" : "connect a controller to jog") : parked ? "nozzle maintenance · the axes are locked until DONE" : gates.printActive ? "a print is running · manual motion is locked" : null;
   const stepper = (v: number, set: (s: number) => void) => <div className="stepper" style={{ marginBottom: 8 }}>step {JOG_STEPS.map((s) => <button key={s} className={s === v ? "on" : ""} onClick={() => set(s)}>{s} mm</button>)}</div>;
   return (
     <div className="view fixed-page control-view">

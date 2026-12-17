@@ -7,7 +7,7 @@ from __future__ import annotations
 import pytest
 from test_meteor_wiring import Head, fake, spits, svc  # noqa: F401  (pytest fixtures)
 
-from vention_printer_interface.control.meteor_service import MeteorService
+from vention_printer_interface.control.meteor_service import MeteorService, SpitInterlockError
 
 
 def test_auto_spit_is_off_by_default_and_never_fires(svc: tuple[MeteorService, Head], fake) -> None:  # noqa: F811
@@ -127,3 +127,46 @@ def test_interlayer_spits_off_with_interval_zero_or_without_meteor_control(
     _printing(s, spit_interval_s=2.5, interlayer_spit_count=0)
     assert s.auto_spit_tick(200.0) is None
     assert spits(fake) == []
+
+
+def test_auto_spit_waits_until_the_printhead_is_homed_after_a_power_cycle(
+    svc: tuple[MeteorService, Head], fake  # noqa: F811
+) -> None:
+    """Lab 2026-12-17: the MachineMotion was off overnight with auto-spit on. At power-on the
+    incremental drives read ~0 (= the spittoon) while the head sat at 250 mm, and auto-spit fired.
+    An unhomed position is not a position: nothing over-the-spittoon may fire until it's homed."""
+    s, head = svc
+    s.configure_auto_spit(enabled=True, interval_s=10.0, count=50)
+    head.pos, head.still, head.referenced = 5.5, True, False  # READS as the spittoon, not homed
+    assert s.auto_spit_tick(0.0) is None
+    assert "homed" in s.auto_spit_state()["waiting"]
+    with pytest.raises(SpitInterlockError, match="homed"):
+        s.spit(50, "manual")
+    assert spits(fake) == []
+    head.referenced = True  # homed: the reading is real now
+    assert s.auto_spit_tick(1.0) is not None
+    assert spits(fake) == [50]
+
+
+def test_jet_anywhere_still_fires_on_an_unhomed_printhead(
+    svc: tuple[MeteorService, Head], fake  # noqa: F811
+) -> None:
+    # The Jet & clean window jets wherever the head is stopped; homing doesn't matter there.
+    s, head = svc
+    head.pos, head.still, head.referenced = 0.0, True, False
+    assert s.spit(30, "jet window", anywhere=True).count == 30
+    assert spits(fake) == [30]
+
+
+def test_clean_anywhere_and_the_head_readout_work_on_an_unhomed_printhead(
+    svc: tuple[MeteorService, Head], fake  # noqa: F811
+) -> None:
+    s, head = svc
+    head.pos, head.still, head.referenced = 5.5, True, False
+    tel = s.telemetry()
+    assert tel["printhead_mm"] == 5.5  # still shown (the Jet & clean window needs it)...
+    assert tel["at_spittoon"] is False  # ...but never claimed to be over the spittoon
+    with pytest.raises(SpitInterlockError, match="homed"):
+        s.start_clean(0.2, 1000)  # a normal clean needs a homed head over the spittoon
+    st = s.start_clean(0.2, 1000, anywhere=True)
+    assert st["state"] in ("running", "done")
