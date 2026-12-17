@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { api, type MeteorTelemetry } from "../lib/api.ts";
 import type { Gates } from "../lib/format.ts";
 import { loadQuickDefaults, quickActionState, quickButtonDisabled, quickExtras } from "../lib/quick_actions.ts";
+import { maintenanceView } from "../lib/maintenance.ts";
 import type { StatusPayload } from "../lib/telemetry.ts";
 import type { Call } from "./views/types.ts";
 
@@ -31,12 +32,15 @@ export function QuickActions({ gates, call, status = null, editing = false, hidd
     return () => { live = false; clearInterval(id); };
   }, []);
   const spittoon = typeof tel?.spittoon_mm === "number" ? tel.spittoon_mm : null;
-  const why = quickActionState({ controllable: gates.controllable, printActive: gates.printActive, meteorReachable: tel?.reachable === true, spittoonMm: spittoon });
+  const mv = status?.print ? maintenanceView(status.print) : null;
+  const parked = status?.print?.maintenance?.active === true;
+  const why = quickActionState({ controllable: gates.controllable, printActive: gates.printActive, meteorReachable: tel?.reachable === true, spittoonMm: spittoon, maintenance: parked });
   const x = quickExtras({
     connected: gates.connected, controllable: gates.controllable, printActive: gates.printActive,
     heaterOn: status?.controller.heater.on ?? null, cleanRunning: tel?.clean?.state === "running",
-    faulted: status?.controller.state === "fault",
+    faulted: status?.controller.state === "fault", maintenance: parked,
   });
+  const control = gates.controllable ? null : "take control (ARM) first";
   const btn = (id: string, label: ReactNode, reason: string | null, act: () => void, cls = "small") => {
     if (!editing && hidden?.has(id)) return null;
     const off = hidden?.has(id) ?? false;
@@ -59,11 +63,15 @@ export function QuickActions({ gates, call, status = null, editing = false, hidd
       {btn("park", "Park at spittoon", why.park, () => call("park at spittoon", () => api.move(PRINTHEAD, "abs", spittoon as number)))}
       {btn("homePrinthead", "Home printhead", why.home, () => call("home printhead", () => api.home([PRINTHEAD])))}
       {btn("homeRecoater", "Home recoater", x.homeRecoater, () => call("home recoater", () => api.home([RECOATER])))}
+      {mv?.button && !gates.printActive && btn("maintenance", "Nozzle maintenance", control,
+        () => call("nozzle maintenance", api.printMaintenance), "small warn")}
+      {mv?.done && btn("maintenanceDone", "DONE: head back", control,
+        () => call("end nozzle maintenance", api.printMaintenanceEnd), "small primary")}
       {btn("stop", "Stop motion", x.stop, stop, "small danger")}
       {x.cancelClean && btn("cancelClean", "Cancel clean", null, () => call("cancel clean", () => api.meteorCleanCancel()), "small warn")}
       {x.heaterOff && btn("heaterOff", "Heater off", null, () => call("heater off", () => api.heaterOff()), "small warn")}
       {x.clearFault && btn("clearFault", "Clear fault", null, () => call("clear fault", () => api.clearFault()), "small warn")}
-      <span className="from">{gates.printActive ? "locked during a print (Stop motion still works)" : "counts from Meteor › Nozzles (last used)"}</span>
+      <span className="from">{parked ? "nozzle maintenance: the axes are locked until DONE (Stop motion still works)" : gates.printActive ? "locked during a print (Stop motion still works)" : "counts from Meteor › Nozzles (last used)"}</span>
     </div>
   );
 }

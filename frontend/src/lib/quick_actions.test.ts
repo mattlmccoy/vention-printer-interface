@@ -84,3 +84,17 @@ test("rememberTyped saves a typed number right away and ignores blanks / junk", 
   rememberTyped(store, "cleanHz", "abc");
   assert.deepEqual(loadQuickDefaults(store), { spitCount: 1500, cleanS: 12.5, cleanHz: 10000 });
 });
+
+// Matt 2026-12-17: parked for nozzle maintenance = hands at the head; nothing on the bar moves.
+test("parked for maintenance: the bar's moving buttons say why they're locked", async () => {
+  const { quickActionState, quickExtras } = await import("./quick_actions.ts");
+  const why = "nozzle maintenance: press DONE first";
+  assert.deepEqual(
+    quickActionState({ controllable: true, printActive: false, meteorReachable: true, spittoonMm: 0, maintenance: true }),
+    { spit: why, clean: why, park: why, home: why });
+  const x = quickExtras({ connected: true, controllable: true, printActive: false, heaterOn: false, cleanRunning: false, faulted: false, maintenance: true });
+  assert.equal(x.homeRecoater, why);
+  assert.equal(x.stop, null); // Stop motion is never locked out
+  // not parked: unchanged
+  assert.equal(quickActionState({ controllable: true, printActive: false, meteorReachable: true, spittoonMm: 0 }).park, null);
+});

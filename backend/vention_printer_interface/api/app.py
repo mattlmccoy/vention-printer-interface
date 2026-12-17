@@ -1783,8 +1783,16 @@ def create_app(
         return status_payload()
 
     # ---- motion -----------------------------------------------------------------------------
+    def axes_unlocked() -> None:
+        """Nozzle maintenance (Matt 2026-12-17): hands are at the head, so no manual motion until
+        DONE / RESUME ends it. STOP is never blocked."""
+        if printer().maintenance is not None:
+            raise HTTPException(409, "nozzle maintenance: the axes are locked — press DONE "
+                                     "(or RESUME for a print) first")
+
     @app.post("/api/motion/home")
     def home(body: HomeBody) -> dict[str, Any]:
+        axes_unlocked()
         if body.axes:
             for a in body.axes:
                 check_axis(a)
@@ -1796,6 +1804,7 @@ def create_app(
 
     @app.post("/api/motion/move")
     def move(body: MoveBody) -> dict[str, Any]:
+        axes_unlocked()
         fn = ctrl().move_absolute if body.mode == "abs" else ctrl().move_relative
         applied = guarded(fn, body.axis, body.mm)
         out = {"axis": body.axis, "mode": body.mode, "requested_mm": body.mm, "applied_mm": applied}
@@ -1818,6 +1827,7 @@ def create_app(
 
     @app.post("/api/motion/backlash/session")
     def backlash_start(body: BacklashStartBody) -> dict[str, Any]:
+        axes_unlocked()
         running = backlash_routine()
         if running is not None and running.snapshot()["state"] == "running":
             raise HTTPException(409, "a backlash calibration is already running")
@@ -2415,6 +2425,7 @@ def create_app(
         if body.operator_confirms_position and busy:
             raise HTTPException(409, "the by-eye position override isn't allowed during a print")
         if body.park:
+            axes_unlocked()
             _park_printhead(svc, busy)
         try:
             rec_ = svc.spit(body.count, "manual" + (" (paused print)" if busy else ""),
@@ -2454,6 +2465,7 @@ def create_app(
         if body.operator_confirms_position and busy:
             raise HTTPException(409, "the by-eye position override isn't allowed during a print")
         if body.park:
+            axes_unlocked()
             _park_printhead(svc, busy)
         try:
             job_ = svc.start_clean(body.duration_s, body.freq_hz, body.pcc, body.hdc,

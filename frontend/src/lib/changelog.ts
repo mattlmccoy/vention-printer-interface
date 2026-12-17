@@ -11,6 +11,15 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.74.0",
+    date: "2026-12-17",
+    changes: [
+      "Fixed: auto-spit (and the manual spit/clean with no print running) fired on a printhead that wasn't homed after the MachineMotion was powered on. Its drives read ~0 mm (the spittoon) wherever the head really is. Now they wait until the printhead is homed. Jet & clean's JET/CLEAN still work anywhere.",
+      "Nozzle maintenance locks the axes: no jog, move, home, park or backlash run until DONE (or RESUME during a print). Stop motion always works. Control's jog buttons and the quick-actions bar show it.",
+      "NOZZLE MAINTENANCE / DONE are in the quick-actions bar (Print, Priming, Control, Meteor) when no print is running.",
+    ],
+  },
+  {
     version: "0.73.1",
     date: "2026-12-16",
     changes: [

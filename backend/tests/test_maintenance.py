@@ -125,3 +125,28 @@ def test_done_is_refused_for_maintenance_during_a_print(
                   .get("active") is True)
     r = api.post("/api/print/maintenance/end")
     assert r.status_code == 409 and "RESUME" in r.json()["detail"]
+
+
+def test_axes_are_locked_while_parked_for_maintenance(
+        api: TestClient, tmp_path: Path) -> None:  # noqa: F811
+    """Matt 2026-12-17: hands are at the head during nozzle maintenance, so nothing may move an
+    axis (above all the printhead gantry) until DONE/RESUME. STOP stays allowed."""
+    tap.connect_arm(api)
+    body = {**tap.FAST, "heater_enabled": False, "maintenance_position_mm": 200.0}
+    assert api.put("/api/print-settings", json=body).status_code == 200
+    assert api.post("/api/print/maintenance").status_code == 200
+    assert _until(lambda: abs(_head(api) - 200.0) < 0.5)
+    for path, body in (("/api/motion/move", {"axis": 3, "mode": "abs", "mm": 50.0}),
+                       ("/api/motion/move", {"axis": 4, "mode": "rel", "mm": 5.0}),
+                       ("/api/motion/home", {"axes": [3]}),
+                       ("/api/motion/home", {}),
+                       ("/api/meteor/spit", {"count": 10, "park": True})):
+        r = api.post(path, json=body)
+        assert r.status_code == 409 and "maintenance" in r.json()["detail"], (path, r.json())
+    assert api.post("/api/motion/stop", json={}).status_code == 200
+    time.sleep(0.5)
+    assert abs(_head(api) - 200.0) < 0.5  # nothing moved
+    assert api.post("/api/print/maintenance/end").status_code == 200
+    assert _until(lambda: abs(_head(api) - 200.0) > 1.0)  # DONE moves it back
+    assert _until(lambda: api.post("/api/motion/move",
+                                   json={"axis": 4, "mode": "rel", "mm": 1.0}).status_code == 200)

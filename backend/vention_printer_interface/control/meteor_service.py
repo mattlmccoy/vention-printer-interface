@@ -176,24 +176,31 @@ class MeteorService:
     def spittoon_mm(self, plan: PrintSettings | None = None) -> float:
         return purge_position(plan or self._plan_fn())
 
-    def printhead_position(self) -> float:
-        """The printhead axis position, but only when it is known AND stationary."""
+    def printhead_position(self, homed: bool = True) -> float:
+        """The printhead axis position, but only when it is known AND stationary, and (``homed``)
+        homed since power-on: unhomed incremental drives read ~0 wherever the head really is
+        (lab 2026-12-17: it read as the spittoon at 250 mm and auto-spit fired)."""
         tel = (self._snapshot_fn() or {}).get("telemetry") or {}
         pos = (tel.get("positions") or {}).get(str(PRINTHEAD))
         if not isinstance(pos, int | float):
             raise SpitInterlockError("printhead position unknown — connect the controller first")
+        if homed and (tel.get("referenced") or {}).get(str(PRINTHEAD)) is False:
+            raise SpitInterlockError("printhead not homed since power-on — home it first "
+                                     "(its reading isn't its real position)")
         complete = (tel.get("motion_complete") or {}).get(str(PRINTHEAD))
         if complete is False:
             raise SpitInterlockError("printhead is moving — wait until it stops over the spittoon")
         return float(pos)
 
-    def _position_fn(self, attested: bool) -> Callable[[], float]:
+    def _position_fn(self, attested: bool, homed: bool = True) -> Callable[[], float]:
         """Interlock position source. ``attested`` = the operator confirmed by eye that the head is
         over the spittoon; it only stands in when NO position is available (controller not
-        connected). A real position always wins, so a head reported away is still refused."""
+        connected). A real position always wins, so a head reported away is still refused.
+        ``homed`` False: the homing check is skipped (jet-anywhere only logs the position; a print
+        homed the printhead in its own setup)."""
         def pos() -> float:
             try:
-                return self.printhead_position()
+                return self.printhead_position(homed=homed)
             except SpitInterlockError as exc:
                 if attested and "unknown" in str(exc):
                     return self.spittoon_mm()
@@ -241,7 +248,7 @@ class MeteorService:
     def spit(self, count: int, reason: str, layer: int | None = None,
              plan: PrintSettings | None = None, *, pcc: int = 0, hdc: int = 0,
              freq_hz: int | None = None, attested: bool = False,
-             anywhere: bool = False) -> SpitRecord:
+             anywhere: bool = False, in_print: bool = False) -> SpitRecord:
         """Interlocked spit on all heads (pcc=hdc=0) or one PCC/HDC, optionally at a temporary
         frequency. Raises SpitInterlockError (nothing fired) if the head isn't parked over the
         spittoon, or MeteorError if MetPrint rejects it."""
@@ -260,7 +267,9 @@ class MeteorService:
             SpitPolicy(count=int(count), spittoon_mm=self.spittoon_mm(plan),
                        position_tolerance_mm=self._tolerance(anywhere)),
             spit_fn=lambda c, w: self._fire(c, pcc, hdc, freq_hz),
-            position_fn=self._position_fn(attested),
+            # A print homes the printhead in its setup, but the controller marks it homed ~1 s
+            # after the home settles; the first prime can come sooner, so prints skip that check.
+            position_fn=self._position_fn(attested, homed=not (anywhere or in_print)),
         )
         sched.policy.validate()
         with self._lock:
@@ -349,7 +358,7 @@ class MeteorService:
         if self._inter_last is not None and now - self._inter_last < plan.spit_interval_s:
             return None
         try:
-            pos = self.printhead_position()
+            pos = self.printhead_position(homed=False)  # the print homed it in its setup
         except SpitInterlockError:
             return None  # moving or unknown: jetting or travelling, not waiting
         if abs(pos - self.spittoon_mm(plan)) > self.tolerance_mm:
@@ -358,7 +367,8 @@ class MeteorService:
             if self.page_armed:
                 return None
             try:
-                rec = self.spit(int(plan.interlayer_spit_count), "interlayer", None, plan)
+                rec = self.spit(int(plan.interlayer_spit_count), "interlayer", None, plan,
+                                in_print=True)
             except (SpitInterlockError, MeteorError, RuntimeError, OSError) as exc:
                 log.warning("interlayer spit skipped: %s", exc)
                 return None
@@ -422,7 +432,7 @@ class MeteorService:
             raise RuntimeError("a clean is already running")
         self.ensure_connected()
         spittoon = self.spittoon_mm(plan)
-        posfn = self._position_fn(attested)
+        posfn = self._position_fn(attested, homed=not anywhere)
         by_eye = attested and self.position_unknown()
         pos = posfn()
         tol = self._tolerance(anywhere)
@@ -520,7 +530,7 @@ class MeteorService:
             extra = self._take_pending()
             count = max(int(step.value or 0), extra or 0)
             reason = "scheduled" + (" + manual request" if extra else "")
-            rec = self.spit(count, reason, layer, plan)
+            rec = self.spit(count, reason, layer, plan, in_print=True)
             return {"spit_count": rec.count, "position_mm": rec.position_mm, "reason": rec.reason}
         if step.kind == "meteor_trigger":
             # an in-flight interlayer spit finishes first; none until the page is confirmed
@@ -530,7 +540,8 @@ class MeteorService:
             pending = self._take_pending()
             if pending:
                 try:
-                    rec = self.spit(pending, "manual request (queued)", layer, plan)
+                    rec = self.spit(pending, "manual request (queued)", layer, plan,
+                                    in_print=True)
                     out["spit_count"] = rec.count
                 except SpitInterlockError as exc:
                     self.queue_spit(pending)  # not over the spittoon here: keep it for later
@@ -730,10 +741,15 @@ class MeteorService:
             spittoon: float | None = self.spittoon_mm()
         except Exception:  # noqa: BLE001
             spittoon = None
+        # Shown even unhomed (the Jet & clean window needs it); at_spittoon needs a homed head.
+        head: float | None = None
+        homed = False
         try:
-            head: float | None = self.printhead_position()
+            head = self.printhead_position(homed=False)
+            self.printhead_position()
+            homed = True
         except SpitInterlockError:
-            head = None
+            pass
         try:
             app = self.running_app() if self.is_local else None
         except Exception:  # noqa: BLE001 - psutil access issues must not break telemetry
@@ -751,7 +767,7 @@ class MeteorService:
             **tel,
             "spittoon_mm": spittoon,
             "printhead_mm": head,
-            "at_spittoon": head is not None and spittoon is not None
+            "at_spittoon": homed and head is not None and spittoon is not None
             and abs(head - spittoon) <= self.tolerance_mm,
             "pending_spit": self.pending_spit,
             "clean": self.clean_status(),

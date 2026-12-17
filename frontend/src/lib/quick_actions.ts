@@ -38,9 +38,12 @@ export function saveQuickDefaults(store: Store, patch: Partial<QuickDefaults>): 
 
 /** Why each quick action is unavailable right now (null = available). Spit and clean park the
  *  printhead over the spittoon first, so they need control as well as Meteor. */
-export function quickActionState(i: { controllable: boolean; printActive: boolean; meteorReachable: boolean; spittoonMm: number | null }): {
+const PARKED = "nozzle maintenance: press DONE first";
+
+export function quickActionState(i: { controllable: boolean; printActive: boolean; meteorReachable: boolean; spittoonMm: number | null; maintenance?: boolean }): {
   spit: string | null; clean: string | null; park: string | null; home: string | null;
 } {
+  if (i.maintenance) return { spit: PARKED, clean: PARKED, park: PARKED, home: PARKED };
   if (i.printActive) {
     const why = "locked during a print";
     return { spit: why, clean: why, park: why, home: why };
@@ -54,13 +57,13 @@ export function quickActionState(i: { controllable: boolean; printActive: boolea
 /** The 2026-12-11 extras. Stop motion is never locked out (stopping must always work); during a
  *  print it asks first, because stopping the axes under a running print faults it. The last three
  *  are shown only when they apply. */
-export function quickExtras(i: { connected: boolean; controllable: boolean; printActive: boolean; heaterOn: boolean | null; cleanRunning: boolean; faulted: boolean }): {
+export function quickExtras(i: { connected: boolean; controllable: boolean; printActive: boolean; heaterOn: boolean | null; cleanRunning: boolean; faulted: boolean; maintenance?: boolean }): {
   homeRecoater: string | null; stop: string | null; stopConfirm: string | null;
   heaterOff: boolean; cancelClean: boolean; clearFault: boolean;
 } {
   const control = i.controllable ? null : "take control (ARM) first";
   return {
-    homeRecoater: i.printActive ? "locked during a print" : control,
+    homeRecoater: i.maintenance ? PARKED : i.printActive ? "locked during a print" : control,
     stop: i.connected ? null : "connect a controller first",  // like Control's STOP: never needs control
     stopConfirm: i.printActive ? "Stop all motion during the print? The print will fault where it is. Abort on the Print page is the clean way to stop a print." : null,
     heaterOff: i.heaterOn === true,

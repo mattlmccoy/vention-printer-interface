@@ -173,7 +173,7 @@ export function PrimingView({ status, gates, call, onJob, onPrint }: { status: S
 
   return (
     <div className="view fixed-page priming-view">
-      <QuickActions gates={gates} call={call} />
+      <QuickActions gates={gates} call={call} status={status} />
       <div className="pr-head">
         <h2>Priming</h2>
         <span className="pr-job">

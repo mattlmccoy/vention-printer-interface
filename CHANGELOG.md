@@ -3,6 +3,26 @@
 Notable changes to the Vention Printer Interface. Versions follow semantic versioning; each entry
 corresponds to a tagged merge to `main`.
 
+## v0.74.0 — 2026-12-17
+
+### Fixed
+- **Auto-spit fired on an unhomed printhead.** With auto-spit left on and the MachineMotion powered
+  off overnight, powering it on made the incremental drives read ~0 mm, which is the spittoon,
+  while the head sat at 250 mm, and auto-spit fired. Spits that must be over the spittoon (idle
+  auto-spit, manual spit/clean with no print running) now refuse until the printhead has been
+  homed since power-on ("printhead not homed since power-on — home it first"). Print-driven spits
+  are unchanged (the print homes the printhead in its setup; the controller marks it homed ~1 s
+  later, which would otherwise fault the first prime). Jet & clean's JET/CLEAN (anywhere) still
+  work on an unhomed head, and its head readout stays visible; `at_spittoon` is false until homed.
+
+### Added
+- **Nozzle maintenance locks the axes.** While parked for maintenance (with or without a print),
+  `/api/motion/move`, `/api/motion/home`, backlash sessions, park macros and spit/clean `park`
+  return 409 until DONE / RESUME. `/api/motion/stop` is never blocked. Control's jog/home buttons
+  and the quick-actions bar grey out with the reason.
+- **NOZZLE MAINTENANCE / DONE in the quick-actions bar** (Print, Priming, Control, Meteor) when no
+  print is running. The Print page's command strip keeps only the during-a-print button.
+
 ## v0.73.1 — 2026-12-16
 
 ### Fixed
