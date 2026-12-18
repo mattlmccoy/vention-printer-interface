@@ -27,6 +27,9 @@ corresponds to a tagged merge to `main`.
 - A waveform with no `.plt` takes its levels from its name, and a limit entered as `max_hz` (for
   waveforms whose clock isn't published) stops the inspector asking for a clock.
 
+### Changed
+- IDS panel labels say **flow** and **vac** (were "recirc drive" and "vacuum").
+
 ## v0.78.0 — 2026-12-17
 
 ### Added

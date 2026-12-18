@@ -54,11 +54,11 @@ export function IdsPanel({ ids }: { ids: IdsLink }) {
         <div className="dock-mini">
           <div className="dm"><span className="k">fluid</span><span className="v">{f1(s?.fluidC)}°C</span></div>
           <div className="dm"><span className="k">aux heater</span><span className="v">{f1(s?.auxC)}°C</span></div>
-          <div className="dm"><span className="k">vacuum</span><span className="v">{f1(s?.vacuum)}<small> sp {s?.vacuumSetpoint ?? "—"}</small></span></div>
+          <div className="dm"><span className="k">vac</span><span className="v">{f1(s?.vacuum)}<small> sp {s?.vacuumSetpoint ?? "—"}</small></span></div>
         </div>
         <div className="dock-mini">
           <div className="dm"><span className="k">weir</span><span className="v">{upDown(s?.weir)}</span></div>
-          <div className={`dm${s?.weirOvf === 1 ? " bad" : ""}`} title="weir overflow float: down is normal; up means overflow and R17 cuts vacuum"><span className="k">weir ovf</span><span className="v">{upDown(s?.weirOvf)}</span></div>
+          <div className={`dm${s?.weirOvf === 1 ? " bad" : ""}`} title="weir overflow float: down is normal; up means overflow and R17 cuts vac"><span className="k">weir ovf</span><span className="v">{upDown(s?.weirOvf)}</span></div>
           <div className="dm"><span className="k">input pump</span><span className="v">{onOff(s?.inputPump)}</span></div>
         </div>
         {live && (s?.purge === 1 || s?.flush === 1 || s?.drain === 1 || tc?.enabled) && (
@@ -77,17 +77,17 @@ export function IdsPanel({ ids }: { ids: IdsLink }) {
         )}
 
         <div className="dock-actions">
-          <button className="cta primary" disabled={dis || s?.run === 1} onClick={() => run("Run", "run", undefined, "Start IDS Run (vacuum, recirculation and heating)?")}>RUN</button>
+          <button className="cta primary" disabled={dis || s?.run === 1} onClick={() => run("Run", "run", undefined, "Start IDS Run (vac, flow and heating)?")}>RUN</button>
           <button className="cta" disabled={dis || s?.run === 0} onClick={() => run("Stop", "stop", undefined, "Stop IDS Run? Purge/Flush/Drain are unchanged.")}>STOP</button>
           <button className="cta" disabled={dis} onClick={() => run("Stop & Drain", "stop_drain", undefined, "Stop IDS Run, wait for the wind-down (about 15 s), then start Drain? Check the waste route first.")}>STOP & DRAIN</button>
           <button className="cta danger" disabled={dis} onClick={() => run("All Modes Off", "all_modes_off", undefined, "Send OFF for Run, Purge, Flush and Drain on the IDS?")}>ALL OFF</button>
         </div>
 
         <div className="ids-sp">
-          <label>vacuum sp %<NumberField value={vac} onChange={setVac} min={0} max={100} disabled={dis} /></label>
-          <button className="cta sm" disabled={dis} onClick={() => run("Vacuum setpoint", "set_vacuum", vac)}>set</button>
-          <label>recirc drive %<NumberField value={flow} onChange={setFlow} min={0} max={100} disabled={dis} /></label>
-          <button className="cta sm" disabled={dis} onClick={() => run("Recirc drive", "set_flow", flow)}>set</button>
+          <label>vac sp %<NumberField value={vac} onChange={setVac} min={0} max={100} disabled={dis} /></label>
+          <button className="cta sm" disabled={dis} onClick={() => run("Vac setpoint", "set_vacuum", vac)}>set</button>
+          <label>flow %<NumberField value={flow} onChange={setFlow} min={0} max={100} disabled={dis} /></label>
+          <button className="cta sm" disabled={dis} onClick={() => run("Flow", "set_flow", flow)}>set</button>
           <label>fluid target °C<NumberField value={target} onChange={setTarget} min={0} max={70} disabled={dis} /></label>
           <button className="cta sm" disabled={dis} onClick={() => run("Fluid target", tc?.enabled ? "temp_control" : "set_temperature", tc?.enabled ? { enabled: true, targetC: target, maxC: maxHeater } : target)}>set</button>
           <label>max heater °C<NumberField value={maxHeater} onChange={setMaxHeater} min={20} max={100} disabled={dis} /></label>
