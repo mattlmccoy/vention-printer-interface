@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Any
 
 from vention_printer_interface.analysis.nozzle_usage import XAAR_2002_NOZZLES
-from vention_printer_interface.meteor_remote.cfg import read_palette
+from vention_printer_interface.meteor_remote.cfg import MeteorCfg, _resolve_wf, read_palette
 
 log = logging.getLogger(__name__)
 
@@ -122,7 +122,7 @@ class WaveformSpecs:
 
 def inspect_waveform(path: Path | None, specs: WaveformSpecs) -> dict[str, Any]:
     """Everything the inspector shows for one waveform file."""
-    name = path.name if path is not None else ""
+    name = re.split(r"[\\/]", str(path))[-1] if path is not None else ""
     found = path is not None and path.is_file()
     parsed = parse_waveform_name(name) or {}
     palette = read_palette(path) if found and path is not None else None
@@ -151,3 +151,36 @@ def inspect_waveform(path: Path | None, specs: WaveformSpecs) -> dict[str, Any]:
         "subdrop_rate_hz": max_hz * (levels - 1) if max_hz and levels else None,
         "warnings": warnings,
     }
+
+
+def slot_report(cfg: MeteorCfg, specs: WaveformSpecs) -> dict[str, Any]:
+    """Every waveform slot in Meteor's cfg, inspected, plus which slot(s) the heads print with, the
+    print waveform's limit, and the current base spit/tickle frequency against it."""
+    drivers = cfg.head_drivers()
+    used = [d for d in drivers if d["used"]] or drivers
+    print_slots = sorted({int(d["waveform_idx"]) for d in used})
+    slots = []
+    for idx, wf in cfg.waveforms().items():
+        resolved = _resolve_wf(cfg.path, wf)
+        r = inspect_waveform(resolved or Path(wf), specs)
+        slots.append({**r, "slot": idx, "printing": idx in print_slots})
+    limits = [s["max_hz"] for s in slots if s["printing"]]
+    print_max = min(limits) if limits and None not in limits else None
+    base = cfg.summary().get("tickle_freq_hz")
+    return {
+        "slots": slots, "print_slots": print_slots, "print_max_hz": print_max,
+        "head_drop_class": specs.head_drop_class, "base_freq_hz": base,
+        "base_overclock": overclock_message(float(base), print_max) if base else None,
+    }
+
+
+def slot_limit_hz(report: dict[str, Any] | None, slot: int) -> float | None:
+    """The highest frequency for spits on ``slot`` (0 = the print waveform); None = unknown."""
+    if report is None:
+        return None
+    if slot == 0:
+        return report["print_max_hz"]  # type: ignore[no-any-return]
+    for s in report["slots"]:
+        if s["slot"] == slot:
+            return s["max_hz"]  # type: ignore[no-any-return]
+    return None
