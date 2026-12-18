@@ -5,7 +5,7 @@ import { api, type RunMeta } from "../../lib/api.ts";
 import { PlotExportButtons } from "../PlotExportButtons.tsx";
 import type { Gates } from "../../lib/format.ts";
 import type { EventItem, StatusPayload } from "../../lib/telemetry.ts";
-import { captureLayerFull, captureLayerShort, defaultStage, parseCaptures, stageComparableToCad, stepWithinStage, visibleCaptures, type Capture } from "../../lib/vision.ts";
+import { captureLayerFull, captureLayerShort, defaultStage, parseCaptures, stageComparableToCad, stepWithinStage, thumbUrl, visibleCaptures, type Capture } from "../../lib/vision.ts";
 import {
   hasNativeSpeed,
   layerAccuracySummary,
@@ -481,7 +481,7 @@ export function RunsView({ status, gates, call, base }: { status: StatusPayload 
                             title="open — compare with the CAD layer"
                             onClick={() => setViewIdx(index)}
                             onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setViewIdx(index); } }}>
-                            <img src={`${base}${c.url}`} alt={captureLayerFull(c)} onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }} />
+                            <img src={`${base}${thumbUrl(c.url)}`} loading="lazy" decoding="async" alt={captureLayerFull(c)} onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }} />
                             <span className="ll" title={captureLayerFull(c)}>{captureLayerShort(c)}</span><span className="lb">{STAGE_LABEL[c.stage] ?? c.stage}</span>
                           </div>
                         ))}

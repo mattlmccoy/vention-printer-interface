@@ -3,6 +3,16 @@
 Notable changes to the Vention Printer Interface. Versions follow semantic versioning; each entry
 corresponds to a tagged merge to `main`.
 
+## v0.74.1 — 2026-12-17
+
+### Fixed
+- **Runs page still slow on the lab PC.** The stills grid decoded up to 24 full-resolution
+  lossless science stills per run. `GET /api/vision/runs/{run}/file?thumb=1` now serves a
+  <=480 px JPEG (made once, cached under the run's `vision/.thumbs/`; not cached on a read-only
+  drive) and the grid loads them lazily; the lightbox still opens the full-resolution still.
+- The run list read every run's whole `telemetry.csv` (10 Hz) to compute its duration; it now
+  reads the first row and the file's tail (same values on real runs).
+
 ## v0.74.0 — 2026-12-17
 
 ### Fixed

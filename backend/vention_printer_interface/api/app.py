@@ -4651,7 +4651,7 @@ def create_app(
         return {"run": run, "folder": folder, "layers": rows}
 
     @app.get("/api/vision/runs/{run}/file")
-    def vision_run_file(run: str, path: str) -> FileResponse:
+    def vision_run_file(run: str, path: str, thumb: bool = False) -> Response:
         """Serve one file from a run's vision/ subtree (registered capture image or sidecar
         JSON). Security-critical: `path` is attacker-controlled query input, so the resolved
         real path is checked to still be inside this run's vision/ directory before anything
@@ -4673,7 +4673,33 @@ def create_app(
             raise HTTPException(403, "unsupported file type")
         if not resolved.is_file():
             raise HTTPException(404, "not found")
+        if thumb and resolved.suffix.lower() in (".webp", ".png", ".jpg", ".jpeg"):
+            return Response(_still_thumbnail(resolved, vision_root_resolved),
+                            media_type="image/jpeg")
         return FileResponse(resolved, media_type=VISION_FILE_MEDIA_TYPES[resolved.suffix.lower()])
+
+    def _still_thumbnail(still: Path, vision_root: Path, width: int = 480) -> bytes:
+        """A <=``width`` px JPEG of a science still for the Runs grid (the full-res lossless
+        still froze the lab PC's browser, 2026-12-17). Made once, cached under vision/.thumbs/;
+        a read-only run (offload drive) just isn't cached."""
+        cached = vision_root / ".thumbs" / still.relative_to(vision_root).with_suffix(".jpg")
+        if cached.is_file() and cached.stat().st_mtime >= still.stat().st_mtime:
+            return cached.read_bytes()
+        from PIL import Image  # noqa: PLC0415 - only the Runs grid needs it
+
+        with Image.open(still) as im:
+            im.draft("RGB", (width, width))
+            small = im.convert("RGB")
+            small.thumbnail((width, width * 4))
+            buf = io.BytesIO()
+            small.save(buf, "JPEG", quality=80)
+        data = buf.getvalue()
+        try:
+            cached.parent.mkdir(parents=True, exist_ok=True)
+            cached.write_bytes(data)
+        except OSError as exc:
+            log.info("thumbnail not cached (%s): %s", cached, exc)
+        return data
 
     @app.get("/api/vision/science/frame.jpg")
     def vision_science_frame() -> Response:

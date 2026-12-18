@@ -216,3 +216,8 @@ export function defaultStage(caps: readonly Capture[], order: readonly string[])
   for (const s of order) if (caps.some((c) => c.stage === s)) return s;
   return order[0];
 }
+
+/** The Runs grid's small JPEG of a still (operator ``thumb=1``); the lightbox keeps the full URL. */
+export function thumbUrl(url: string): string {
+  return `${url}${url.includes("?") ? "&" : "?"}thumb=1`;
+}
