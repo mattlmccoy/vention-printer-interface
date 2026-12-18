@@ -135,3 +135,39 @@ def test_restart_needed_only_after_vpi_added_slots_since_meteor_started() -> Non
     assert restart_needed(edited_at=50.0, app_started_at=100.0) is False
     assert restart_needed(edited_at=None, app_started_at=100.0) is False
     assert restart_needed(edited_at=200.0, app_started_at=None) is False  # not running here
+
+
+def test_setup_card_can_add_a_library_waveform_into_a_chosen_slot(tmp_path: Path, cfg_path: Path,
+                                                                    library: Path) -> None:
+    """Lab 2026-12-17: the Setup card's "Choose…" only listed Meteor's own folders, so "Add slot"
+    never enabled. It now lists the shared library, and picking one installs it into the slot."""
+    from fastapi.testclient import TestClient
+    from test_unblocker import FakeHeads
+
+    from vention_printer_interface.api.app import create_app
+    from vention_printer_interface.meteor_remote import MeteorClient
+
+    fake = FakeHeads()
+    exp = tmp_path / "exp"
+    exp.mkdir()
+    lib_only = tmp_path / "lib-only"  # a library the start-up install hasn't touched
+    app = create_app(backend="none", experiments_root=exp, poll_interval_s=0.05,
+                     meteor_cfg=cfg_path, shared_settings=lib_only,
+                     meteor_client=MeteorClient("127.0.0.1", fake.up_port, fake.dn_port,
+                                                default_timeout=3))
+    with TestClient(app) as c:
+        (lib_only / "waveforms").mkdir(parents=True)  # appears after start-up's preload
+        for f in library.iterdir():
+            (lib_only / "waveforms" / f.name).write_bytes(f.read_bytes())
+        names = c.get("/api/meteor/waveforms/library").json()["files"]
+        assert "ZZ01-Aquinox6-2LCB-T.txt" in names and all(n.endswith(".txt") for n in names)
+        r = c.post("/api/meteor/waveforms/install",
+                   json={"library_name": "ZZ01-Aquinox6-2LCB-T.txt", "slot": 29})
+        assert r.status_code == 200, r.text
+        assert r.json()["slot"] == 29 and r.json()["restart_required"] is True
+        assert MeteorCfg.load(cfg_path).waveforms()[29].endswith("ZZ01-Aquinox6-2LCB-T.txt")
+        busy = c.post("/api/meteor/waveforms/install",
+                      json={"library_name": "ZZ02-Aquinox6-3LCB-T.txt", "slot": 21})
+        assert busy.status_code == 409 and "21" in busy.json()["detail"]  # never the print slot
+        bad = c.post("/api/meteor/waveforms/install", json={"library_name": "../x.txt"})
+        assert bad.status_code == 400

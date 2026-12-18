@@ -46,9 +46,12 @@ class SpecsBody(BaseModel):
 
 
 class InstallBody(BaseModel):
-    name: str = Field(..., max_length=120)  # the .txt name as picked on the operator's PC
-    txt: str = Field(..., max_length=4_000_000)
+    # Either a file from this computer (name + txt [+ plt]) or one from the shared library.
+    name: str | None = Field(None, max_length=120)  # the .txt name as picked on the operator's PC
+    txt: str | None = Field(None, max_length=4_000_000)
     plt: str | None = Field(None, max_length=200_000)
+    library_name: str | None = Field(None, max_length=120)
+    slot: int | None = Field(None, ge=1, le=40)  # None = the first free slot
 
 
 class UnblockBody(BaseModel):
@@ -94,6 +97,7 @@ def build_unblocker_router(
     library_status_fn: Callable[[], dict[str, Any] | None] = lambda: None,
     slots_edited_fn: Callable[[], None] = lambda: None,
     restart_fn: Callable[[], Callable[[], None] | None] = lambda: None,
+    library_dir_fn: Callable[[], Path | None] = lambda: None,
 ) -> APIRouter:
     """``library_fn`` installs the shared waveform library (None = no library here);
     ``restart_fn`` returns the MetPrint restart to run before UNBLOCK when VPI added cfg slots
@@ -115,6 +119,12 @@ def build_unblocker_router(
                                      "the inspector on the operator running on the Meteor PC")
         ub = unblock_slot(rep, WaveformSpecs.load(specs_path))
         return {**rep, "library": library_status_fn(), "unblock_slot": ub["slot"] if ub else None}
+
+    @r.get("/waveforms/library")
+    def library_files() -> dict[str, Any]:
+        """The shared library's waveforms (names only), for the Setup card's picker."""
+        d = library_dir_fn()
+        return {"files": sorted(f.name for f in d.glob("*.txt")) if d and d.is_dir() else []}
 
     @r.post("/waveforms/install-library")
     def install_lib() -> dict[str, Any]:
@@ -155,27 +165,45 @@ def build_unblocker_router(
         if c is None:
             raise HTTPException(404, "Meteor's config isn't readable on this computer — load "
                                      "waveforms from the operator on the Meteor PC")
-        if not _SAFE_NAME.match(body.name) or ".." in body.name:
+        name = body.library_name or body.name or ""
+        if not _SAFE_NAME.match(name) or ".." in name:
             raise HTTPException(400, "pick the waveform's .txt file (a plain file name)")
+        txt, plt = body.txt, body.plt
+        if body.library_name:
+            lib = library_dir_fn()
+            src = lib / name if lib else None
+            if src is None or not src.is_file():
+                raise HTTPException(404, f"{name} isn't in the shared waveform library")
+            txt = src.read_text(errors="replace")
+            plt = (src.with_suffix(".plt").read_text(errors="replace")
+                   if src.with_suffix(".plt").is_file() else None)
+        if txt is None:
+            raise HTTPException(400, "send the waveform's .txt (or pick one from the library)")
         folder = c.path.parent / VPI_WAVEFORM_DIR
-        dest = folder / body.name
-        for idx, wf in c.waveforms().items():
+        dest = folder / name
+        slots = c.waveforms()
+        for idx, wf in slots.items():
             if Path(wf) == dest:
                 return {"slot": idx, "path": str(dest), "restart_required": False}
-        used = set(c.waveforms())
-        free = next((i for i in range(1, MAX_WAVEFORM_SLOT + 1) if i not in used), None)
+        if body.slot is not None:
+            if body.slot in slots:
+                raise HTTPException(409, f"slot {body.slot} is already used by "
+                                         f"{Path(slots[body.slot]).name} — pick an empty slot")
+            free: int | None = body.slot
+        else:
+            free = next((i for i in range(1, MAX_WAVEFORM_SLOT + 1) if i not in slots), None)
         if free is None:
             raise HTTPException(409, f"all {MAX_WAVEFORM_SLOT} waveform slots are in use")
         folder.mkdir(parents=True, exist_ok=True)
-        dest.write_text(body.txt)
-        if body.plt is not None:
-            dest.with_suffix(".plt").write_text(body.plt)
+        dest.write_text(txt)
+        if plt is not None:
+            dest.with_suffix(".plt").write_text(plt)
         try:
             backup = c.edit(plan_edit(c, {"waveform_slots": {str(free): str(dest)}}))
         except (CfgEditError, ValueError) as exc:
             raise HTTPException(400, str(exc)) from exc
         slots_edited_fn()
-        event_fn("waveform_install", {"slot": free, "name": body.name})
+        event_fn("waveform_install", {"slot": free, "name": name})
         return {"slot": free, "path": str(dest), "restart_required": True, "backup": str(backup)}
 
     @r.post("/unblock")

@@ -2599,6 +2599,7 @@ def create_app(
         library_status_fn=lambda: getattr(app.state, "waveform_library", None),
         slots_edited_fn=lambda: mark_slots_edited(root, time.time()),
         restart_fn=_meteor_restart_if_needed,
+        library_dir_fn=lambda: shared_dir / "waveforms" if shared_dir else None,
     ))
 
     # IDS bridge: the ink delivery system GUI (github.io) posts its status here; the console

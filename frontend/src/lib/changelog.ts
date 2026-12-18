@@ -16,6 +16,7 @@ export const CHANGELOG: Release[] = [
     changes: [
       "Waveform library preload: on start-up (and with Install library on Meteor › Nozzles) every waveform in the shared waveforms folder gets its own Meteor slot, once. The print slot is never touched.",
       "UNBLOCK uses the waveform named for it in the waveform specs and says which one. If that waveform was installed after MetPrint started, the press restarts MetPrint first (about 30 s), then runs.",
+      "Fixed: Setup › Waveforms › Choose… now lists the shared waveform library and \"From this computer…\", so Add slot works. A slot that's already used is refused.",
     ],
   },
   {
