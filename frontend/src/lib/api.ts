@@ -467,6 +467,8 @@ export const api = {
   meteorWaveformSpecs: (body: { id?: string; sclk_ns?: number; max_hz?: number; source?: string; head_drop_class?: number }) => req<unknown>("PUT", "/api/meteor/waveform-specs", body),
   meteorUnblocker: () => req<UnblockerStatus>("GET", "/api/meteor/unblocker"),
   meteorUnblockerStart: (body: UnblockerBody) => req<UnblockerStatus>("POST", "/api/meteor/unblocker/start", body),
+  meteorUnblock: (park = true) => req<UnblockerStatus>("POST", "/api/meteor/unblock", { ink_flowing: true, park }),
+  meteorInstallWaveform: (body: { name: string; txt: string; plt: string | null }) => req<{ slot: number; path: string; restart_required: boolean }>("POST", "/api/meteor/waveforms/install", body),
   meteorUnblockerStop: () => req<UnblockerStatus>("POST", "/api/meteor/unblocker/stop"),
   meteorUnblockerRestore: () => req<UnblockerStatus>("POST", "/api/meteor/unblocker/restore"),
   meteorHeadPower: (on: boolean) => req<unknown>("POST", "/api/meteor/head-power", { on }),

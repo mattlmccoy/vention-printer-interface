@@ -1,8 +1,8 @@
-import { useEffect, useState } from "react";
-import { api, type MeteorCalibration, type MeteorCfg, type UnblockerStatus, type WaveformSlot } from "../../lib/api.ts";
+import { useEffect, useRef, useState } from "react";
+import { api, type MeteorCalibration, type MeteorCfg, type UnblockerStatus, type WaveformReport, type WaveformSlot } from "../../lib/api.ts";
 import { parseVoltages } from "../../lib/meteor.ts";
 import {
-  AGITATE_MAX_HZ, agitateHz, burstFires, burstProblem, inkEstimate, UNBLOCKER_PRESETS, voltageSteps, type Preset,
+  AGITATE_MAX_HZ, agitateHz, burstFires, burstProblem, inkEstimate, pairWaveformFiles, unblockSummary, UNBLOCKER_PRESETS, voltageSteps, type Preset,
 } from "../../lib/unblocker.ts";
 import { underLimitHz, useWaveformReport } from "./Overclock.tsx";
 import { ConfirmButton, Field, NumIn, Result, useAction } from "./ui.tsx";
@@ -18,11 +18,76 @@ function presetSlot(p: Preset, slots: WaveformSlot[]): number | null {
   return slots.find((s) => !s.printing && s.levels === want && s.found)?.slot ?? null;
 }
 
-/** Meteor › Nozzles: the Unblocker (bursts of full-plate spits at a chosen waveform, frequency and
- *  voltage, everything put back afterwards) and Agitate (keep the ink moving with idle tickle). */
+/** Meteor › Nozzles: one press of UNBLOCK (Matt 2026-12-17: binary waveform, ~44 kHz, each head at
+ *  its own limit, everything put back) + Load waveform. The hand-tuned program and Agitate fold away
+ *  under Advanced. */
 export function UnblockerCard({ cal, cfg, busy }: { cal: MeteorCalibration | null; cfg: MeteorCfg | null; busy: boolean }) {
-  const [rep] = useWaveformReport();
+  const [rep, refresh] = useWaveformReport();
   const [st, setSt] = useState<UnblockerStatus | null>(null);
+  const [res, run] = useAction();
+  const [adv, setAdv] = useState(false);
+  const running = st?.state === "running";
+  const poll = () => api.meteorUnblocker().then(setSt).catch(() => setSt(null));
+  useEffect(() => { void poll(); const id = window.setInterval(poll, running ? 700 : 4000); return () => window.clearInterval(id); }, [running]);
+  const binary = rep?.slots.find((s) => !s.printing && s.found && s.levels === 2 && s.max_hz != null) ?? null;
+  const caps = (cfg?.head_drivers ?? []).filter((d) => d.used).map((d) => d.drive?.max_head_voltage).filter((v): v is number => v != null);
+  const summary = unblockSummary(binary ? { slot: binary.slot, id: binary.id, maxHz: binary.max_hz!, cap: caps.length ? Math.min(...caps) : null } : null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const load = (files: FileList | null) => {
+    if (!files?.length) return;
+    const list = Array.from(files);
+    const pair = pairWaveformFiles(list.map((f) => f.name));
+    if (pair.error) { void run("Load waveform", () => Promise.reject(new Error(pair.error!))); return; }
+    void run("Load waveform", async () => {
+      const txt = await list[pair.txt!].text();
+      const plt = pair.plt != null ? await list[pair.plt].text() : null;
+      const r = await api.meteorInstallWaveform({ name: list[pair.txt!].name, txt, plt });
+      refresh();
+      return r;
+    }, (r) => {
+      const x = r as { slot: number; restart_required: boolean };
+      return x.restart_required ? `Loaded into slot #${x.slot}. Restart MetPrint once (Setup › Waveforms › Restart now) so Meteor can use it.` : `Already loaded in slot #${x.slot}.`;
+    });
+    if (fileRef.current) fileRef.current.value = "";
+  };
+  return (
+    <div className="mtr-card">
+      <h3>Unblocker</h3>
+      {st?.pending_restore && !running && (
+        <div className="mtr-banner" style={{ borderColor: "var(--err)" }}>
+          Head voltage wasn't put back{st.restore_error ? ` (${st.restore_error})` : ""}.
+          <ConfirmButton label="Restore voltages" yes="Restore" confirm="Put the saved head voltages back now?"
+            onConfirm={() => run("Restore voltages", () => api.meteorUnblockerRestore().then(setSt), () => "Voltages restored.")} />
+        </div>
+      )}
+      <div className="row" style={{ gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+        {running
+          ? <button className="mtr-btn danger" onClick={() => run("Stop", () => api.meteorUnblockerStop().then(setSt), () => "Stopping after this burst.")}>STOP · burst {st?.bursts_done ?? 0}/{st?.program?.bursts ?? 5}</button>
+          : <ConfirmButton tone="primary" label="UNBLOCK" yes="Unblock" disabled={busy || !binary}
+              confirm="Ink supply on and flowing? The printhead parks over the spittoon, then fires 5 bursts. Stops at 45 °C; voltage and waveform go back after."
+              onConfirm={() => run("Unblock", () => api.meteorUnblock().then(setSt), () => "Started: the head parks, then 5 bursts.")} />}
+        <button className="mtr-btn ghost" disabled={busy || running} onClick={() => fileRef.current?.click()}>Load waveform…</button>
+        <input ref={fileRef} type="file" multiple accept=".txt,.plt" hidden onChange={(e) => load(e.target.files)} />
+      </div>
+      <div className="mtr-note" style={{ marginTop: 6 }}>
+        {summary ?? "Load a 2-level (binary) library waveform first: pick its .txt and .plt together, then restart MetPrint once."}
+      </div>
+      {st && st.state !== "idle" && st.state !== "running" && (
+        <div className={`mtr-result ${st.state === "failed" || st.state === "aborted" ? "err" : ""}`}>
+          Last run {STATE_TEXT[st.state]}: {st.bursts_done ?? 0}/{st.program?.bursts ?? "?"} bursts{st.reason ? `. ${st.reason}` : ""}{st.restored === true ? ". Voltage put back." : ""}
+        </div>
+      )}
+      <Result state={res} />
+      <button className="small ghost" style={{ marginTop: 6 }} onClick={() => setAdv(!adv)}>{adv ? "▾ Advanced" : "▸ Advanced"}</button>
+      {adv && <AdvancedUnblocker cal={cal} cfg={cfg} busy={busy} st={st} setSt={setSt} rep={rep} />}
+    </div>
+  );
+}
+
+function AdvancedUnblocker({ cal, cfg, busy, st, setSt, rep }: {
+  cal: MeteorCalibration | null; cfg: MeteorCfg | null; busy: boolean;
+  st: UnblockerStatus | null; setSt: (s: UnblockerStatus) => void; rep: WaveformReport | null;
+}) {
   const [preset, setPreset] = useState<Preset>(UNBLOCKER_PRESETS[0]);
   const [slot, setSlot] = useState<number>(0);
   const [freq, setFreq] = useState<number | null>(preset.freqHz);
@@ -33,9 +98,6 @@ export function UnblockerCard({ cal, cfg, busy }: { cal: MeteorCalibration | nul
   const [ink, setInk] = useState(false);
   const [res, run] = useAction();
   const running = st?.state === "running";
-
-  const poll = () => api.meteorUnblocker().then(setSt).catch(() => setSt(null));
-  useEffect(() => { void poll(); const id = window.setInterval(poll, running ? 700 : 4000); return () => window.clearInterval(id); }, [running]);
 
   const slots = rep?.slots ?? [];
   const slotInfo = slot === 0 ? null : slots.find((s) => s.slot === slot) ?? null;
@@ -69,20 +131,8 @@ export function UnblockerCard({ cal, cfg, busy }: { cal: MeteorCalibration | nul
   }).then(setSt), () => "Unblocker running: watch the head temperature.");
 
   return (
-    <div className="mtr-card">
-      <h3>Unblocker</h3>
-      <p className="sub">
-        Bursts of spits on every nozzle, over the spittoon, to shake loose blocked nozzles. Voltage, spit frequency and waveform are put back
-        however it ends. It stops by itself if the head passes {st?.temp_limit_c ?? 45} °C, if the temperature can't be read, or on any Meteor error.
-      </p>
-      {st?.pending_restore && (
-        <div className="mtr-banner" style={{ borderColor: "var(--err)" }}>
-          A run raised the head voltage and couldn't put it back{st.restore_error ? ` (${st.restore_error})` : ""}. The old values are saved.
-          <ConfirmButton label="Restore voltages" yes="Restore" confirm="Put the saved head voltages back now?"
-            onConfirm={() => run("Restore voltages", () => api.meteorUnblockerRestore().then(setSt), () => "Voltages restored.")} />
-        </div>
-      )}
-
+    <div style={{ marginTop: 8 }}>
+      <div className="mtr-note" style={{ marginBottom: 8 }}>Hand-tuned program: pick a preset, waveform, frequency and voltage step. Same safety stops and restore as UNBLOCK.</div>
       <div className="row" style={{ gap: 6, flexWrap: "wrap", marginBottom: 6 }}>
         {UNBLOCKER_PRESETS.map((p) => (
           <button key={p.key} className={`small ${p.key === preset.key ? "" : "ghost"}`} disabled={running} onClick={() => pick(p)}>{p.label}</button>
@@ -148,12 +198,6 @@ export function UnblockerCard({ cal, cfg, busy }: { cal: MeteorCalibration | nul
               onConfirm={start} />}
         {busy && <span className="mtr-note">Not while a print is in progress.</span>}
       </div>
-      {st && st.state !== "idle" && (
-        <div className={`mtr-result ${st.state === "failed" || st.state === "aborted" ? "err" : ""}`}>
-          {STATE_TEXT[st.state]}: {st.bursts_done ?? 0}/{st.program?.bursts ?? "?"} bursts{st.reason ? `. ${st.reason}` : ""}
-          {st.restored === true ? ". Voltage put back." : ""}{st.restore_error ? `. ${st.restore_error}` : ""}
-        </div>
-      )}
       <Result state={res} />
 
       <AgitateRow busy={busy} maxHz={rep?.print_max_hz ?? null} />
