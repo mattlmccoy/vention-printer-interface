@@ -10,6 +10,7 @@ import type { DiffScores } from "./diff_map.ts";
 import type { PrintCheckReport, PrintCheckSummary } from "./print_check.ts";
 import type { UsbHealth } from "./usb_health.ts";
 import type { RelayInfo } from "./update.ts";
+import type { IdsBridgeStatus, IdsCommandResult } from "./ids_link.ts";
 import { apiUrl, loadOperatorBase } from "./operator.ts";
 import type { CalibrationDetail, CalibrationSummary } from "./calibration_history.ts";
 import type { ResidualGroup, SelfCheckResult } from "./autocal.ts";
@@ -350,6 +351,11 @@ export type MeteorSafety = {
 
 export const api = {
   health: () => req<Health>("GET", "/api/health"),
+  // IDS bridge (api/ids_bridge_routes.py): the IDS GUI posts its status to the operator; we read
+  // it and queue commands the IDS GUI picks up. Types live in lib/ids_link.ts.
+  idsStatus: () => req<IdsBridgeStatus>("GET", "/api/ids/status"),
+  idsQueue: (command: string, value?: unknown) => req<{ id: string }>("POST", "/api/ids/commands", { command, value: value ?? null }),
+  idsResult: (id: string) => req<IdsCommandResult>("GET", `/api/ids/commands/${encodeURIComponent(id)}`),
   /** Only a `vpi-serve --relay` operator answers this (itself, not the lab); others 404. */
   relayStatus: () => req<RelayInfo>("GET", "/relay/status"),
   remoteStatus: () => req<RemoteStatus>("GET", "/api/remote/status"),

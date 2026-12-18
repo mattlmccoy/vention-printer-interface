@@ -11,6 +11,15 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.78.0",
+    date: "2026-12-17",
+    changes: [
+      "Ink delivery (IDS) panel in the right dock, and an IDS segment in the status bar: fluid and aux heater temperature, vacuum and setpoint, weir, weir overflow and input pump. Weir overflow up shows red (R17 cuts vacuum); down is normal.",
+      "RUN, STOP, STOP & DRAIN, ALL OFF, the four setpoints and smooth temperature control from the console, once \"Allow printer console control\" is switched on in the IDS GUI. Every command waits for the IDS GUI's answer.",
+      "The IDS GUI (github.io) reaches this console through the operator: it posts its status to /api/ids/bridge every second and picks up queued commands there.",
+    ],
+  },
+  {
     version: "0.77.0",
     date: "2026-12-17",
     changes: [

@@ -69,6 +69,9 @@ export function IdsPanel({ ids }: { ids: IdsLink }) {
             {tc?.enabled && <span className="pill">smooth temp {tc.targetC}°C / max {tc.maxC}°C</span>}
           </div>
         )}
+        {!live && (
+          <div className="muted ids-note">No data from the IDS GUI. Open it on the lab PC and connect (or start its simulator); it sends here every second.</div>
+        )}
         {live && !s?.controlAllowed && (
           <div className="muted ids-note">Control is off. On the IDS screen, switch on <b>Allow printer console control</b>.</div>
         )}

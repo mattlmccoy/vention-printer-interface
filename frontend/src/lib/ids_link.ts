@@ -1,18 +1,21 @@
-// Live link to the IDS (ink delivery system) GUI, which runs in another tab of the same browser
-// profile and the same origin (https://mattlmccoy.github.io/ids-gui/), so the tabs talk over a
-// BroadcastChannel: no operator endpoint, no network. The IDS tab owns the controller; it publishes
-// a status about once a second and only executes our commands while its operator has switched on
-// "Allow printer console control". Protocol: ids-gui/js/printer-link.js.
+// Live link to the IDS (ink delivery system) GUI. The IDS GUI runs on https://mattlmccoy.github.io
+// and owns the controller; this console runs on the operator (http://127.0.0.1:8020 on the lab PC).
+// Different origins, so the IDS GUI posts its status to the operator about once a second
+// (POST /api/ids/bridge) and picks up the commands we queue there in the reply. We only talk to
+// our own operator: GET /api/ids/status, POST /api/ids/commands, GET /api/ids/commands/{id}.
+// The IDS GUI runs a command only while its operator has switched on "Allow printer console
+// control". Protocol: ids-gui/js/printer-link.js + backend api/ids_bridge_routes.py.
 
-export const IDS_CHANNEL = "ids-printer-link";
-export const IDS_LINK_VERSION = 1;
-/** No status for this long = the IDS tab is closed, frozen or not connected. */
+/** No status for this long = the IDS GUI is closed, frozen, not connected or cannot reach us. */
 export const IDS_STALE_MS = 5000;
-export const IDS_ACK_TIMEOUT_MS = 6000;
+/** The operator gives up on a command after 10 s (not picked up) or 20 s (no answer). */
+export const IDS_ACK_TIMEOUT_MS = 25_000;
+export const IDS_RESULT_POLL_MS = 400;
 
 export interface IdsStatus {
   v: number;
   type: "status";
+  /** Local time of the snapshot: now minus the operator-measured age (no shared clock needed). */
   at: number;
   connection: string; // CONNECTED | RECONNECTING | DISCONNECTED | ERROR | SIMULATION | CLOSED
   simulation?: boolean;
@@ -43,6 +46,11 @@ export type IdsCommand =
 
 export interface IdsAck { ok: boolean; message: string }
 
+/** GET /api/ids/status */
+export interface IdsBridgeStatus { status: Omit<IdsStatus, "at"> & { at?: number } | null; age_s: number | null }
+/** GET /api/ids/commands/{id} */
+export interface IdsCommandResult { id: string; state: "queued" | "sent" | "done" | "expired"; ok: boolean | null; message: string }
+
 export type IdsLevel = "none" | "warnv" | "bad";
 
 /** A real alarm (not a NO_ERROR form). */
@@ -53,6 +61,12 @@ export function idsAlarmActive(alarm: string | undefined): boolean {
 
 export function idsStale(s: IdsStatus | null, now: number): boolean {
   return !s || s.connection === "CLOSED" || now - s.at > IDS_STALE_MS;
+}
+
+/** The operator's reply as a status stamped in local time. */
+export function idsFromBridge(r: IdsBridgeStatus, now: number): IdsStatus | null {
+  if (!r.status || r.age_s === null) return null;
+  return { ...r.status, at: now - r.age_s * 1000 } as IdsStatus;
 }
 
 const f1 = (n: number | null | undefined) => (typeof n === "number" ? n.toFixed(1) : "—");
@@ -70,42 +84,29 @@ export function idsSegment(s: IdsStatus | null, now: number): { label: string; v
   return { label: st.simulation ? "IDS (SIM)" : "IDS", value, level: st.simulation ? "warnv" : "none" };
 }
 
-interface ChannelLike {
-  postMessage(message: unknown): void;
-  addEventListener(type: "message", listener: (event: { data: unknown }) => void): void;
-  removeEventListener(type: "message", listener: (event: { data: unknown }) => void): void;
-  close(): void;
+export interface IdsBridgeClient {
+  idsQueue(command: string, value?: unknown): Promise<{ id: string }>;
+  idsResult(id: string): Promise<IdsCommandResult>;
 }
 
-/** Channel wrapper: status subscription plus request/ack commands with a timeout. */
-export function createIdsClient(channel: ChannelLike, onStatus: (s: IdsStatus) => void, timeoutMs = IDS_ACK_TIMEOUT_MS) {
-  const pending = new Map<string, (ack: IdsAck) => void>();
-  const listener = (event: { data: unknown }) => {
-    const m = event.data as { v?: number; type?: string; id?: string; ok?: boolean; message?: string } | null;
-    if (!m || m.v !== IDS_LINK_VERSION) return;
-    if (m.type === "status") onStatus(m as unknown as IdsStatus);
-    if (m.type === "ack" && m.id && pending.has(m.id)) {
-      const done = pending.get(m.id)!;
-      pending.delete(m.id);
-      done({ ok: !!m.ok, message: String(m.message ?? "") });
-    }
-  };
-  channel.addEventListener("message", listener);
-  let seq = 0;
-  return {
-    hello() { channel.postMessage({ v: IDS_LINK_VERSION, type: "hello" }); },
-    send(command: IdsCommand, value?: unknown): Promise<IdsAck> {
-      const id = `vpi-${Date.now().toString(36)}-${++seq}`;
-      return new Promise((resolve) => {
-        const timer = setTimeout(() => {
-          if (!pending.has(id)) return;
-          pending.delete(id);
-          resolve({ ok: false, message: "No connected IDS answered. Is the IDS tab open and connected?" });
-        }, timeoutMs);
-        pending.set(id, (ack) => { clearTimeout(timer); resolve(ack); });
-        channel.postMessage({ v: IDS_LINK_VERSION, type: "command", id, command, value });
-      });
-    },
-    close() { channel.removeEventListener("message", listener); channel.close(); },
-  };
+const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+/** Queue a command at the operator and wait for the IDS GUI's answer. Never throws. */
+export async function sendIdsCommand(
+  client: IdsBridgeClient, command: IdsCommand, value?: unknown,
+  opts: { pollMs?: number; timeoutMs?: number; sleep?: (ms: number) => Promise<void> } = {},
+): Promise<IdsAck> {
+  const pollMs = opts.pollMs ?? IDS_RESULT_POLL_MS;
+  const timeoutMs = opts.timeoutMs ?? IDS_ACK_TIMEOUT_MS;
+  const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  let id: string;
+  try { id = (await client.idsQueue(command, value)).id; } catch (e) { return { ok: false, message: `The operator did not take it: ${errText(e)}` }; }
+  for (let waited = 0; waited <= timeoutMs; waited += pollMs) {
+    await sleep(pollMs);
+    try {
+      const r = await client.idsResult(id);
+      if (r.state === "done" || r.state === "expired") return { ok: !!r.ok, message: r.message };
+    } catch { /* operator blip: keep waiting */ }
+  }
+  return { ok: false, message: "No answer from the IDS screen." };
 }

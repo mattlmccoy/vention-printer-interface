@@ -3,6 +3,20 @@
 Notable changes to the Vention Printer Interface. Versions follow semantic versioning; each entry
 corresponds to a tagged merge to `main`.
 
+## v0.78.0 — 2026-12-17
+
+### Added
+- **IDS bridge** (`api/ids_bridge_routes.py`). The ink delivery system GUI on GitHub Pages posts its
+  status to `POST /api/ids/bridge` about once a second and gets queued console commands back; acks
+  ride the next post. The console reads `GET /api/ids/status` (age measured by the operator, so no
+  shared clock) and queues `POST /api/ids/commands`, polling `GET /api/ids/commands/{id}`. A
+  command the IDS GUI has not picked up expires after 10 s, one it never answers after 20 s. The
+  bridge endpoint refuses remote-access (tunnel) requests. The IDS GUI still runs a command only
+  while "Allow printer console control" is switched on there.
+- **IDS panel** in the right dock and an IDS status-bar segment: fluid / aux heater temperature,
+  vacuum + setpoint, weir, weir overflow, input pump; RUN, STOP, STOP & DRAIN, ALL OFF, setpoints,
+  smooth temperature control. Never green; weir overflow up is red (R17 cuts vacuum).
+
 ## v0.77.0 — 2026-12-17
 
 ### Added

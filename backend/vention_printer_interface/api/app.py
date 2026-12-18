@@ -77,6 +77,7 @@ from vention_printer_interface.api.autocal_routes import register_autocal_routes
 from vention_printer_interface.api.calibration_history_routes import (
     register_calibration_history_routes,
 )
+from vention_printer_interface.api.ids_bridge_routes import IdsBridge, build_ids_bridge_router
 from vention_printer_interface.api.meteor_routes import build_meteor_router
 from vention_printer_interface.api.placement_routes import build_placement_router
 from vention_printer_interface.api.remote_routes import build_remote_router
@@ -2562,6 +2563,11 @@ def create_app(
         cfg_fn=_local_meteor_cfg,
         park_fn=_park_for_unblock,
     ))
+
+    # IDS bridge: the ink delivery system GUI (github.io) posts its status here; the console
+    # reads it and queues commands the IDS GUI picks up (api/ids_bridge_routes.py).
+    app.state.ids_bridge = IdsBridge()
+    app.include_router(build_ids_bridge_router(app.state.ids_bridge))
 
     # Image placement: where the selected job prints in the build cylinder (Meteor's Image X).
     def _encoder_scale_ppm() -> float:

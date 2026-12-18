@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { createIdsClient, IDS_CHANNEL, type IdsAck, type IdsCommand, type IdsStatus } from "../lib/ids_link.ts";
+import { useCallback, useEffect, useState } from "react";
+import { api } from "../lib/api.ts";
+import { idsFromBridge, sendIdsCommand, type IdsAck, type IdsCommand, type IdsStatus } from "../lib/ids_link.ts";
 
 export interface IdsLink {
   status: IdsStatus | null;
@@ -7,23 +8,25 @@ export interface IdsLink {
   send: (command: IdsCommand, value?: unknown) => Promise<IdsAck>;
 }
 
-/** Live IDS status + commands over the same-origin BroadcastChannel (see lib/ids_link.ts). */
+const POLL_MS = 1000;
+
+/** Live IDS status + commands through the operator's IDS bridge (see lib/ids_link.ts). */
 export function useIdsLink(): IdsLink {
   const [status, setStatus] = useState<IdsStatus | null>(null);
   const [now, setNow] = useState(() => Date.now());
-  const client = useRef<ReturnType<typeof createIdsClient> | null>(null);
   useEffect(() => {
-    if (typeof BroadcastChannel === "undefined") return;
-    const c = createIdsClient(new BroadcastChannel(IDS_CHANNEL) as unknown as Parameters<typeof createIdsClient>[0], setStatus);
-    client.current = c;
-    c.hello();
-    const tick = setInterval(() => setNow(Date.now()), 1000); // re-evaluate staleness
-    return () => { clearInterval(tick); c.close(); client.current = null; };
+    let alive = true;
+    const poll = async () => {
+      try {
+        const r = await api.idsStatus();
+        if (alive) setStatus(idsFromBridge(r, Date.now()));
+      } catch { /* operator unreachable or older than the bridge: keep the last one, it goes stale */ }
+      if (alive) setNow(Date.now()); // re-evaluate staleness
+    };
+    void poll();
+    const t = setInterval(poll, POLL_MS);
+    return () => { alive = false; clearInterval(t); };
   }, []);
-  const send = useCallback(
-    (command: IdsCommand, value?: unknown) =>
-      client.current ? client.current.send(command, value) : Promise.resolve({ ok: false, message: "This browser cannot reach the IDS tab." }),
-    [],
-  );
+  const send = useCallback((command: IdsCommand, value?: unknown) => sendIdsCommand(api, command, value), []);
   return { status, now, send };
 }
