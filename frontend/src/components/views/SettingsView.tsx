@@ -1,3 +1,4 @@
+import type { Skin } from "../../lib/skin.ts";
 import { CalibrationHistoryPanel } from "../CalibrationHistoryPanel.tsx";
 import { useEffect, useRef, useState } from "react";
 import { api, type BacklashHistoryItem, type BacklashRecord, type BacklashSession, type CenterSweepBest, type Drive, type OffloadJob, type OffloadPlanRow, type TimingConfig, type VisionCalibrateResult } from "../../lib/api.ts";
@@ -632,8 +633,34 @@ function PrintPacingPanel() {
   );
 }
 
-export function SettingsView({ status, gates, call, base, onOpenQuickStart }: {
-  status: StatusPayload | null; gates: Gates; call: Call; base: string;
+export interface Appearance {
+  theme: "dark" | "light"; skin: Skin;
+  setTheme: (t: "dark" | "light") => void; setSkin: (s: Skin) => void;
+}
+
+/** Display › Appearance: theme (dark/light) and look (Classic/IDS), remembered per browser. */
+function AppearancePanel({ a }: { a: Appearance }) {
+  const seg = <T extends string>(value: T, options: Array<[T, string]>, set: (v: T) => void) => (
+    <span className="row" style={{ gap: 4 }}>
+      {options.map(([v, label]) => (
+        <button key={v} className={`small${value === v ? " primary" : ""}`} aria-pressed={value === v} onClick={() => set(v)}>{label}</button>
+      ))}
+    </span>
+  );
+  return (
+    <div className="grid-gap">
+      <div className="kv" style={{ marginTop: 4, alignItems: "center" }}><span>Theme</span>{seg(a.theme, [["dark", "Dark"], ["light", "Light"]], a.setTheme)}</div>
+      <div className="kv" style={{ marginTop: 0, alignItems: "center" }}><span>Look</span>{seg(a.skin, [["classic", "Classic"], ["ids", "IDS"]], a.setSkin)}</div>
+      <div className="hint" style={{ marginTop: 0 }}>
+        IDS restyles the console like the Ink Delivery System GUI (sans labels, blue accent, value tiles). Layout and features are the
+        same in both. Remembered on this computer. For smaller text everywhere, zoom the browser out (Ctrl −); Chrome remembers it per site.
+      </div>
+    </div>
+  );
+}
+
+export function SettingsView({ status, gates, call, base, onOpenQuickStart, appearance }: {
+  status: StatusPayload | null; gates: Gates; call: Call; base: string; appearance: Appearance;
   /** A7: reopens the camera-role quick-start wizard any time (cameras swapped/replaced/re-cabled) */
   onOpenQuickStart: () => void;
 }) {
@@ -689,6 +716,7 @@ export function SettingsView({ status, gates, call, base, onOpenQuickStart }: {
           <h3>{current.title} <span className="hint" style={{ textTransform: "none", letterSpacing: 0, fontWeight: 400 }}>· {current.sub}</span></h3>
 
           {sel === "remote" && <RemoteAccessPanel />}
+          {sel === "appearance" && <AppearancePanel a={appearance} />}
           {sel === "shared" && <SharedSettingsPanel onStatus={(st) => setSrc((x) => ({ ...x, shared: st }))} />}
           {sel === "limits" && (
             <SafetyLimitsPanel

@@ -28,6 +28,7 @@ import { RunsView } from "./components/views/RunsView.tsx";
 import { SettingsView } from "./components/views/SettingsView.tsx";
 import { AnalysisView } from "./components/views/AnalysisView.tsx";
 import { handoffPath, jobFolder, withoutOpen } from "./lib/handoff.ts";
+import { loadSkin, SKIN_KEY, type Skin } from "./lib/skin.ts";
 
 const storage = typeof localStorage === "undefined" ? null : localStorage;
 
@@ -81,6 +82,13 @@ export function App() {
     if (q === "light" || q === "dark") return q;
     return storage?.getItem("vpi.theme") === "light" ? "light" : "dark";
   });
+
+  // Look: classic (default) or the IDS-style skin (src/skin-ids.css), on <html data-skin>.
+  const [skin, setSkin] = useState<Skin>(() => loadSkin(storage, typeof location !== "undefined" ? location.search : ""));
+  useEffect(() => {
+    document.documentElement.dataset.skin = skin;
+    try { storage?.setItem(SKIN_KEY, skin); } catch { /* ignore */ }
+  }, [skin]);
 
   // Theme: dark is the default (bare :root); "light" stamps data-theme on <html> to swap tokens.
   useEffect(() => {
@@ -339,7 +347,8 @@ export function App() {
               {ui.view === "priming" && <PrimingView status={status} gates={g} call={call} onJob={() => setView("job")} onPrint={() => setView("print")} />}
               {ui.view === "runs" && <RunsView status={status} gates={g} call={call} base={base} />}
               {ui.view === "analysis" && <AnalysisView gates={g} call={call} base={base} />}
-              {(ui.view === "settings" || ui.view === "cameras") && <SettingsView status={status} gates={g} call={call} base={base} onOpenQuickStart={() => setQuickStartOpen(true)} />}
+              {(ui.view === "settings" || ui.view === "cameras") && <SettingsView status={status} gates={g} call={call} base={base} onOpenQuickStart={() => setQuickStartOpen(true)}
+                appearance={{ theme, skin, setTheme, setSkin }} />}
             </div>
             <aside className={`dock${dock.open ? "" : " collapsed"}`} style={{ "--dock-w": `${dock.w}px` } as CSSProperties}>
               <div className="dock-resize" onPointerDown={dockDrag} title="drag to resize · snaps" />

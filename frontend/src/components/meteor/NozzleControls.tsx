@@ -162,7 +162,7 @@ export function NozzleControls({ status, tel, targets, compact = false, onChange
                 disabled={!cleanOk || cleanOver || mode === "queue" || mode === "blocked" || blockedWhy != null || res?.kind === "busy"} onConfirm={doClean} />
             </div>
           )}
-          {!cleaning && <OverclockNote freqHz={effCleanHz} maxHz={maxHz} confirmed={ocOk} onConfirm={setOcOk}
+          {!cleaning && <OverclockNote compact freqHz={effCleanHz} maxHz={maxHz} confirmed={ocOk} onConfirm={setOcOk}
             onUseLimit={(h) => { setCleanHz(h); setOcOk(false); }} />}
           {mode === "queue" && <div className="mtr-note" style={{ marginTop: 8 }}>Cleaning isn't available while a print runs — pause it first.</div>}
           {clean && !cleaning && clean.state !== "done" && (

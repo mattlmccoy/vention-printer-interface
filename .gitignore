@@ -18,7 +18,7 @@ backend/operator.log
 # probe captures may contain controller serials; commit only reviewed copies under plan/
 probe_output*/
 # frontend
-frontend/node_modules/
+frontend/node_modules
 frontend/dist/
 frontend/dist-site/
 # reference downloads (not our code)

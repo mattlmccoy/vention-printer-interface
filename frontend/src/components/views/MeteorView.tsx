@@ -142,6 +142,7 @@ export function MeteorView({ status, gates, call, base = "" }: { status: StatusP
               <h3>Clear nozzles</h3>
               <p className="sub">Fires only with the printhead stopped over the spittoon — never onto the bed.</p>
               <NozzleControls status={status} tel={tel} targets={targets} onChanged={loadTel} />
+              <UnblockerCard bare cal={cal} cfg={cfg} busy={busy} />
               <div className="mtr-sect">
                 <div className="t">Recent</div>
                 {(tel?.spits?.length ?? 0) === 0 ? <div className="mtr-empty">Nothing fired yet this session.</div> : (
@@ -190,10 +191,9 @@ function NozzlesTab({ base, cal, cfg, busy, onSaved, figs, onMuted, clear, ep }:
   return (<>
     <KeyFigures figs={[...figs, ...nozzleFigures({ cal, headType: cfg?.head_type ?? null, usage })]} />
     <Board key={ep.epoch} page="meteor-nozzles" editing={ep.editing}
-      defaults={[["clear", "unblocker", "coverage"], ["mute", "missing"]]}  /* ~1,520 │ 1,300 px with Mute folded */
+      defaults={[["clear", "coverage"], ["mute", "missing"]]}  /* ~1,520 │ 1,300 px with Mute folded */
       items={{
         clear,
-        unblocker: <UnblockerCard cal={cal} cfg={cfg} busy={busy} />,
         missing: <MissingNozzlesCard cal={cal} busy={busy} onSaved={onSaved} />,
         mute: <MuteCard busy={busy} onChanged={onMuted} />,
         coverage: <div className="board-stack"><NozzleCoveragePanel base={base} onUsage={setUsage} /></div>,
