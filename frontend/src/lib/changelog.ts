@@ -11,6 +11,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.79.0",
+    date: "2026-12-18",
+    changes: [
+      "Waveform library preload: on start-up (and with Install library on Meteor › Nozzles) every waveform in the shared waveforms folder gets its own Meteor slot, once. The print slot is never touched.",
+      "UNBLOCK uses the waveform named for it in the waveform specs and says which one. If that waveform was installed after MetPrint started, the press restarts MetPrint first (about 30 s), then runs.",
+    ],
+  },
+  {
     version: "0.78.0",
     date: "2026-12-17",
     changes: [

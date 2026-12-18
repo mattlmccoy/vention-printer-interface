@@ -29,7 +29,9 @@ export function UnblockerCard({ cal, cfg, busy, bare = false }: { cal: MeteorCal
   const running = st?.state === "running";
   const poll = () => api.meteorUnblocker().then(setSt).catch(() => setSt(null));
   useEffect(() => { void poll(); const id = window.setInterval(poll, running ? 700 : 4000); return () => window.clearInterval(id); }, [running]);
-  const binary = rep?.slots.find((s) => !s.printing && s.found && s.levels === 2 && s.max_hz != null) ?? null;
+  // The waveform UNBLOCK uses: the server's pick (named in the waveform specs), else the first binary slot.
+  const binary = (rep?.unblock_slot != null ? rep.slots.find((s) => s.slot === rep.unblock_slot) : null)
+    ?? rep?.slots.find((s) => !s.printing && s.found && s.levels === 2 && s.max_hz != null) ?? null;
   const caps = (cfg?.head_drivers ?? []).filter((d) => d.used).map((d) => d.drive?.max_head_voltage).filter((v): v is number => v != null);
   const summary = unblockSummary(binary ? { slot: binary.slot, id: binary.id, maxHz: binary.max_hz!, cap: caps.length ? Math.min(...caps) : null } : null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -60,15 +62,22 @@ export function UnblockerCard({ cal, cfg, busy, bare = false }: { cal: MeteorCal
       )}
       <div className="row" style={{ gap: 8, alignItems: "center", flexWrap: "wrap" }}>
         {running
-          ? <button className="mtr-btn danger" onClick={() => run("Stop", () => api.meteorUnblockerStop().then(setSt), () => "Stopping after this burst.")}>STOP · burst {st?.bursts_done ?? 0}/{st?.program?.bursts ?? 5}</button>
+          ? <button className="mtr-btn danger" onClick={() => run("Stop", () => api.meteorUnblockerStop().then(setSt), () => "Stopping after this burst.")}>STOP · {st?.phase ? "restarting MetPrint…" : `burst ${st?.bursts_done ?? 0}/${st?.program?.bursts ?? 5}`}</button>
           : <ConfirmButton tone="primary" label="UNBLOCK" yes="Unblock" disabled={busy || !binary}
               confirm="Ink supply on and flowing? The printhead parks over the spittoon, then fires 5 bursts. Stops at 45 °C; voltage and waveform go back after."
               onConfirm={() => run("Unblock", () => api.meteorUnblock().then(setSt), () => "Started: the head parks, then 5 bursts.")} />}
         <button className="mtr-btn ghost" disabled={busy || running} onClick={() => fileRef.current?.click()}>Load waveform…</button>
+        <button className="mtr-btn ghost" disabled={busy || running} title="Install every waveform in the shared library (shared settings › waveforms) into free Meteor slots"
+          onClick={() => run("Install library", () => api.meteorInstallLibrary().then((r) => { refresh(); return r; }), (r) => {
+            const x = r as { installed: string[]; no_slot: string[] };
+            return x.installed.length ? `Installed ${x.installed.length} waveform${x.installed.length === 1 ? "" : "s"}. UNBLOCK restarts MetPrint itself the first time it needs one.${x.no_slot.length ? ` ${x.no_slot.length} didn't fit (no free slot).` : ""}`
+              : "Library already installed.";
+          })}>Install library</button>
         <input ref={fileRef} type="file" multiple accept=".txt,.plt" hidden onChange={(e) => load(e.target.files)} />
       </div>
       <div className="mtr-note" style={{ marginTop: 6 }}>
-        {summary ?? "Load a 2-level (binary) library waveform first: pick its .txt and .plt together, then restart MetPrint once."}
+        {summary ?? "No binary waveform installed yet: press Install library (or Load waveform…)."}
+        {rep?.library?.restart_required && summary ? " · first press restarts MetPrint (~30 s) to load it" : ""}
       </div>
       {st && st.state !== "idle" && st.state !== "running" && (
         <div className={`mtr-result ${st.state === "failed" || st.state === "aborted" ? "err" : ""}`}>
