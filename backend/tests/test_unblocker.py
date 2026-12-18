@@ -196,3 +196,21 @@ def test_head_off_the_spittoon_never_touches_the_voltage(rig, fake) -> None:
     assert st["state"] == "failed" and "spittoon" in st["reason"]
     assert [m for m in fake.received if m["cmd"] == "UpdateCalibrationReq"] == before
     assert _freqs(fake) == []  # nothing changed, so nothing to put back
+
+
+def test_max_voltage_takes_each_head_to_its_own_limit(fake, tmp_path) -> None:
+    fake.hv = {"1": {"1": "21,0.8,1.1,1.8,1.6,0,0,0", "2": "21,0.2,0.2,0.2,0.2,0,0,0"}}
+    head = Head(pos=5.0)
+    client = MeteorClient("127.0.0.1", fake.up_port, fake.dn_port, default_timeout=3)
+    s = MeteorService(client, snapshot_fn=head.snapshot, plan_fn=meteor_plan, job_fn=lambda: None,
+                      base_freq_hz=9000)
+    caps = {(1, 1): 26.6, (1, 2): 27.5}
+    u = Unblocker(s, restore_path=tmp_path / ".r.json", cap_fn=lambda p, h, o: caps[(p, h)],
+                  wait_fn=lambda s_: False)
+    seen: list[dict] = []
+    u.on_burst = lambda i: seen.append(json.loads(json.dumps(fake.hv)))
+    st = u.run(_prog(max_voltage=True, bursts=1))
+    client.close()
+    assert seen[0]["1"]["1"].startswith("26.6,") and seen[0]["1"]["2"].startswith("27.5,")
+    assert fake.hv["1"]["1"].startswith("21,") and fake.hv["1"]["2"].startswith("21,")
+    assert st["restored"] is True

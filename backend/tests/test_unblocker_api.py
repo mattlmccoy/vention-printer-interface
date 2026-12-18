@@ -138,3 +138,47 @@ def test_restore_saved_voltages_route(api: TestClient, fake: FakeHeads, tmp_path
     r = api.post("/api/meteor/unblocker/restore")
     assert r.status_code == 200 and r.json()["pending_restore"] is False
     assert fake.hv["1"]["1"].startswith("21,")
+
+
+def test_load_waveform_copies_it_beside_the_cfg_and_adds_a_slot(api: TestClient,
+                                                                cfg_path: Path) -> None:
+    body = {"name": "ZZ07-Aquinox6-2LCB-T.txt", "txt": "00FFAA", "plt": "Data = 1,0,0,0,0,0,0,0"}
+    r = api.post("/api/meteor/waveforms/install", json=body)
+    assert r.status_code == 200, r.text
+    j = r.json()
+    assert j["restart_required"] is True and j["slot"] not in (11, 21)
+    saved = Path(j["path"])
+    assert saved.read_text() == "00FFAA" and saved.with_suffix(".plt").exists()
+    assert saved.parent.parent == cfg_path.parent  # beside Meteor's cfg, not Program Files
+    assert f"Waveform{j['slot']}" in cfg_path.read_text()
+    again = api.post("/api/meteor/waveforms/install", json=body).json()
+    assert again["slot"] == j["slot"] and again["restart_required"] is False  # already there
+    assert api.post("/api/meteor/waveforms/install",
+                    json={**body, "name": "../evil.txt"}).status_code == 400
+
+
+def test_one_press_unblock_uses_the_binary_slot_at_max_voltage(api: TestClient) -> None:
+    r = api.post("/api/meteor/unblock", json={"ink_flowing": True, "park": False})
+    assert r.status_code == 200, r.text
+    prog = r.json()["program"]
+    assert prog["slot"] == 11 and prog["freq_hz"] == 44000 and prog["max_voltage"] is True
+    assert prog["bursts"] == 5 and prog["burst_s"] == 1.4 and prog["rest_s"] == 5.0
+    assert api.post("/api/meteor/unblock", json={"park": False}).status_code == 400  # ink check
+
+
+def test_one_press_unblock_explains_a_missing_binary_waveform(tmp_path: Path,
+                                                               fake: FakeHeads) -> None:
+    d = tmp_path / "wf"
+    d.mkdir()
+    cfg = tmp_path / "T.cfg"
+    cfg.write_text(CFG.replace('Waveform11               = "{lib}"\n', "").format(
+        prt=_wf(d, "ZZ03-Aquinox6-7LCB-T.txt", "6,5,4,3,2,1,0,0")))
+    exp = tmp_path / "exp"
+    exp.mkdir()
+    (exp / ".waveform_specs.json").write_text(json.dumps(SPECS))
+    app = create_app(backend="none", experiments_root=exp, poll_interval_s=0.05, meteor_cfg=cfg,
+                     meteor_client=MeteorClient("127.0.0.1", fake.up_port, fake.dn_port,
+                                                default_timeout=3))
+    with TestClient(app) as c:
+        r = c.post("/api/meteor/unblock", json={"ink_flowing": True, "park": False})
+    assert r.status_code == 409 and "Load waveform" in r.json()["detail"]

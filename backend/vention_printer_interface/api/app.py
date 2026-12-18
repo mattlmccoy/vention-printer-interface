@@ -2487,6 +2487,10 @@ def create_app(
         return {"queued": False, "fired": True, "count": rec_.count,
                 "position_mm": rec_.position_mm, "reason": rec_.reason}
 
+    def _park_for_unblock() -> None:
+        axes_unlocked()
+        _park_printhead(meteor_svc(), False)
+
     def _park_printhead(svc: MeteorService, busy: bool) -> None:
         if busy:
             raise HTTPException(409, "won't move the printhead during a paused print — "
@@ -2555,6 +2559,8 @@ def create_app(
         unblocker_fn=lambda: app.state.unblocker,
         print_busy_fn=lambda: printer().state in (PrintState.RUNNING, PrintState.PAUSED),
         event_fn=ev,
+        cfg_fn=_local_meteor_cfg,
+        park_fn=_park_for_unblock,
     ))
 
     # Image placement: where the selected job prints in the build cylinder (Meteor's Image X).

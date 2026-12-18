@@ -13,6 +13,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -22,6 +23,12 @@ from pydantic import BaseModel, Field
 
 from vention_printer_interface.control.unblocker import Unblocker, UnblockerError, UnblockerProgram
 from vention_printer_interface.meteor_remote import MeteorError
+from vention_printer_interface.meteor_remote.cfg import (
+    MAX_WAVEFORM_SLOT,
+    CfgEditError,
+    MeteorCfg,
+    plan_edit,
+)
 from vention_printer_interface.meteor_remote.waveform import (
     WaveformSpecs,
     overclock_message,
@@ -35,6 +42,25 @@ class SpecsBody(BaseModel):
     max_hz: float | None = None
     source: str = Field("operator", max_length=120)
     head_drop_class: int | None = None
+
+
+class InstallBody(BaseModel):
+    name: str = Field(..., max_length=120)  # the .txt name as picked on the operator's PC
+    txt: str = Field(..., max_length=4_000_000)
+    plt: str | None = Field(None, max_length=200_000)
+
+
+class UnblockBody(BaseModel):
+    ink_flowing: bool = False
+    park: bool = True  # drive the printhead to the spittoon first
+
+
+# The one-press recipe (Matt 2026-12-17): binary waveform, ~44 kHz, 5 x 1.4 s bursts, 5 s rests,
+# each head at its own drive limit.
+UNBLOCK_HZ = 44_000
+UNBLOCK_MARGIN = 0.94  # stay ~6 % under the waveform's limit
+_SAFE_NAME = re.compile(r"^[\w .()+-]+\.txt$", re.IGNORECASE)
+VPI_WAVEFORM_DIR = "VPI waveforms"
 
 
 class UnblockerBody(BaseModel):
@@ -61,6 +87,8 @@ def build_unblocker_router(
     unblocker_fn: Callable[[], Unblocker | None],
     print_busy_fn: Callable[[], bool],
     event_fn: Callable[[str, dict[str, Any] | None], None],
+    cfg_fn: Callable[[], MeteorCfg | None] = lambda: None,
+    park_fn: Callable[[], None] = lambda: None,
 ) -> APIRouter:
     r = APIRouter(prefix="/api/meteor")
 
@@ -95,6 +123,70 @@ def build_unblocker_router(
         specs.save(specs_path)
         event_fn("waveform_specs", body.model_dump(exclude_none=True))
         return specs.data
+
+    @r.post("/waveforms/install")
+    def install(body: InstallBody) -> dict[str, Any]:
+        """Copy a waveform (+ its .plt palette) next to Meteor's cfg and point a free cfg slot at
+        it. Meteor reads slots at start-up, so a new slot needs one MetPrint restart."""
+        if print_busy_fn():
+            raise HTTPException(409, "not while a print is running or paused")
+        c = cfg_fn()
+        if c is None:
+            raise HTTPException(404, "Meteor's config isn't readable on this computer — load "
+                                     "waveforms from the operator on the Meteor PC")
+        if not _SAFE_NAME.match(body.name) or ".." in body.name:
+            raise HTTPException(400, "pick the waveform's .txt file (a plain file name)")
+        folder = c.path.parent / VPI_WAVEFORM_DIR
+        dest = folder / body.name
+        for idx, wf in c.waveforms().items():
+            if Path(wf) == dest:
+                return {"slot": idx, "path": str(dest), "restart_required": False}
+        used = set(c.waveforms())
+        free = next((i for i in range(1, MAX_WAVEFORM_SLOT + 1) if i not in used), None)
+        if free is None:
+            raise HTTPException(409, f"all {MAX_WAVEFORM_SLOT} waveform slots are in use")
+        folder.mkdir(parents=True, exist_ok=True)
+        dest.write_text(body.txt)
+        if body.plt is not None:
+            dest.with_suffix(".plt").write_text(body.plt)
+        try:
+            backup = c.edit(plan_edit(c, {"waveform_slots": {str(free): str(dest)}}))
+        except (CfgEditError, ValueError) as exc:
+            raise HTTPException(400, str(exc)) from exc
+        event_fn("waveform_install", {"slot": free, "name": body.name})
+        return {"slot": free, "path": str(dest), "restart_required": True, "backup": str(backup)}
+
+    @r.post("/unblock")
+    def unblock(body: UnblockBody) -> dict[str, Any]:
+        """One press: park over the spittoon, then 5 bursts on the binary waveform at ~44 kHz
+        with each head at its own drive limit; everything is put back afterwards."""
+        u = unblocker()
+        if print_busy_fn():
+            raise HTTPException(409, "not while a print is running or paused")
+        if not body.ink_flowing:
+            raise HTTPException(400, "confirm the ink supply is on and flowing: the head is "
+                                     "cooled by the ink, and firing it dry overheats it")
+        rep = report_fn()
+        binary = next((s for s in (rep or {}).get("slots", []) if not s["printing"]
+                       and s["found"] and s["levels"] == 2 and s["max_hz"]), None)
+        if binary is None:
+            raise HTTPException(409, "no binary (2-level) waveform loaded yet — use Load "
+                                     "waveform… (Meteor › Nozzles), then restart MetPrint once")
+        hz = min(UNBLOCK_HZ, int(binary["max_hz"] * UNBLOCK_MARGIN // 100 * 100))
+        prog = UnblockerProgram(slot=binary["slot"], freq_hz=hz, burst_s=1.4, rest_s=5.0,
+                                bursts=5, voltage=None, max_hz=binary["max_hz"],
+                                max_voltage=True)
+        try:
+            u.check(prog)
+            if body.park:
+                park_fn()
+            st = u.start(prog)
+        except UnblockerError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        except RuntimeError as exc:
+            raise HTTPException(409, str(exc)) from exc
+        event_fn("unblock", {"slot": prog.slot, "freq_hz": hz})
+        return st
 
     @r.get("/unblocker")
     def status() -> dict[str, Any]:
