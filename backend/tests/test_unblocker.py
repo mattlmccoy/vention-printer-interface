@@ -1,6 +1,6 @@
-"""Unblocker (Matt 2026-12-17): bursts of spits on every nozzle, at a chosen waveform slot, frequency
-and drive voltage, to shake loose a blocked nozzle plate over the spittoon. Everything it changes
-(voltage, spit frequency, temporary spit waveform) is put back however the program ends.
+"""Unblocker (Matt 2026-12-17): bursts of spits on every nozzle, at a chosen waveform slot,
+frequency and drive voltage, to shake loose a blocked nozzle plate over the spittoon. Everything
+it changes (voltage, spit frequency, temporary spit waveform) is put back however the program ends.
 
 Runs against FakeMetPrint only: no head was fitted when this was written.
 """

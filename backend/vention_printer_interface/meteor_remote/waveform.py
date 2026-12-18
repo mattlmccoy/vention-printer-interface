@@ -73,7 +73,8 @@ def ink_ml(fires: int, *, levels: int | None, drop_pl: float = 6.0,
 
 
 class WaveformSpecs:
-    """The local registry: ``{"head_drop_class": 6, "waveforms": {ID: {sclk_ns|max_hz, source}}}``."""
+    """The local registry:
+    ``{"head_drop_class": 6, "waveforms": {ID: {sclk_ns | max_hz, source}}}``."""
 
     def __init__(self, data: dict[str, Any]) -> None:
         self.data = data

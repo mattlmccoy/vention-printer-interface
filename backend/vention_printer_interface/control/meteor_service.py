@@ -392,7 +392,8 @@ class MeteorService:
             self._auto_waiting = "off"
             return None
         if self.clean_running or self.unblocking:
-            self._auto_waiting = "a clean is running" if self.clean_running else "the unblocker is running"
+            self._auto_waiting = ("a clean is running" if self.clean_running
+                                  else "the unblocker is running")
             return None
         if self._auto_last is not None and now - self._auto_last < a["interval_s"]:
             self._auto_waiting = f"next spit in {a['interval_s'] - (now - self._auto_last):.0f} s"

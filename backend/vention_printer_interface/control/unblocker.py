@@ -158,7 +158,7 @@ class Unblocker:
                     break
             else:
                 self._state["state"] = "done"
-        except _Abort as exc:
+        except _AbortError as exc:
             self._state.update(state="aborted", reason=str(exc))
         except (SpitInterlockError, RuntimeError, UnblockerError) as exc:
             self._state.update(state="failed", reason=str(exc))
@@ -200,7 +200,7 @@ class Unblocker:
                         f"{volts:g} V is above head {p}:{h}'s drive limit of {cap:g} V (no ASIC "
                         "may see more than 29 V once its row offset and trim are added)")
                 new.setdefault(p, {})[h] = ",".join([f"{volts:g}", *vals[1:]])
-        saved = json.loads(json.dumps(hv))
+        saved: dict[str, Any] = json.loads(json.dumps(hv))
         tmp = self.restore_path.with_name(self.restore_path.name + ".tmp")
         tmp.write_text(json.dumps({"HeadVoltages": saved, "at": time.time()}))
         tmp.replace(self.restore_path)  # on disk BEFORE the head is touched
@@ -226,16 +226,17 @@ class Unblocker:
             try:
                 t = float(self.svc.client.head_temperature(pcc, hdc, 1))
             except Exception as exc:  # noqa: BLE001
-                raise _Abort(f"head {pcc}:{hdc} temperature unreadable ({exc})") from exc
+                raise _AbortError(f"head {pcc}:{hdc} temperature unreadable ({exc})") from exc
             if t <= 0.0:
-                raise _Abort(f"head {pcc}:{hdc} temperature unreadable (reads {t:g} °C — is the "
-                             "head powered?)")
+                raise _AbortError(f"head {pcc}:{hdc} temperature unreadable (reads {t:g} °C "
+                                  "— is the head powered?)")
             if t > self.temp_limit_c:
-                raise _Abort(f"head {pcc}:{hdc} at {t:.1f} °C, over the {self.temp_limit_c:g} °C "
-                             "limit — let it cool with the ink flowing")
+                raise _AbortError(f"head {pcc}:{hdc} at {t:.1f} °C, over the "
+                                  f"{self.temp_limit_c:g} °C limit — let it cool with the ink "
+                                  "flowing")
         for t_, text in list(self.svc.client.errors):
             if t_ > seen_t and not is_benign_error(text):
-                raise _Abort(f"Meteor reported an error: {text}")
+                raise _AbortError(f"Meteor reported an error: {text}")
 
     def _rest(self, seconds: float, heads: list[tuple[int, int]], seen_t: float) -> bool:
         """Wait out a burst and its rest, watching the head. True = stop requested."""
@@ -276,5 +277,5 @@ class Unblocker:
                                    restore_error=f"head voltage not restored: {exc}")
 
 
-class _Abort(Exception):
+class _AbortError(Exception):
     """A safety stop (hot head, no temperature, Meteor error)."""
