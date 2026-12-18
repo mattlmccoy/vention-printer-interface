@@ -179,6 +179,12 @@ from vention_printer_interface.meteor_remote.waveform import (
     slot_limit_hz,
     slot_report,
 )
+from vention_printer_interface.meteor_remote.waveform_library import (
+    install_library,
+    mark_slots_edited,
+    restart_needed,
+    slots_edited_at,
+)
 from vention_printer_interface.offload import (
     Drive,
     OffloadJob,
@@ -1464,6 +1470,10 @@ def create_app(
                     except Exception as exc:  # noqa: BLE001 - keep syncing; log and retry
                         log.warning("shared settings sync failed: %s", exc)
             threading.Thread(target=_shared_loop, name="shared-settings", daemon=True).start()
+        try:  # preload the shared waveform library into free Meteor slots (lab 2026-12-17)
+            _install_waveform_library()
+        except Exception as exc:  # noqa: BLE001 - never block boot
+            log.warning("waveform library preload failed: %s", exc)
         try:
             yield
         finally:
@@ -2400,6 +2410,29 @@ def create_app(
         cap = c.drive_check(pcc, hdc, None, offsets=offsets or None)["max_head_voltage"]
         return float(cap) if cap is not None else None
 
+    def _install_waveform_library() -> dict[str, Any] | None:
+        """Shared settings › waveforms -> free Meteor cfg slots (once each); None = nothing here."""
+        c = _local_meteor_cfg()
+        if c is None or shared_dir is None:
+            return None
+        res = install_library(c, shared_dir / "waveforms")
+        if res["installed"]:
+            mark_slots_edited(root, time.time())
+        app.state.waveform_library = {"installed": len(res["installed"]), "names": res["installed"],
+                                      "no_slot": res["no_slot"],
+                                      "restart_required": res["restart_required"]}
+        return res
+
+    def _meteor_restart_if_needed() -> Callable[[], None] | None:
+        """MetPrint loads cfg slots only at start-up: restart it first if VPI added slots since."""
+        s: MeteorService | None = app.state.meteor
+        if s is None or not s.is_local:
+            return None
+        running = s.running_app()
+        if restart_needed(slots_edited_at(root), (running or {}).get("started")):
+            return s.restart_and_wait
+        return None
+
     def unblocking() -> bool:
         u: Unblocker | None = getattr(app.state, "unblocker", None)
         return bool(u and u.running)
@@ -2562,6 +2595,11 @@ def create_app(
         event_fn=ev,
         cfg_fn=_local_meteor_cfg,
         park_fn=_park_for_unblock,
+        library_fn=_install_waveform_library,
+        library_status_fn=lambda: getattr(app.state, "waveform_library", None),
+        slots_edited_fn=lambda: mark_slots_edited(root, time.time()),
+        restart_fn=_meteor_restart_if_needed,
+        library_dir_fn=lambda: shared_dir / "waveforms" if shared_dir else None,
     ))
 
     # IDS bridge: the ink delivery system GUI (github.io) posts its status here; the console

@@ -155,9 +155,10 @@ export interface MeteorOverview {
   print_mode?: string | { error: string };
 }
 export interface WaveformSlot { slot: number; name: string; found: boolean; id: string | null; drop_class: number | null; levels: number | null; palette: number[] | null; sclk_ns: number | null; sclk_source: string | null; max_hz: number | null; subdrop_rate_hz: number | null; warnings: string[]; printing: boolean }
-export interface WaveformReport { slots: WaveformSlot[]; print_slots: number[]; print_max_hz: number | null; head_drop_class: number | null; base_freq_hz: number | null; base_overclock: string | null }
+export interface WaveformLibrary { installed: number; names: string[]; no_slot: string[]; restart_required: boolean }
+export interface WaveformReport { slots: WaveformSlot[]; print_slots: number[]; print_max_hz: number | null; head_drop_class: number | null; base_freq_hz: number | null; base_overclock: string | null; library?: WaveformLibrary | null; unblock_slot?: number | null }
 export interface UnblockerBody { slot: number; freq_hz: number; burst_s: number; rest_s: number; bursts: number; voltage: number | null; ink_flowing: boolean }
-export interface UnblockerStatus { state: "idle" | "running" | "done" | "stopped" | "aborted" | "failed"; program?: UnblockerBody; fires?: number; bursts_done?: number; reason?: string | null; restored?: boolean | null; restore_error?: string | null; pending_restore: boolean; temp_limit_c: number }
+export interface UnblockerStatus { state: "idle" | "running" | "done" | "stopped" | "aborted" | "failed"; program?: UnblockerBody; fires?: number; bursts_done?: number; reason?: string | null; restored?: boolean | null; restore_error?: string | null; pending_restore: boolean; temp_limit_c: number; phase?: string | null; waveform?: string | null }
 export interface MeteorSpitResult { queued: boolean; fired: boolean; count?: number; position_mm?: number; detail?: string; cancelled?: boolean; reason?: string }
 export type MeteorCalibration = Record<string, unknown>;
 export interface MeteorHeadInfo { key: string; pcc: number; hdc: number; head: number; temp_c: number | null; serial: string | null; supported: boolean; error?: string }
@@ -474,7 +475,9 @@ export const api = {
   meteorUnblocker: () => req<UnblockerStatus>("GET", "/api/meteor/unblocker"),
   meteorUnblockerStart: (body: UnblockerBody) => req<UnblockerStatus>("POST", "/api/meteor/unblocker/start", body),
   meteorUnblock: (park = true) => req<UnblockerStatus>("POST", "/api/meteor/unblock", { ink_flowing: true, park }),
-  meteorInstallWaveform: (body: { name: string; txt: string; plt: string | null }) => req<{ slot: number; path: string; restart_required: boolean }>("POST", "/api/meteor/waveforms/install", body),
+  meteorInstallLibrary: () => req<{ installed: string[]; skipped: string[]; no_slot: string[]; restart_required: boolean }>("POST", "/api/meteor/waveforms/install-library"),
+  meteorWaveformLibrary: () => req<{ files: string[] }>("GET", "/api/meteor/waveforms/library"),
+  meteorInstallWaveform: (body: { name?: string; txt?: string; plt?: string | null; library_name?: string; slot?: number }) => req<{ slot: number; path: string; restart_required: boolean }>("POST", "/api/meteor/waveforms/install", body),
   meteorUnblockerStop: () => req<UnblockerStatus>("POST", "/api/meteor/unblocker/stop"),
   meteorUnblockerRestore: () => req<UnblockerStatus>("POST", "/api/meteor/unblocker/restore"),
   meteorHeadPower: (on: boolean) => req<unknown>("POST", "/api/meteor/head-power", { on }),

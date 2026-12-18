@@ -214,3 +214,17 @@ def test_max_voltage_takes_each_head_to_its_own_limit(fake, tmp_path) -> None:
     assert seen[0]["1"]["1"].startswith("26.6,") and seen[0]["1"]["2"].startswith("27.5,")
     assert fake.hv["1"]["1"].startswith("21,") and fake.hv["1"]["2"].startswith("21,")
     assert st["restored"] is True
+
+
+def test_before_step_runs_first_and_a_failed_restart_fires_nothing(rig, fake) -> None:
+    u, _, _ = rig
+    order: list[str] = []
+    u.on_burst = lambda i: order.append(f"burst{i}")
+    st = u.run(_prog(bursts=1), before=lambda: order.append("restart"))
+    assert order == ["restart", "burst0"] and st["state"] == "done"
+
+    def boom() -> None:
+        raise RuntimeError("Meteor did not come back")
+    st = u.run(_prog(bursts=1), before=boom)
+    assert st["state"] == "failed" and "come back" in st["reason"]
+    assert _spits(fake) == [(9800, 0)]  # only the first run's burst

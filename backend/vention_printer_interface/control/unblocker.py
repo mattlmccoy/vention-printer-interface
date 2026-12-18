@@ -104,11 +104,12 @@ class Unblocker:
         if p.voltage is not None and not 10.0 <= p.voltage <= 40.0:
             raise UnblockerError("voltage must be a real drive voltage (10..40 V)")
 
-    def start(self, p: UnblockerProgram) -> dict[str, Any]:
+    def start(self, p: UnblockerProgram,
+              before: Callable[[], None] | None = None) -> dict[str, Any]:
         self.check(p)
         if self.running:
             raise RuntimeError("the unblocker is already running")
-        self._thread = threading.Thread(target=self.run, args=(p,), name="unblocker",
+        self._thread = threading.Thread(target=self.run, args=(p, before), name="unblocker",
                                         daemon=True)
         self._thread.start()
         return self.status()
@@ -124,7 +125,10 @@ class Unblocker:
         return self.status()
 
     # ------------------------------------------------------------------ the program
-    def run(self, p: UnblockerProgram) -> dict[str, Any]:
+    def run(self, p: UnblockerProgram,
+            before: Callable[[], None] | None = None) -> dict[str, Any]:
+        """``before`` runs first, inside the program (e.g. restart MetPrint so it loads the
+        waveform's new cfg slot); if it fails, nothing is changed or fired."""
         self.check(p)
         if self.running:
             raise RuntimeError("the unblocker is already running")
@@ -141,6 +145,10 @@ class Unblocker:
         saved: dict[str, Any] | None = None
         freq_set = spat_on_slot = False
         try:
+            if before is not None:
+                self._state["phase"] = "restarting MetPrint so it loads the waveform"
+                before()
+                self._state["phase"] = None
             svc.ensure_connected()
             seen_t = max((t for t, _ in svc.client.errors), default=0.0)
             svc.check_over_spittoon()  # before anything is changed

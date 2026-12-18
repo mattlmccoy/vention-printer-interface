@@ -18,6 +18,7 @@ import { HealthPanel } from "../meteor/HealthPanel.tsx";
 import { NozzleControls } from "../meteor/NozzleControls.tsx";
 import { OverclockNote, useWaveformReport } from "../meteor/Overclock.tsx";
 import { UnblockerCard } from "../meteor/UnblockerCard.tsx";
+import { pairWaveformFiles } from "../../lib/unblocker.ts";
 import { WaveformInspectorCard } from "../meteor/WaveformInspectorCard.tsx";
 import { ConfirmButton, Field, NumIn, Result, useAction } from "../meteor/ui.tsx";
 import { Toggle } from "../Toggle.tsx";
@@ -458,6 +459,27 @@ function WaveformCard({ cfg, busy, onSaved, canRestart }: { cfg: MeteorCfg | nul
   const [saved, setSaved] = useState<string | null>(null);
   const [res, run] = useAction();
   useEffect(() => { api.meteorWaveformFiles().then((r) => setFiles(r.files)).catch(() => setFiles([])); }, []);
+  // Lab 2026-12-17: "Choose…" only listed Meteor's own folders, so it had nothing new to add. It now
+  // offers the shared waveform library first and "From this computer…"; both install into the slot.
+  const [libFiles, setLibFiles] = useState<string[]>([]);
+  useEffect(() => { api.meteorWaveformLibrary().then((r) => setLibFiles(r.files)).catch(() => setLibFiles([])); }, []);
+  const pickRef = useRef<HTMLInputElement>(null);
+  const installed = (r: unknown) => {
+    const x = r as { slot: number; restart_required: boolean };
+    setSaved("");
+    void api.meteorConfig().then(onSaved).catch(() => undefined);
+    return x.restart_required ? `Slot #${x.slot} added. Restart MetPrint once to load it (or UNBLOCK does it).` : `Already in slot #${x.slot}.`;
+  };
+  const fromComputer = (list: FileList | null) => {
+    if (!list?.length) return;
+    const fs = Array.from(list);
+    const pair = pairWaveformFiles(fs.map((f) => f.name));
+    if (pair.error) { void run("Add slot", () => Promise.reject(new Error(pair.error!))); return; }
+    void run("Add slot", async () => api.meteorInstallWaveform({
+      name: fs[pair.txt!].name, txt: await fs[pair.txt!].text(), plt: pair.plt != null ? await fs[pair.plt].text() : null, slot: slot ?? undefined,
+    }), installed);
+    if (pickRef.current) pickRef.current.value = "";
+  };
   useEffect(() => {
     if (!cfg) return;
     setRows(Object.fromEntries(cfg.head_drivers.filter((d) => d.used).map((d) => [`${d.pcc}:${d.hdc}`, { waveform_idx: d.waveform_idx, head_voltage: d.head_voltage }])));
@@ -532,12 +554,21 @@ function WaveformCard({ cfg, busy, onSaved, canRestart }: { cfg: MeteorCfg | nul
           <Field label="Waveform file">
             <select value={slotFile} onChange={(e) => setSlotFile(e.target.value)} style={{ maxWidth: 320 }}>
               <option value="">Choose…</option>
-              {files.map((f) => <option key={f} value={f}>{f.split(/[\\/]/).slice(-2).join(" / ")}</option>)}
+              {libFiles.length > 0 && <optgroup label="Shared waveform library">
+                {libFiles.map((f) => <option key={`lib:${f}`} value={`lib:${f}`}>{f}</option>)}
+              </optgroup>}
+              <option value="pc:">From this computer…</option>
+              {files.length > 0 && <optgroup label="Already on the Meteor PC">
+                {files.map((f) => <option key={f} value={f}>{f.split(/[\\/]/).slice(-2).join(" / ")}</option>)}
+              </optgroup>}
             </select>
+            <input ref={pickRef} type="file" multiple accept=".txt,.plt" hidden onChange={(e) => fromComputer(e.target.files)} />
           </Field>
           <ConfirmButton label="Add slot" yes="Save" disabled={busy || !slotFile || slot == null || slot < 1 || slot > 40}
-            confirm={`Save slot #${slot} = ${slotFile.split(/[\\/]/).pop()}?`}
-            onConfirm={() => save(`Slot #${slot}`, { waveform_slots: { [String(slot)]: slotFile } })} />
+            confirm={slotFile === "pc:" ? null : `Save slot #${slot} = ${slotFile.replace(/^lib:/, "").split(/[\\/]/).pop()}?`}
+            onConfirm={() => slotFile === "pc:" ? pickRef.current?.click()
+              : slotFile.startsWith("lib:") ? void run(`Slot #${slot}`, () => api.meteorInstallWaveform({ library_name: slotFile.slice(4), slot: slot ?? undefined }), installed)
+                : save(`Slot #${slot}`, { waveform_slots: { [String(slot)]: slotFile } })} />
         </div>
       </div>
       <Result state={res} />

@@ -3,6 +3,33 @@
 Notable changes to the Vention Printer Interface. Versions follow semantic versioning; each entry
 corresponds to a tagged merge to `main`.
 
+## v0.79.0 — 2026-12-18
+
+### Added
+- **Waveform library preload.** On start-up, and with the new **Install library** button (Meteor ›
+  Nozzles), every waveform in the shared settings folder's `waveforms/` (with its `.plt`) is
+  copied to `VPI waveforms` beside Meteor's cfg and given a free cfg slot, once. A waveform
+  already in a slot (same bytes or same id) is skipped; existing slots, including the print slot,
+  are never changed. The waveforms stay in the private shared folder, never in this repo.
+- **UNBLOCK uses the named waveform** (`unblock_waveform` in `.waveform_specs.json`), falling back
+  to the first binary slot, and reports which one it used.
+- **UNBLOCK restarts MetPrint by itself when it has to.** Meteor reads cfg slots only at start-up.
+  If VPI added slots after MetPrint started, one press first restarts MetPrint (Meteor's own
+  shutdown + relaunch, operator on the Meteor PC only), waits for it to answer again, then runs. If
+  the restart fails, nothing fires. VPI records its own slot edits rather than the cfg's modified
+  time, because Meteor rewrites its cfg on every live voltage change.
+- **Fixed: the Setup card's "Choose…" had nothing to add.** It only listed Meteor's own folders, so
+  "Add slot" never enabled. It now lists the shared waveform library first, then "From this
+  computer…" (pick the `.txt` + `.plt`), then the files already on the Meteor PC. A library or
+  computer pick is copied beside the cfg into the slot you typed. A used slot (such as the print
+  slot) is refused with its name. New: `GET /api/meteor/waveforms/library`; the install route takes
+  `library_name` and `slot`.
+- A waveform with no `.plt` takes its levels from its name, and a limit entered as `max_hz` (for
+  waveforms whose clock isn't published) stops the inspector asking for a clock.
+
+### Changed
+- IDS panel labels say **flow** and **vac** (were "recirc drive" and "vacuum").
+
 ## v0.78.0 — 2026-12-17
 
 ### Added
