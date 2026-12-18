@@ -4,6 +4,7 @@ import { cleanFires, spitDurationS, spitMode, type HeadTarget } from "../../lib/
 import type { StatusPayload } from "../../lib/telemetry.ts";
 import { ConfirmButton, Field, NumIn, Result, useAction } from "./ui.tsx";
 import { AutoSpitRow } from "./AutoSpitRow.tsx";
+import { OverclockNote, useWaveformReport } from "./Overclock.tsx";
 import { loadQuickDefaults, saveQuickDefaults } from "../../lib/quick_actions.ts";
 
 const quickStore = typeof localStorage === "undefined" ? null : localStorage;
@@ -67,6 +68,10 @@ export function NozzleControls({ status, tel, targets, compact = false, onChange
   const spitHzOk = spitHz == null || (spitHz >= 82 && spitHz <= 100000);
   const cleanOk = cleanS != null && cleanS >= 0.1 && cleanS <= 120 && (cleanHz == null || (cleanHz >= 82 && cleanHz <= 100000));
   const effCleanHz = cleanHz ?? baseHz;
+  const [wf] = useWaveformReport();
+  const maxHz = wf?.print_max_hz ?? null;
+  const [ocOk, setOcOk] = useState(false);
+  const cleanOver = maxHz != null && effCleanHz > maxHz && !ocOk;
 
   const doSpit = () => (saveQuickDefaults(quickStore, { spitCount: count! }), run(mode === "queue" ? "Queue spit" : "Spit", () => api.meteorSpit({
     count: count!, pcc: target.pcc, hdc: target.hdc, freq_hz: spitHz, park: parking,
@@ -78,7 +83,7 @@ export function NozzleControls({ status, tel, targets, compact = false, onChange
       : `Spat ×${fmtInt(x.count ?? 0)} on ${target.label.toLowerCase()} at ${x.position_mm?.toFixed(1)} mm.`;
   }));
   const doClean = () => (saveQuickDefaults(quickStore, { cleanS: cleanS!, cleanHz: effCleanHz }), run("Clean", () => api.meteorClean({
-    duration_s: cleanS!, freq_hz: effCleanHz, pcc: target.pcc, hdc: target.hdc, park: parking, confirm_during_print: mode === "paused",
+    duration_s: cleanS!, freq_hz: effCleanHz, pcc: target.pcc, hdc: target.hdc, park: parking, confirm_during_print: mode === "paused", confirm_overclock: ocOk,
     operator_confirms_position: attested,
   }), () => { onChanged?.(); return `Cleaning ${target.label.toLowerCase()} for ${cleanS} s at ${fmtInt(effCleanHz)} Hz…`; }));
 
@@ -150,13 +155,15 @@ export function NozzleControls({ status, tel, targets, compact = false, onChange
           ) : (
             <div className="mtr-fields">
               <Field label="Time (s)"><NumIn value={cleanS} onChange={(v) => { setCleanS(v); if (v != null) saveQuickDefaults(quickStore, { cleanS: v }); }} min={0.1} max={120} step={0.5} /></Field>
-              <Field label="Frequency (Hz)" title="Blank = the current spit/tickle frequency"><NumIn value={cleanHz} onChange={setCleanHz} min={82} max={100000} placeholder={String(baseHz)} /></Field>
+              <Field label="Frequency (Hz)" title="Blank = the current spit/tickle frequency"><NumIn value={cleanHz} onChange={(v) => { setCleanHz(v); setOcOk(false); }} min={82} max={100000} placeholder={String(baseHz)} /></Field>
               <div className="mtr-calc">= {fmtInt(cleanFires(cleanS ?? 0, effCleanHz))} fires per nozzle</div>
               <ConfirmButton tone="primary" label={parking ? "Park & clean" : "Start clean"}
                 confirm={mode === "paused" ? "Print paused — clean now?" : `Spit for ${cleanS ?? "?"} s on ${target.label.toLowerCase()}?`} yes="Clean"
-                disabled={!cleanOk || mode === "queue" || mode === "blocked" || blockedWhy != null || res?.kind === "busy"} onConfirm={doClean} />
+                disabled={!cleanOk || cleanOver || mode === "queue" || mode === "blocked" || blockedWhy != null || res?.kind === "busy"} onConfirm={doClean} />
             </div>
           )}
+          {!cleaning && <OverclockNote freqHz={effCleanHz} maxHz={maxHz} confirmed={ocOk} onConfirm={setOcOk}
+            onUseLimit={(h) => { setCleanHz(h); setOcOk(false); }} />}
           {mode === "queue" && <div className="mtr-note" style={{ marginTop: 8 }}>Cleaning isn't available while a print runs — pause it first.</div>}
           {clean && !cleaning && clean.state !== "done" && (
             <div className={`mtr-result ${clean.state === "failed" ? "err" : ""}`}>Last clean {clean.state}{clean.error ? `: ${clean.error}` : ""} — {fmtInt(clean.fired)} of {fmtInt(clean.total)} fires.</div>

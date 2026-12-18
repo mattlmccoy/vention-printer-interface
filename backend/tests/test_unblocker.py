@@ -186,3 +186,13 @@ def test_failed_voltage_restore_keeps_the_saved_file(rig, fake, tmp_path) -> Non
     st = u.run(_prog(voltage=25.0, bursts=1))
     assert st["restored"] is False and "voltage" in st["restore_error"]
     assert (tmp_path / ".unblocker_restore.json").exists()  # restore later from the banner
+
+
+def test_head_off_the_spittoon_never_touches_the_voltage(rig, fake) -> None:
+    u, _, head = rig
+    head.pos = 250.0
+    before = [m for m in fake.received if m["cmd"] == "UpdateCalibrationReq"]
+    st = u.run(_prog(voltage=25.0))
+    assert st["state"] == "failed" and "spittoon" in st["reason"]
+    assert [m for m in fake.received if m["cmd"] == "UpdateCalibrationReq"] == before
+    assert _freqs(fake) == []  # nothing changed, so nothing to put back

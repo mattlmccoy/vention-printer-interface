@@ -209,6 +209,18 @@ class MeteorService:
                 raise
         return pos
 
+    def check_over_spittoon(self) -> float:
+        """The homed printhead's position if it is stopped over the spittoon; SpitInterlockError
+        otherwise (the same test every spit makes, for callers that must check BEFORE changing
+        anything)."""
+        pos = self.printhead_position(homed=True)
+        spittoon = self.spittoon_mm()
+        if abs(pos - spittoon) > self.tolerance_mm:
+            raise SpitInterlockError(
+                f"printhead at {pos:.2f} mm, spittoon at {spittoon:.2f} +/- {self.tolerance_mm} mm "
+                "— move it over the spittoon first")
+        return pos
+
     def position_unknown(self) -> bool:
         try:
             self.printhead_position()

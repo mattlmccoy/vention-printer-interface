@@ -140,6 +140,7 @@ class Unblocker:
         try:
             svc.ensure_connected()
             seen_t = max((t for t, _ in svc.client.errors), default=0.0)
+            svc.check_over_spittoon()  # before anything is changed
             heads = self._heads()
             if p.voltage is not None:
                 saved = self._raise_voltage(p.voltage)

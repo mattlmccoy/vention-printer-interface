@@ -2466,8 +2466,9 @@ def create_app(
                     "detail": "will spit the next time the printhead stops over the spittoon"}
         if body.operator_confirms_position and busy:
             raise HTTPException(409, "the by-eye position override isn't allowed during a print")
-        overclock_guard(body.freq_hz or svc.base_freq_hz or 0,
-                        slot_limit_hz(waveform_report(), 0), body.confirm_overclock)
+        if body.freq_hz:  # a spit at the base frequency: that one is flagged where it's set
+            overclock_guard(body.freq_hz, slot_limit_hz(waveform_report(), 0),
+                            body.confirm_overclock)
         if body.park:
             axes_unlocked()
             _park_printhead(svc, busy)

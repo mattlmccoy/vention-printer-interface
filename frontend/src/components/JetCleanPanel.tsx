@@ -5,6 +5,7 @@ import { jetPanelState, loadMoreOpen, placePanel, saveMoreOpen } from "../lib/je
 import { loadQuickDefaults, rememberTyped, saveQuickDefaults } from "../lib/quick_actions.ts";
 import { maintenanceView } from "../lib/maintenance.ts";
 import { AutoSpitRow } from "./meteor/AutoSpitRow.tsx";
+import { OverclockNote, useWaveformReport } from "./meteor/Overclock.tsx";
 
 const store = typeof localStorage === "undefined" ? null : localStorage;
 const POS_KEY = "vpi.jetPanel.pos";
@@ -35,6 +36,9 @@ export function JetCleanPanel({ status, onClose, docked = false, onToggleDock }:
   const [more, setMore] = useState(() => loadMoreOpen(store));
   const [pos, setPos] = useState(() => placePanel(loadPos(), SIZE, { w: window.innerWidth, h: window.innerHeight }));
   const drag = useRef<{ dx: number; dy: number } | null>(null);
+  const [wf] = useWaveformReport();
+  const maxHz = wf?.print_max_hz ?? null;
+  const [ocOk, setOcOk] = useState(false);  // informed override of the overclock warning
 
   useEffect(() => {
     let live = true;
@@ -92,7 +96,7 @@ export function JetCleanPanel({ status, onClose, docked = false, onToggleDock }:
   });
   const startClean = () => act(async () => {
     saveQuickDefaults(store, { cleanS: s, cleanHz: hz });
-    await api.meteorClean({ duration_s: s, freq_hz: hz, anywhere: true, confirm_during_print: st.duringPrint });
+    await api.meteorClean({ duration_s: s, freq_hz: hz, anywhere: true, confirm_during_print: st.duringPrint, confirm_overclock: ocOk });
     return `Cleaning for ${s} s at ${hz.toLocaleString()} Hz…`;
   });
   const cancel = () => act(async () => { await api.meteorCleanCancel(); return "Cancelling — stops within about a second."; });
@@ -124,13 +128,19 @@ export function JetCleanPanel({ status, onClose, docked = false, onToggleDock }:
       <label style={field}><span>Jet count (per nozzle)</span>
         <input type="number" min={1} max={65535} value={count} onChange={(e) => { setCount(e.target.value); rememberTyped(store, "spitCount", e.target.value); }} /></label>
       <button className="cta" style={big} disabled={!st.jetOk || !countOk || busy} onClick={jet}>JET</button>
+      {tel?.base_freq_hz != null && (
+        <OverclockNote compact freqHz={tel.base_freq_hz} maxHz={maxHz}
+          onUseLimit={(h) => act(async () => { await api.meteorTickleFrequency(h, st.duringPrint); return `Spit frequency set to ${h.toLocaleString()} Hz (JET, auto-spit and idle tickle use it).`; })} />
+      )}
 
       <div style={{ height: 1, background: "var(--line)", margin: "14px 0" }} />
 
       <label style={field}><span>Clean time (s)</span>
         <input type="number" min={0.1} max={120} step={0.5} value={cleanS} disabled={cleaning} onChange={(e) => { setCleanS(e.target.value); rememberTyped(store, "cleanS", e.target.value); }} /></label>
       <label style={field}><span>Clean frequency (Hz)</span>
-        <input type="number" min={82} max={100000} value={cleanHz} disabled={cleaning} onChange={(e) => { setCleanHz(e.target.value); rememberTyped(store, "cleanHz", e.target.value); }} /></label>
+        <input type="number" min={82} max={100000} value={cleanHz} disabled={cleaning} onChange={(e) => { setCleanHz(e.target.value); setOcOk(false); rememberTyped(store, "cleanHz", e.target.value); }} /></label>
+      {!cleaning && <OverclockNote compact freqHz={hz} maxHz={maxHz} confirmed={ocOk} onConfirm={setOcOk}
+        onUseLimit={(h) => { setCleanHz(String(h)); setOcOk(false); rememberTyped(store, "cleanHz", String(h)); }} />}
       {cleaning && clean ? (
         <>
           <button className="cta" style={{ ...big, background: "var(--err-btn)" }} disabled={busy} onClick={cancel}>STOP CLEAN</button>
@@ -138,7 +148,7 @@ export function JetCleanPanel({ status, onClose, docked = false, onToggleDock }:
           <div className="hint" style={{ margin: "4px 0 0" }}>{clean.fired.toLocaleString()} / {clean.total.toLocaleString()} fires</div>
         </>
       ) : (
-        <button className="cta" style={big} disabled={!st.cleanOk || !cleanInputsOk || busy} onClick={startClean}>CLEAN</button>
+        <button className="cta" style={big} disabled={!st.cleanOk || !cleanInputsOk || busy || (maxHz != null && hz > maxHz && !ocOk)} onClick={startClean}>CLEAN</button>
       )}
 
       <div style={{ height: 1, background: "var(--line)", margin: "14px 0 8px" }} />

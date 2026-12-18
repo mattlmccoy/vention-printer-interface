@@ -16,6 +16,9 @@ import type { NozzleUsage } from "../../lib/nozzle_coverage.ts";
 import { NozzleCoveragePanel } from "../meteor/NozzleCoveragePanel.tsx";
 import { HealthPanel } from "../meteor/HealthPanel.tsx";
 import { NozzleControls } from "../meteor/NozzleControls.tsx";
+import { OverclockNote, useWaveformReport } from "../meteor/Overclock.tsx";
+import { UnblockerCard } from "../meteor/UnblockerCard.tsx";
+import { WaveformInspectorCard } from "../meteor/WaveformInspectorCard.tsx";
 import { ConfirmButton, Field, NumIn, Result, useAction } from "../meteor/ui.tsx";
 import { Toggle } from "../Toggle.tsx";
 import { CopyCmd } from "../UpdatePanel.tsx";
@@ -163,8 +166,9 @@ export function MeteorView({ status, gates, call, base = "" }: { status: StatusP
       {pane("setup", (<>
         <SetupFigures cfg={cfg} tel={tel} />
         <Board key={ep.epoch} page="meteor-setup" editing={ep.editing}
-          defaults={[["waveforms", "encoder", "system"], ["voltages", "outputs"]]}
+          defaults={[["inspector", "waveforms", "encoder", "system"], ["voltages", "outputs"]]}
           items={{
+            inspector: <WaveformInspectorCard baseHz={tel?.base_freq_hz ?? null} />,
             waveforms: <WaveformCard cfg={cfg} busy={busy} onSaved={setCfg} canRestart={Boolean(tel?.local && tel?.app)} />,
             encoder: <EncoderSweepCard />,
             system: <SystemCard cfg={cfg} cal={cal} />,
@@ -186,9 +190,10 @@ function NozzlesTab({ base, cal, cfg, busy, onSaved, figs, onMuted, clear, ep }:
   return (<>
     <KeyFigures figs={[...figs, ...nozzleFigures({ cal, headType: cfg?.head_type ?? null, usage })]} />
     <Board key={ep.epoch} page="meteor-nozzles" editing={ep.editing}
-      defaults={[["clear", "coverage"], ["mute", "missing"]]}  /* ~1,520 │ 1,300 px with Mute folded */
+      defaults={[["clear", "unblocker", "coverage"], ["mute", "missing"]]}  /* ~1,520 │ 1,300 px with Mute folded */
       items={{
         clear,
+        unblocker: <UnblockerCard cal={cal} cfg={cfg} busy={busy} />,
         missing: <MissingNozzlesCard cal={cal} busy={busy} onSaved={onSaved} />,
         mute: <MuteCard busy={busy} onChanged={onMuted} />,
         coverage: <div className="board-stack"><NozzleCoveragePanel base={base} onUsage={setUsage} /></div>,
@@ -268,6 +273,9 @@ function StatusStrip({ tel, ov, busy, onRefresh }: { tel: MeteorTelemetry | null
 function PrintheadCard({ busy, baseHz, onChanged }: { busy: boolean; baseHz: number | null; onChanged: () => void }) {
   const [hz, setHz] = useState<number | null>(baseHz);
   const [res, run] = useAction();
+  const [wf] = useWaveformReport();
+  const maxHz = wf?.print_max_hz ?? null;
+  const [ocOk, setOcOk] = useState(false);
   useEffect(() => { if (baseHz != null) setHz(baseHz); }, [baseHz]);
   const duringPrint = busy ? "Print in progress — " : "";
   return (
@@ -285,11 +293,15 @@ function PrintheadCard({ busy, baseHz, onChanged }: { busy: boolean; baseHz: num
       </div>
       <div className="mtr-row">
         <div className="l"><b>Spit / tickle frequency</b><span>Default for spits, cleans and idle tickle · until Meteor restarts</span></div>
-        <NumIn value={hz} onChange={setHz} min={82} max={100000} width={96} className="mtr-num" />
+        <NumIn value={hz} onChange={(v) => { setHz(v); setOcOk(false); }} min={82} max={100000} width={96} className="mtr-num" />
         <ConfirmButton label="Set" confirm={busy ? `${duringPrint}change frequency?` : null} yes="Set"
-          disabled={hz == null || hz < 82 || hz > 100000}
-          onConfirm={() => run("Set frequency", () => api.meteorTickleFrequency(hz!, busy).then(onChanged), () => `Frequency set to ${hz!.toLocaleString()} Hz.`)} />
+          disabled={hz == null || hz < 82 || hz > 100000 || (maxHz != null && hz > maxHz && !ocOk)}
+          onConfirm={() => run("Set frequency", () => api.meteorTickleFrequency(hz!, busy, ocOk).then(onChanged), () => `Frequency set to ${hz!.toLocaleString()} Hz.`)} />
       </div>
+      {baseHz != null && hz === baseHz && <OverclockNote freqHz={baseHz} maxHz={maxHz}
+        onUseLimit={(h) => { setHz(h); setOcOk(false); }} />}
+      {hz != null && hz !== baseHz && <OverclockNote freqHz={hz} maxHz={maxHz} confirmed={ocOk} onConfirm={setOcOk}
+        onUseLimit={(h) => { setHz(h); setOcOk(false); }} />}
       <Result state={res} />
     </div>
   );
