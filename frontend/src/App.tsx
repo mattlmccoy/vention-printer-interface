@@ -351,7 +351,8 @@ export function App() {
               {ui.view === "priming" && <PrimingView status={status} gates={g} call={call} onJob={() => setView("job")} onPrint={() => setView("print")} />}
               {ui.view === "runs" && <RunsView status={status} gates={g} call={call} base={base} />}
               {ui.view === "analysis" && <AnalysisView gates={g} call={call} base={base} />}
-              {(ui.view === "settings" || ui.view === "cameras") && <SettingsView status={status} gates={g} call={call} base={base} onOpenQuickStart={() => setQuickStartOpen(true)} />}
+              {(ui.view === "settings" || ui.view === "cameras") && <SettingsView status={status} gates={g} call={call} base={base} onOpenQuickStart={() => setQuickStartOpen(true)}
+                appearance={{ theme, skin, setTheme, setSkin }} />}
             </div>
             <aside className={`dock${dock.open ? "" : " collapsed"}`} style={{ "--dock-w": `${dock.w}px` } as CSSProperties}>
               <div className="dock-resize" onPointerDown={dockDrag} title="drag to resize · snaps" />

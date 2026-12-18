@@ -5,14 +5,15 @@ export type SettingsKey =
   | "board" | "pose" | "calib" | "validate" | "history" | "manual" | "placement"
   | "assign" | "camset" | "unattended"
   | "pistons" | "pacing" | "limits"
-  | "offload" | "remote" | "update" | "shared";
+  | "offload" | "remote" | "update" | "shared"
+  | "appearance";
 
 export type SettingsIcon =
   | "board" | "pose" | "target" | "ruler" | "history" | "pencil"
   | "camera" | "sliders" | "list" | "piston" | "timer" | "drive" | "globe" | "download";
 
 export interface SettingsItem { key: SettingsKey; title: string; sub: string; icon: SettingsIcon }
-export interface SettingsGroup { id: "calibration" | "cameras" | "machine" | "data"; title: string; items: SettingsItem[] }
+export interface SettingsGroup { id: "calibration" | "cameras" | "machine" | "data" | "display"; title: string; items: SettingsItem[] }
 
 export const SETTINGS_GROUPS: readonly SettingsGroup[] = [
   { id: "calibration", title: "Calibration", items: [
@@ -39,6 +40,9 @@ export const SETTINGS_GROUPS: readonly SettingsGroup[] = [
     { key: "remote", title: "Remote access", sub: "Use the console from anywhere", icon: "globe" },
     { key: "update", title: "Update & install", sub: "Operator version and commands", icon: "download" },
     { key: "shared", title: "Shared settings", sub: "Same settings on every computer", icon: "globe" },
+  ] },
+  { id: "display", title: "Display", items: [
+    { key: "appearance", title: "Appearance", sub: "Theme (dark / light) and look (Classic / IDS)", icon: "sliders" },
   ] },
 ];
 

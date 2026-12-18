@@ -12,6 +12,10 @@ corresponds to a tagged merge to `main`.
   value tiles. The layout and features are unchanged. The choice is remembered per browser
   (`?skin=ids` / `?skin=classic` for one visit). Classic stays the default. All of it lives in
   `src/skin-ids.css`, active only under `<html data-skin="ids">`.
+- **Settings › Display › Appearance**: Theme (Dark / Light) and Look (Classic / IDS) switches, the same
+  as the top bar's buttons. In the IDS look, labels, tabs and buttons are sans and only numbers are
+  mono; card headers are strips with a divider; status values are bold blue; Meteor card sections are
+  inset boxes.
 
 ### Changed
 - **Meteor page is more compact** (either look).

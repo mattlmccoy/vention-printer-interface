@@ -30,7 +30,10 @@
   --err-btn: #dc4c4c;
   --violet: #a78bfa;
   --font-ui: "Inter", "Segoe UI", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
-  --font-mono: "SF Mono", "Cascadia Mono", "Consolas", "IBM Plex Mono", ui-monospace, monospace;
+  /* The ids-gui is sans everywhere; only numbers are mono. Our labels use --font-mono, so it becomes
+     the sans here and --font-num carries the real mono for readouts (below). */
+  --font-mono: var(--font-ui);
+  --font-num: "SF Mono", "Cascadia Mono", "Consolas", "IBM Plex Mono", ui-monospace, monospace;
   --radius: 6px;
   --shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
   --ids-surface: #181b23;
@@ -104,3 +107,24 @@
 [data-skin="ids"] button.small.warn { background: rgba(251, 191, 36, .14); border-color: rgba(251, 191, 36, .35); color: var(--warn); }
 [data-skin="ids"] button.small.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
 [data-skin="ids"] .statusbar { background: var(--ids-surface); }
+
+/* Numbers stay mono (readouts, value tiles, number inputs), bold and blue in the tiles. */
+[data-skin="ids"] :is(.mtr-fig .v, .mtr-stat .v, .stat .v, .dock-chip .v, .axis .pos, .readout b, .fstat > b, .est div .v,
+  .anl-comp .v, .pr-sum .tot, .ruler-now, .ruler-result .big, .mtr-calc, .num, input[type=number]) { font-family: var(--font-num); }
+[data-skin="ids"] :is(.mtr-fig .v, .mtr-stat .v, .stat .v, .dock-chip .v):not(.ok):not(.warn):not(.bad) { color: var(--accent); }
+
+/* Card headers as a strip with a divider, like the ids-gui's card-header. */
+[data-skin="ids"] .card > h3 { margin: -16px -16px 12px; padding: 10px 16px; border-bottom: 1px solid var(--line); }
+[data-skin="ids"] .mtr-card > h3 { margin: -10px -12px 10px; padding: 9px 12px; border-bottom: 1px solid var(--line); }
+[data-skin="ids"] .mtr-card > .sub { top: 9px; }
+
+/* Setpoint rows: each section inside a Meteor card is its own inset box (ids-gui sp-item). */
+[data-skin="ids"] .mtr-card .mtr-sect { border: 1px solid var(--line); border-radius: 6px; background: var(--ids-surface);
+  padding: 7px 10px; margin-top: 6px; }
+[data-skin="ids"] .mtr-card .mtr-sect > .t { color: var(--muted); font-weight: 500; text-transform: none; letter-spacing: 0; font-size: 13px; }
+
+/* Controls a touch larger and softer, like Bootstrap's small buttons. */
+[data-skin="ids"] button.small, [data-skin="ids"] .mtr-btn { font-size: 13px; letter-spacing: 0; border-radius: 6px; }
+[data-skin="ids"] .tabs .bt { font-size: 14px; letter-spacing: 0; }
+[data-skin="ids"] .mtr-tabs button { font-size: 13.5px; }
+[data-skin="ids"] :is(.mtr-fig .k, .mtr-stat .k, .mtr-field > span) { font-size: 10.5px; }
