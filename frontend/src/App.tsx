@@ -28,6 +28,7 @@ import { RunsView } from "./components/views/RunsView.tsx";
 import { SettingsView } from "./components/views/SettingsView.tsx";
 import { AnalysisView } from "./components/views/AnalysisView.tsx";
 import { handoffPath, jobFolder, withoutOpen } from "./lib/handoff.ts";
+import { loadSkin, nextSkin, SKIN_KEY, SKIN_LABEL, type Skin } from "./lib/skin.ts";
 
 const storage = typeof localStorage === "undefined" ? null : localStorage;
 
@@ -81,6 +82,13 @@ export function App() {
     if (q === "light" || q === "dark") return q;
     return storage?.getItem("vpi.theme") === "light" ? "light" : "dark";
   });
+
+  // Look: classic (default) or the IDS-style skin (src/skin-ids.css), on <html data-skin>.
+  const [skin, setSkin] = useState<Skin>(() => loadSkin(storage, typeof location !== "undefined" ? location.search : ""));
+  useEffect(() => {
+    document.documentElement.dataset.skin = skin;
+    try { storage?.setItem(SKIN_KEY, skin); } catch { /* ignore */ }
+  }, [skin]);
 
   // Theme: dark is the default (bare :root); "light" stamps data-theme on <html> to swap tokens.
   useEffect(() => {
@@ -232,6 +240,10 @@ export function App() {
           </button>
           <button className={`iconbtn${dock.open ? " on" : ""}`} onClick={() => setDock((d) => ({ ...d, open: !d.open }))} title="Toggle machine dock" aria-label="toggle machine dock" aria-pressed={dock.open}>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="4" width="18" height="16" rx="2" /><line x1="15" y1="4" x2="15" y2="20" /></svg>
+          </button>
+          <button className="iconbtn" style={{ width: "auto", padding: "0 8px", font: "600 11px var(--font-ui)" }}
+            onClick={() => setSkin(nextSkin)} title={`Switch to the ${SKIN_LABEL[nextSkin(skin)]} look`} aria-label="switch look">
+            {SKIN_LABEL[nextSkin(skin)]}
           </button>
           <button className="iconbtn" onClick={() => setTheme((t) => (t === "dark" ? "light" : "dark"))} title={`Switch to ${theme === "dark" ? "light" : "dark"} theme`} aria-label="toggle theme">
             {theme === "dark"

@@ -11,6 +11,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.77.0",
+    date: "2026-12-17",
+    changes: [
+      "IDS look: a button in the top bar switches the console to the style of the Ink Delivery System GUI (navy-grey, blue accent, sans labels, underlined tabs, value tiles). Same layout and features; Classic is one click back.",
+      "Meteor page is more compact: tighter cards, notes behind ⓘ, Spit / Clean / Unblock as one row each, and a one-line Mute list when nothing is muted.",
+    ],
+  },
+  {
     version: "0.76.0",
     date: "2026-12-17",
     changes: [

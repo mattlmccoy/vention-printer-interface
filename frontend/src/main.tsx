@@ -7,6 +7,7 @@ import { Tooltip } from "./components/Tooltip.tsx";
 import { SITE_MODE } from "./lib/api.ts";
 import "./theme.css";
 import "./styles.css";
+import "./skin-ids.css";
 
 createRoot(document.getElementById("root")!).render(
   <React.StrictMode>

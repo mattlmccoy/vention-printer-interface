@@ -3,6 +3,26 @@
 Notable changes to the Vention Printer Interface. Versions follow semantic versioning; each entry
 corresponds to a tagged merge to `main`.
 
+## v0.77.0 — 2026-12-17
+
+### Added
+- **IDS look** (top bar: "IDS" / "Classic"). It restyles the console after the RFAM Ink Delivery
+  System GUI: navy-grey surfaces, a blue accent, green/amber/red status colors, sans labels and
+  buttons, numbers in a narrow mono, underlined tabs, cards with a colored top accent, and KPI-style
+  value tiles. The layout and features are unchanged. The choice is remembered per browser
+  (`?skin=ids` / `?skin=classic` for one visit). Classic stays the default. All of it lives in
+  `src/skin-ids.css`, active only under `<html data-skin="ids">`.
+
+### Changed
+- **Meteor page is more compact** (either look).
+  - Tighter cards, fields and buttons.
+  - Each card's explanation sits behind an ⓘ in its corner.
+  - Sections inside cards read as rows: label on the left, inputs and actions on the right.
+  - Unblock is a row in "Clear nozzles" under Spit and Clean.
+  - Mute is one line when nothing is muted.
+  - The clean overclock warning starts collapsed ("why?").
+- Untracked a `frontend/node_modules` symlink that was committed by mistake in 0.70.0.
+
 ## v0.76.0 — 2026-12-17
 
 ### Changed
