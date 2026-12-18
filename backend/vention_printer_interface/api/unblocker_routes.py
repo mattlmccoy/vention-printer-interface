@@ -34,6 +34,7 @@ from vention_printer_interface.meteor_remote.waveform import (
     overclock_message,
     slot_limit_hz,
 )
+from vention_printer_interface.meteor_remote.waveform_library import unblock_slot
 
 
 class SpecsBody(BaseModel):
@@ -89,7 +90,14 @@ def build_unblocker_router(
     event_fn: Callable[[str, dict[str, Any] | None], None],
     cfg_fn: Callable[[], MeteorCfg | None] = lambda: None,
     park_fn: Callable[[], None] = lambda: None,
+    library_fn: Callable[[], dict[str, Any] | None] = lambda: None,
+    library_status_fn: Callable[[], dict[str, Any] | None] = lambda: None,
+    slots_edited_fn: Callable[[], None] = lambda: None,
+    restart_fn: Callable[[], Callable[[], None] | None] = lambda: None,
 ) -> APIRouter:
+    """``library_fn`` installs the shared waveform library (None = no library here);
+    ``restart_fn`` returns the MetPrint restart to run before UNBLOCK when VPI added cfg slots
+    since MetPrint started (None = not needed / not possible from here)."""
     r = APIRouter(prefix="/api/meteor")
 
     def unblocker() -> Unblocker:
@@ -105,7 +113,20 @@ def build_unblocker_router(
         if rep is None:
             raise HTTPException(404, "Meteor's config file isn't readable on this computer — open "
                                      "the inspector on the operator running on the Meteor PC")
-        return rep
+        ub = unblock_slot(rep, WaveformSpecs.load(specs_path))
+        return {**rep, "library": library_status_fn(), "unblock_slot": ub["slot"] if ub else None}
+
+    @r.post("/waveforms/install-library")
+    def install_lib() -> dict[str, Any]:
+        """Install every waveform in the shared library not already in a Meteor cfg slot."""
+        if print_busy_fn():
+            raise HTTPException(409, "not while a print is running or paused")
+        res = library_fn()
+        if res is None:
+            raise HTTPException(404, "no waveform library here (shared settings › waveforms), or "
+                                     "Meteor's config isn't readable on this computer")
+        event_fn("waveform_library", {"installed": res["installed"]})
+        return res
 
     @r.put("/waveform-specs")
     def put_specs(body: SpecsBody) -> dict[str, Any]:
@@ -153,6 +174,7 @@ def build_unblocker_router(
             backup = c.edit(plan_edit(c, {"waveform_slots": {str(free): str(dest)}}))
         except (CfgEditError, ValueError) as exc:
             raise HTTPException(400, str(exc)) from exc
+        slots_edited_fn()
         event_fn("waveform_install", {"slot": free, "name": body.name})
         return {"slot": free, "path": str(dest), "restart_required": True, "backup": str(backup)}
 
@@ -167,11 +189,10 @@ def build_unblocker_router(
             raise HTTPException(400, "confirm the ink supply is on and flowing: the head is "
                                      "cooled by the ink, and firing it dry overheats it")
         rep = report_fn()
-        binary = next((s for s in (rep or {}).get("slots", []) if not s["printing"]
-                       and s["found"] and s["levels"] == 2 and s["max_hz"]), None)
-        if binary is None:
+        binary = unblock_slot(rep or {}, WaveformSpecs.load(specs_path))
+        if binary is None or not binary.get("max_hz"):
             raise HTTPException(409, "no binary (2-level) waveform loaded yet — use Load "
-                                     "waveform… (Meteor › Nozzles), then restart MetPrint once")
+                                     "waveform… or Install library (Meteor › Nozzles)")
         hz = min(UNBLOCK_HZ, int(binary["max_hz"] * UNBLOCK_MARGIN // 100 * 100))
         prog = UnblockerProgram(slot=binary["slot"], freq_hz=hz, burst_s=1.4, rest_s=5.0,
                                 bursts=5, voltage=None, max_hz=binary["max_hz"],
@@ -180,13 +201,13 @@ def build_unblocker_router(
             u.check(prog)
             if body.park:
                 park_fn()
-            st = u.start(prog)
+            st = u.start(prog, before=restart_fn())
         except UnblockerError as exc:
             raise HTTPException(400, str(exc)) from exc
         except RuntimeError as exc:
             raise HTTPException(409, str(exc)) from exc
-        event_fn("unblock", {"slot": prog.slot, "freq_hz": hz})
-        return st
+        event_fn("unblock", {"slot": prog.slot, "freq_hz": hz, "waveform": binary.get("id")})
+        return {**st, "waveform": binary.get("id") or binary.get("name")}
 
     @r.get("/unblocker")
     def status() -> dict[str, Any]:

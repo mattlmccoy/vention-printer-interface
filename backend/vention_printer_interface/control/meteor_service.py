@@ -663,10 +663,11 @@ class MeteorService:
         """The MetIndustrial / MetPrint process on THIS machine, if any."""
         import psutil
 
-        for proc in psutil.process_iter(["name", "exe", "pid"]):
+        for proc in psutil.process_iter(["name", "exe", "pid", "create_time"]):
             name = proc.info.get("name") or ""
             if name.lower() in (a.lower() for a in METEOR_APPS):
-                return {"name": name, "exe": proc.info.get("exe"), "pid": proc.info.get("pid")}
+                return {"name": name, "exe": proc.info.get("exe"), "pid": proc.info.get("pid"),
+                        "started": proc.info.get("create_time")}
         return None
 
     def launch_app(self, name: str = "MetIndustrial.exe") -> dict[str, Any]:
@@ -710,6 +711,21 @@ class MeteorService:
         subprocess.Popen([str(exe)], cwd=str(exe.parent), creationflags=flags, close_fds=True)
         return {"restarted": app["name"],
                 "detail": "relaunched; it may take ~20 s to reconnect to the PCC"}
+
+    def restart_and_wait(self, timeout_s: float = 90.0) -> None:
+        """restart_app, then wait until the Remote API answers again (the PCC needs ~20 s)."""
+        self.restart_app()
+        deadline = time.monotonic() + timeout_s
+        while time.monotonic() < deadline:
+            time.sleep(2.0)
+            try:
+                self.ensure_connected()
+                self.client.query_api()
+                time.sleep(3.0)  # let it finish talking to the PCC
+                return
+            except Exception:  # noqa: BLE001 - still starting
+                continue
+        raise RuntimeError(f"Meteor did not come back within {timeout_s:.0f} s after the restart")
 
     # ------------------------------------------------------------------ live swaths
     def live_swaths(self) -> dict[str, Any]:
