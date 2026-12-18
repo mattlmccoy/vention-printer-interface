@@ -1,10 +1,10 @@
 """Waveform library preload (Matt 2026-12-17) and the waveform the one-press UNBLOCK uses.
 
-The library is a private folder (``<shared settings>/waveforms``, synced by Dropbox, never this repo:
-the waveforms are Xaar-confidential). Every ``.txt`` there (with its ``.plt`` palette, if any) is
-copied into ``VPI waveforms`` beside Meteor's cfg and a free cfg slot points at it, once: a waveform
-already in some slot (same bytes, or same waveform id) is skipped, and no existing slot is changed.
-Meteor reads slots at start-up, so new ones need one MetPrint restart.
+The library is a private folder (``<shared settings>/waveforms``, synced by Dropbox, never this
+repo: the waveforms are Xaar-confidential). Every ``.txt`` there (with its ``.plt`` palette, if
+any) is copied into ``VPI waveforms`` beside Meteor's cfg and a free cfg slot points at it, once:
+a waveform already in some slot (same bytes, or same waveform id) is skipped, and no existing slot
+is changed. Meteor reads slots at start-up, so new ones need one MetPrint restart.
 """
 
 from __future__ import annotations
@@ -75,8 +75,8 @@ def install_library(cfg: MeteorCfg, src: Path) -> dict[str, Any]:
 
 
 def unblock_slot(report: dict[str, Any], specs: WaveformSpecs) -> dict[str, Any] | None:
-    """The slot one press of UNBLOCK uses: the waveform named ``unblock_waveform`` in the specs if it
-    is installed, otherwise the first binary (2-level) library slot with a known limit."""
+    """The slot one press of UNBLOCK uses: the waveform named ``unblock_waveform`` in the specs if
+    it is installed, otherwise the first binary (2-level) library slot with a known limit."""
     slots = [s for s in report.get("slots", []) if s.get("found") and not s.get("printing")]
     named = str(specs.data.get("unblock_waveform") or "").upper()
     for s in slots:
@@ -85,7 +85,7 @@ def unblock_slot(report: dict[str, Any], specs: WaveformSpecs) -> dict[str, Any]
     return next((s for s in slots if s.get("levels") == 2 and s.get("max_hz")), None)
 
 
-SLOTS_EDITED = ".meteor_slots_edited"  # experiments root: when VPI last added cfg slots (epoch s)
+SLOTS_EDITED = ".meteor_slots_edited"  # experiments root: when VPI last added cfg slots (s)
 
 
 def mark_slots_edited(root: Path, when: float) -> None:
