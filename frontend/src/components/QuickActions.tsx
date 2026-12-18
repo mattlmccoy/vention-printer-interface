@@ -60,6 +60,10 @@ export function QuickActions({ gates, call, status = null, editing = false, hidd
       <span className="k">Quick</span>
       {btn("spit", `Spit ×${d.spitCount}`, why.spit, () => call("quick spit", () => api.meteorSpit({ count: d.spitCount, park: true })))}
       {btn("clean", `Clean ${d.cleanS} s`, why.clean, () => call("quick clean", () => api.meteorClean({ duration_s: d.cleanS, freq_hz: d.cleanHz, park: true })))}
+      {btn("unblock", "Unblock", why.spit, () => {
+        if (!window.confirm("Unblock: ink supply on and flowing? The printhead parks over the spittoon and fires 5 bursts on the binary waveform at each head's voltage limit. Stops at 45 °C; everything goes back after.")) return;
+        void call("unblock", () => api.meteorUnblock());
+      }, "small warn")}
       {btn("park", "Park at spittoon", why.park, () => call("park at spittoon", () => api.move(PRINTHEAD, "abs", spittoon as number)))}
       {btn("homePrinthead", "Home printhead", why.home, () => call("home printhead", () => api.home([PRINTHEAD])))}
       {btn("homeRecoater", "Home recoater", x.homeRecoater, () => call("home recoater", () => api.home([RECOATER])))}

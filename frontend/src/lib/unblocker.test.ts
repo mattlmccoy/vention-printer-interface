@@ -67,3 +67,15 @@ test("presets: R1 and R2 first, each says what it's for", () => {
   assert.equal(r2.slotKind, "binary");
   for (const p of UNBLOCKER_PRESETS) assert.ok(p.why.length > 20);
 });
+
+test("load waveform: pair the picked .txt with its .plt, or say what's missing", async () => {
+  const { pairWaveformFiles, unblockSummary } = await import("./unblocker.ts");
+  assert.deepEqual(pairWaveformFiles(["ZZ01-A.plt", "ZZ01-A.txt"]), { txt: 1, plt: 0, error: null });
+  assert.deepEqual(pairWaveformFiles(["ZZ01-A.txt"]), { txt: 0, plt: null, error: null });
+  assert.match(pairWaveformFiles(["ZZ01-A.plt"]).error!, /\.txt/);
+  assert.match(pairWaveformFiles(["a.txt", "b.txt"]).error!, /one/);
+  assert.match(pairWaveformFiles(["ZZ01-A.txt", "ZZ02-B.plt"]).error!, /same name/);
+  assert.equal(unblockSummary(null), null);
+  assert.equal(unblockSummary({ slot: 11, id: "ZZ01", maxHz: 46875, cap: 26.6 }),
+    "Waveform #11 ZZ01 · 44 kHz · 5 × 1.4 s bursts, 5 s rests · each head at its limit (26.6 V) · ≈ 3.7 mL");
+});

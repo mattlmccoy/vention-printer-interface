@@ -52,6 +52,7 @@ class UnblockerProgram:
     bursts: int
     voltage: float | None  # head drive voltage for the program; None = leave it
     max_hz: float | None  # the waveform's highest frequency (inspector); None = unknown
+    max_voltage: bool = False  # take each head to its own drive limit for the program
 
     @property
     def fires(self) -> int:
@@ -98,6 +99,8 @@ class Unblocker:
                 f"takes 1..{MAX_FIRES} per spit — shorten the burst")
         if not 1 <= p.bursts <= 50 or not 0 <= p.rest_s <= 120 or not 0 <= p.slot <= 100:
             raise UnblockerError("bursts 1..50, rest 0..120 s, waveform slot 0..100")
+        if p.voltage is not None and p.max_voltage:
+            raise UnblockerError("give a voltage or ask for the maximum, not both")
         if p.voltage is not None and not 10.0 <= p.voltage <= 40.0:
             raise UnblockerError("voltage must be a real drive voltage (10..40 V)")
 
@@ -142,8 +145,8 @@ class Unblocker:
             seen_t = max((t for t, _ in svc.client.errors), default=0.0)
             svc.check_over_spittoon()  # before anything is changed
             heads = self._heads()
-            if p.voltage is not None:
-                saved = self._raise_voltage(p.voltage)
+            if p.voltage is not None or p.max_voltage:
+                saved = self._raise_voltage(p.voltage, to_max=p.max_voltage)
             self._check_head(heads, seen_t)
             svc.client.set_spit_frequency(p.freq_hz)
             freq_set = True
@@ -183,7 +186,7 @@ class Unblocker:
         out = [(int(p), int(h)) for p, hs in hv.items() if isinstance(hs, dict) for h in hs]
         return out or [(1, 1)]
 
-    def _raise_voltage(self, volts: float) -> dict[str, Any]:
+    def _raise_voltage(self, volts: float | None, to_max: bool = False) -> dict[str, Any]:
         hv = self.svc.client.get_calibration().get("HeadVoltages") or {}
         if not hv:
             raise RuntimeError("Meteor reported no head voltages to change")
@@ -196,11 +199,12 @@ class Unblocker:
                 if cap is None:
                     raise UnblockerError("this head's drive limit is unknown (Meteor's config "
                                          "isn't readable here) — run without a voltage change")
-                if volts > cap + 1e-9:
+                target = cap if to_max or volts is None else volts
+                if target > cap + 1e-9:
                     raise UnblockerError(
-                        f"{volts:g} V is above head {p}:{h}'s drive limit of {cap:g} V (no ASIC "
+                        f"{target:g} V is above head {p}:{h}'s drive limit of {cap:g} V (no ASIC "
                         "may see more than 29 V once its row offset and trim are added)")
-                new.setdefault(p, {})[h] = ",".join([f"{volts:g}", *vals[1:]])
+                new.setdefault(p, {})[h] = ",".join([f"{target:g}", *vals[1:]])
         saved: dict[str, Any] = json.loads(json.dumps(hv))
         tmp = self.restore_path.with_name(self.restore_path.name + ".tmp")
         tmp.write_text(json.dumps({"HeadVoltages": saved, "at": time.time()}))

@@ -11,6 +11,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.76.0",
+    date: "2026-12-17",
+    changes: [
+      "UNBLOCK is one press (Meteor › Nozzles and the quick-actions bar). It parks over the spittoon, then runs 5 bursts on the binary waveform at about 44 kHz, with each head at its own voltage limit. It stops at 45 °C and puts everything back afterwards. The hand-tuned controls are under Advanced.",
+      "Load waveform… works: pick the waveform's .txt and .plt from your computer. It is copied beside Meteor's config and put in a free slot; restart MetPrint once to use it.",
+    ],
+  },
+  {
     version: "0.75.0",
     date: "2026-12-17",
     changes: [

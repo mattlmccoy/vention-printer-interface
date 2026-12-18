@@ -86,3 +86,28 @@ export const UNBLOCKER_PRESETS: Preset[] = [
     why: "Plain spitting on the print waveform at print voltage. You've found this isn't enough on its "
       + "own; it's kept as a baseline to compare against." },
 ];
+
+/** "Load waveform…": the picked files (names) -> which is the .txt and which its .plt palette. */
+export function pairWaveformFiles(names: string[]): { txt: number | null; plt: number | null; error: string | null } {
+  const lower = names.map((n) => n.toLowerCase());
+  const txts = lower.flatMap((n, i) => (n.endsWith(".txt") ? [i] : []));
+  const plts = lower.flatMap((n, i) => (n.endsWith(".plt") ? [i] : []));
+  if (txts.length === 0) return { txt: null, plt: null, error: "Pick the waveform's .txt file (and its .plt palette beside it)." };
+  if (txts.length > 1 || plts.length > 1) return { txt: null, plt: null, error: "Pick one waveform at a time: its .txt and its .plt." };
+  const plt = plts[0] ?? null;
+  if (plt != null && lower[plt].replace(/\.plt$/, "") !== lower[txts[0]].replace(/\.txt$/, "")) {
+    return { txt: null, plt: null, error: "The .txt and .plt must have the same name." };
+  }
+  return { txt: txts[0], plt, error: null };
+}
+
+export const UNBLOCK = { hz: 44000, bursts: 5, burstS: 1.4, restS: 5 } as const;
+
+/** What one press of UNBLOCK will do, in one line (null = no binary waveform loaded yet). */
+export function unblockSummary(w: { slot: number; id: string | null; maxHz: number; cap: number | null } | null): string | null {
+  if (!w) return null;
+  const hz = Math.min(UNBLOCK.hz, Math.floor((w.maxHz * 0.94) / 100) * 100);
+  const ink = inkEstimate(burstFires(UNBLOCK.burstS, hz), 2).lo * UNBLOCK.bursts;
+  return `Waveform #${w.slot}${w.id ? ` ${w.id}` : ""} · ${hz / 1000} kHz · ${UNBLOCK.bursts} × ${UNBLOCK.burstS} s bursts, ${UNBLOCK.restS} s rests`
+    + ` · each head at its limit${w.cap != null ? ` (${w.cap} V)` : ""} · ≈ ${ink.toFixed(1)} mL`;
+}

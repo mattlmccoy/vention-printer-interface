@@ -3,6 +3,24 @@
 Notable changes to the Vention Printer Interface. Versions follow semantic versioning; each entry
 corresponds to a tagged merge to `main`.
 
+## v0.76.0 — 2026-12-17
+
+### Changed
+- **UNBLOCK is one press** (Matt: "there are like 20 steps right now"). A single UNBLOCK button
+  (Meteor › Nozzles, and the quick-actions bar) parks the printhead over the spittoon, then runs
+  5 × 1.4 s bursts with 5 s rests on the loaded binary (2-level) waveform at ~44 kHz (6 % under its
+  limit), with each head at its own drive limit. It keeps the 45 °C / unreadable-temperature /
+  Meteor-error stops and the full restore. The hand-tuned presets and fields now fold under
+  "Advanced". New route: `POST /api/meteor/unblock`.
+
+### Fixed
+- **Load waveform works.** The old "Choose…" list only showed files already in Meteor's install
+  and current waveform folders, so library waveforms elsewhere never appeared. "Load waveform…"
+  takes the `.txt` (and its `.plt`) from your computer, copies them to a `VPI waveforms` folder
+  beside Meteor's cfg, and points the first free cfg slot at them. MetPrint needs one restart to
+  load the new slot. New route: `POST /api/meteor/waveforms/install`.
+- The "voltage wasn't put back" banner no longer flashes while a run is in progress.
+
 ## v0.75.0 — 2026-12-17
 
 ### Added
