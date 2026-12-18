@@ -727,20 +727,20 @@ button.small { height: 34px; padding: 0 12px; border: 1px solid var(--line-contr
 
 /* ---- Meteor control page (components/views/MeteorView.tsx) -------------------------------- */
 /* min-width/min-height 0 + overflow: like .view, so the page scrolls and never grows under the dock. */
-.mtr { display: block; padding: 24px 28px 40px; flex: 1; min-width: 0; min-height: 0; overflow: auto; box-sizing: border-box; }
-.mtr > * + *, .mtr-pane > * + * { margin-top: 16px; }
+.mtr { display: block; padding: 14px 18px 28px; flex: 1; min-width: 0; min-height: 0; overflow: auto; box-sizing: border-box; }
+.mtr > * + *, .mtr-pane > * + * { margin-top: 10px; }
 .mtr-head { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
 .mtr-head h2 { margin: 0; font: 600 13px var(--font-mono); letter-spacing: .12em; text-transform: uppercase; color: var(--label); }
 .mtr-tabs { display: inline-flex; flex-wrap: wrap; max-width: 100%; border: 1px solid var(--line-strong); border-radius: 10px; padding: 3px; gap: 2px; margin-left: auto; }
-.mtr-tabs button { white-space: nowrap; height: 32px; padding: 0 14px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); font: 13px var(--font-mono); cursor: pointer; }
+.mtr-tabs button { white-space: nowrap; height: 28px; padding: 0 12px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); font: 13px var(--font-mono); cursor: pointer; }
 .mtr-tabs button.on { background: var(--bg-deep); color: var(--fg-strong); box-shadow: inset 0 0 0 1px var(--line-strong); }
 
-.mtr-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
-.mtr-stat { padding: 12px 18px; display: grid; gap: 4px; align-content: start; box-shadow: 1px 0 0 var(--line), 0 1px 0 var(--line); }
-.mtr-stat .k { font: 11px var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--faint); }
-.mtr-stat .v { font: 600 16px var(--font-mono); color: var(--fg-strong); white-space: nowrap; }
-.mtr-stat .v small { display: block; font-weight: 400; font-size: 12px; color: var(--muted); margin-top: 2px; }
-.mtr-strip .mtr-actions { grid-column: span 2; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; padding: 10px 14px; box-shadow: 0 1px 0 var(--line); }  /* 2 columns: two buttons + the inline confirm never fit one 150 px cell */
+.mtr-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.mtr-stat { padding: 7px 12px; display: grid; gap: 2px; align-content: start; box-shadow: 1px 0 0 var(--line), 0 1px 0 var(--line); }
+.mtr-stat .k { font: 10px var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--faint); }
+.mtr-stat .v { font: 600 14px var(--font-mono); color: var(--fg-strong); white-space: nowrap; }
+.mtr-stat .v small { display: block; font-weight: 400; font-size: 11px; color: var(--muted); margin-top: 1px; }
+.mtr-strip .mtr-actions { grid-column: span 2; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; padding: 6px 10px; box-shadow: 0 1px 0 var(--line); }  /* 2 columns: two buttons + the inline confirm never fit one 150 px cell */
 .mtr-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 8px; vertical-align: middle; background: var(--err); }
 .mtr-dot.ok { background: var(--live); box-shadow: var(--live-glow-dim); }
 
@@ -748,57 +748,57 @@ button.small { height: 34px; padding: 0 12px; border: 1px solid var(--line-contr
 .mtr-note { font-size: 12px; color: var(--faint); }
 .mtr-note button { background: none; border: 0; padding: 0; color: var(--muted); text-decoration: underline; cursor: pointer; font: inherit; }
 
-.mtr-grid { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.mtr-grid { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 10px; align-items: start; }
 /* Meteor key figures: four per tab, same band in the same place on every tab (lib/meteor_figures.ts). */
 .mtr { container-type: inline-size; }
-.mtr-figs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
-.mtr-fig { background: var(--bg-deep); padding: 12px 16px; display: grid; gap: 3px; min-width: 0; }
-.mtr-fig .k { font: 11px var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.mtr-fig .v { font: 600 20px var(--font-mono); color: var(--fg-strong); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mtr-figs { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.mtr-fig { background: var(--bg-deep); padding: 6px 12px; display: grid; gap: 1px; min-width: 0; }
+.mtr-fig .k { font: 10px var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mtr-fig .v { font: 600 16px var(--font-mono); color: var(--fg-strong); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mtr-fig .v.ok { color: var(--live); }
 .mtr-fig .v.warn { color: var(--warn); }
 .mtr-fig .v.bad { color: var(--err); }
-.mtr-fig small { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mtr-fig small { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* Beside the dock (narrow page): one column, main above side; figures stay on one row. */
 @container (max-width: 860px) {
   .mtr-grid { grid-template-columns: minmax(0, 1fr); }
   .mtr-fig { padding: 10px 12px; }
   .mtr-fig .v { font-size: 16px; }
 }
-.mtr-col { display: grid; gap: 16px; }
+.mtr-col { display: grid; gap: 10px; }
 @media (max-width: 1100px) { .mtr-grid { grid-template-columns: minmax(0, 1fr); } }
-.mtr-card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 18px; min-width: 0; }
-.mtr-card > h3 { margin: 0 0 4px; font: 600 12px var(--font-mono); letter-spacing: .09em; text-transform: uppercase; color: var(--label); }
+.mtr-card { position: relative; background: var(--panel); border: 1px solid var(--line); border-top: 2px solid color-mix(in srgb, var(--accent) 55%, var(--line)); border-radius: 8px; padding: 10px 12px 12px; min-width: 0; }
+.mtr-card > h3 { margin: 0 0 8px; padding-right: 26px; font: 600 11px var(--font-mono); letter-spacing: .09em; text-transform: uppercase; color: var(--label); }
 .mtr-card > .sub { margin: 0 0 14px; font-size: 13px; color: var(--muted); }
-.mtr-sect { border-top: 1px solid var(--line); margin-top: 16px; padding-top: 14px; }
-.mtr-sect > .t { font: 600 12px var(--font-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--fg); margin-bottom: 10px; display: flex; gap: 10px; align-items: baseline; }
+.mtr-sect { border-top: 1px solid var(--line); margin-top: 10px; padding-top: 8px; }
+.mtr-sect > .t { font: 600 11px var(--font-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--fg); margin-bottom: 6px; display: flex; gap: 10px; align-items: baseline; }
 .mtr-sect > .t span { font-weight: 400; text-transform: none; letter-spacing: 0; color: var(--faint); }
 
-.mtr-fields { display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: flex-end; }
-.mtr-field { display: grid; gap: 5px; }
-.mtr-field > span { font: 11px var(--font-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--faint); }
-.mtr-field input, .mtr-field select { height: 34px; padding: 0 10px; border: 1px solid var(--line-control); border-radius: var(--radius); background: var(--bg-deep); color: var(--fg-strong); font: 14px var(--font-mono); }
-.mtr-field input[type=number] { width: 110px; }
+.mtr-fields { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: flex-end; }
+.mtr-field { display: grid; gap: 2px; }
+.mtr-field > span { font: 10px var(--font-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--faint); }
+.mtr-field input, .mtr-field select { height: 28px; padding: 0 8px; border: 1px solid var(--line-control); border-radius: var(--radius); background: var(--bg-deep); color: var(--fg-strong); font: 14px var(--font-mono); }
+.mtr-field input[type=number] { width: 90px; }
 .mtr-field select { min-width: 150px; }
-.mtr-calc { font: 12px var(--font-mono); color: var(--muted); padding-bottom: 9px; }
+.mtr-calc { font: 11px var(--font-mono); color: var(--muted); padding-bottom: 6px; }
 
-.mtr-checks { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 14px; }
-.mtr-check { font: 12px var(--font-mono); padding: 4px 10px; border-radius: 12px; border: 1px solid var(--line); color: var(--muted); }
+.mtr-checks { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 8px; }
+.mtr-check { font: 11px var(--font-mono); padding: 2px 8px; border-radius: 10px; border: 1px solid var(--line); color: var(--muted); }
 .mtr-check.ok { border-color: color-mix(in srgb, var(--live) 45%, transparent); color: var(--live); }
 .mtr-check.bad { border-color: color-mix(in srgb, var(--err) 55%, transparent); color: var(--err); }
-.mtr-why { font-size: 13px; color: var(--warn); margin: -6px 0 12px; }
+.mtr-why { font-size: 12px; color: var(--warn); margin: -2px 0 8px; }
 
-.mtr-btns { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 14px; }
-.mtr-btn { white-space: nowrap; height: 36px; padding: 0 16px; border: 1px solid var(--line-control); border-radius: var(--radius); background: var(--panel); color: var(--fg-strong); font: 600 13px var(--font-mono); letter-spacing: .03em; cursor: pointer; }
+.mtr-btns { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; }
+.mtr-btn { white-space: nowrap; height: 28px; padding: 0 12px; border: 1px solid var(--line-control); border-radius: var(--radius); background: var(--panel); color: var(--fg-strong); font: 600 12px var(--font-mono); letter-spacing: .03em; cursor: pointer; }
 .mtr-btn:hover:not(:disabled) { border-color: var(--fg); }
 .mtr-btn:disabled { opacity: .4; cursor: default; }
 .mtr-btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .mtr-btn.danger { border-color: var(--err); color: var(--err); }
 .mtr-btn.ghost { border-color: transparent; color: var(--muted); font-weight: 400; }
 .mtr-confirm { display: inline-flex; gap: 8px; align-items: center; padding: 3px 3px 3px 12px; border: 1px solid var(--warn); border-radius: var(--radius); background: var(--warn-bg); color: var(--warn); font-size: 13px; }
-.mtr-confirm .mtr-btn { height: 30px; }
+.mtr-confirm .mtr-btn { height: 24px; }
 
-.mtr-result { margin-top: 12px; font-size: 13px; padding-left: 10px; border-left: 3px solid var(--line-strong); color: var(--muted); }
+.mtr-result { margin-top: 6px; font-size: 12px; padding-left: 10px; border-left: 3px solid var(--line-strong); color: var(--muted); }
 .mtr-result.ok { border-left-color: var(--live); color: var(--fg); }
 .mtr-result.err { border-left-color: var(--err); color: var(--err); }
 
@@ -829,11 +829,11 @@ button.small { height: 34px; padding: 0 12px; border: 1px solid var(--line-contr
 .mtr-legend i.loaded { border: 1px dashed var(--warn); background: var(--warn-bg); }
 .mtr-legend i.waiting { background: var(--bg-deep); border: 1px solid var(--line); }
 
-.mtr-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+.mtr-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid var(--line); }
 .mtr-row:first-of-type { border-top: 0; padding-top: 0; }
 .mtr-row > .l { flex: 1; min-width: 0; }
-.mtr-row > .l b { display: block; font-size: 14px; color: var(--fg-strong); font-weight: 500; }
-.mtr-row > .l span { font-size: 12px; color: var(--faint); }
+.mtr-row > .l b { display: block; font-size: 13px; color: var(--fg-strong); font-weight: 500; }
+.mtr-row > .l span { font-size: 11px; color: var(--faint); }
 
 .mtr-table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .mtr-table th { text-align: left; font: 11px var(--font-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--faint); font-weight: 400; padding: 0 10px 8px 0; }
@@ -850,7 +850,7 @@ button.small { height: 34px; padding: 0 12px; border: 1px solid var(--line-contr
 .mtr-chip button { border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 14px; line-height: 1; padding: 0 4px; }
 .mtr-banner { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 14px; padding: 10px 14px; border: 1px solid var(--warn); border-radius: 10px; background: var(--warn-bg); color: var(--warn); font-size: 13px; }
 .mtr details > summary { cursor: pointer; font: 12px var(--font-mono); color: var(--muted); }
-.mtr-row input[type=number] { height: 34px; padding: 0 10px; border: 1px solid var(--line-control); border-radius: var(--radius); background: var(--bg-deep); color: var(--fg-strong); font: 14px var(--font-mono); }
+.mtr-row input[type=number] { height: 28px; padding: 0 8px; border: 1px solid var(--line-control); border-radius: var(--radius); background: var(--bg-deep); color: var(--fg-strong); font: 14px var(--font-mono); }
 .mtr-field input.dirty, .mtr-field select.dirty { border-color: var(--accent); }
 
 /* Settings: grouped lists (macOS System Settings style). One coloured icon square per group, the
@@ -1040,7 +1040,7 @@ button.small { height: 34px; padding: 0 12px; border: 1px solid var(--line-contr
 .print-view > .quick-actions { padding: 8px 10px; margin: 16px 32px 0; }
 
 /* Mute folds per head (2026-12-11) */
-.mtr-fold { border-top: 1px solid var(--line); padding: 8px 0; }
+.mtr-fold { border-top: 1px solid var(--line); padding: 4px 0; }
 .mtr-fold summary { cursor: pointer; font: 12px var(--font-mono); color: var(--label); text-transform: none; letter-spacing: 0; }
 .mtr-fold summary .warn { color: var(--warn); }
 .mtr-fold[open] summary { margin-bottom: 6px; }
@@ -1100,3 +1100,25 @@ button.small.ghost { border-color: transparent; background: transparent; color: 
 .ruler-lines { font: 13px var(--font-mono); color: var(--muted); margin-top: 6px; }
 .ruler-lines b { color: var(--fg-strong); }
 .ruler-wait { margin: 0 0 8px; color: var(--warn); }
+
+/* Meteor page, compact (Matt 2026-12-17, "like the ids-gui"): a card's explanation sits behind an ⓘ in
+   its corner and opens on hover/focus instead of taking a paragraph of height. */
+.mtr-card > .sub { position: absolute; top: 8px; right: 10px; z-index: 6; margin: 0; width: 18px; height: 18px;
+  overflow: hidden; color: transparent; font-size: 12px; line-height: 1.45; cursor: help; border-radius: 9px; }
+.mtr-card > .sub::before { content: "i"; position: absolute; top: 0; right: 0; width: 16px; height: 16px; display: grid;
+  place-items: center; border: 1px solid var(--line-strong); border-radius: 50%; color: var(--faint);
+  font: italic 600 10px var(--font-mono); }
+.mtr-card > .sub:hover, .mtr-card > .sub:focus-within { width: min(360px, 80vw); height: auto; overflow: visible; color: var(--fg);
+  background: var(--panel); border: 1px solid var(--line-strong); padding: 8px 26px 8px 10px; box-shadow: var(--shadow); }
+.mtr-card > .sub * { color: inherit; }
+/* Sections inside Meteor cards read as setpoint rows: label on the left, inputs and actions on the
+   right, the one-line description on hover (ids-gui density). */
+.mtr-card .mtr-sect { display: grid; grid-template-columns: 96px minmax(0, 1fr); column-gap: 12px; align-items: center; }
+.mtr-card .mtr-sect > * { grid-column: 2; }
+.mtr-card .mtr-sect > .t { grid-column: 1; grid-row: 1 / span 6; align-self: start; margin: 6px 0 0; position: relative; display: block; cursor: default; }
+.mtr-card .mtr-sect > .t span { display: none; }
+.mtr-card .mtr-sect > .t:hover span { display: block; position: absolute; left: 0; top: 100%; z-index: 6; width: 260px; margin-top: 4px;
+  padding: 6px 8px; background: var(--panel); border: 1px solid var(--line-strong); border-radius: 6px; box-shadow: var(--shadow);
+  font: 12px/1.4 var(--font-ui); color: var(--fg); text-transform: none; letter-spacing: 0; white-space: normal; }
+.mtr-card .mtr-sect > .t:has(span)::after { content: " ⓘ"; color: var(--faint); font-weight: 400; }
+.mtr-card .mtr-sect > p.sub { margin: 2px 0 0; font-size: 11px; line-height: 1.4; color: var(--faint); }

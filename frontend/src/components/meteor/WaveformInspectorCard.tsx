@@ -23,7 +23,7 @@ export function WaveformInspectorCard({ baseHz }: { baseHz: number | null }) {
   return (
     <div className="mtr-card">
       <h3>Waveform inspector</h3>
-      <p className="sub">
+      <p className="mtr-note" style={{ margin: "0 0 6px" }}>
         Each slot's grey levels, drop size, clock and the fastest it can fire. Prints use slot
         {rep.print_slots.length > 1 ? "s" : ""} {rep.print_slots.join(", ")}: limit <b>{khz(rep.print_max_hz)}</b>.
         Spit/tickle base: <b>{base != null ? `${(base / 1000).toFixed(1)} kHz` : "—"}</b>.

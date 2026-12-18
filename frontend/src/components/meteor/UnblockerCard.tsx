@@ -21,7 +21,7 @@ function presetSlot(p: Preset, slots: WaveformSlot[]): number | null {
 /** Meteor › Nozzles: one press of UNBLOCK (Matt 2026-12-17: binary waveform, ~44 kHz, each head at
  *  its own limit, everything put back) + Load waveform. The hand-tuned program and Agitate fold away
  *  under Advanced. */
-export function UnblockerCard({ cal, cfg, busy }: { cal: MeteorCalibration | null; cfg: MeteorCfg | null; busy: boolean }) {
+export function UnblockerCard({ cal, cfg, busy, bare = false }: { cal: MeteorCalibration | null; cfg: MeteorCfg | null; busy: boolean; bare?: boolean }) {
   const [rep, refresh] = useWaveformReport();
   const [st, setSt] = useState<UnblockerStatus | null>(null);
   const [res, run] = useAction();
@@ -50,9 +50,7 @@ export function UnblockerCard({ cal, cfg, busy }: { cal: MeteorCalibration | nul
     });
     if (fileRef.current) fileRef.current.value = "";
   };
-  return (
-    <div className="mtr-card">
-      <h3>Unblocker</h3>
+  const body = (<>
       {st?.pending_restore && !running && (
         <div className="mtr-banner" style={{ borderColor: "var(--err)" }}>
           Head voltage wasn't put back{st.restore_error ? ` (${st.restore_error})` : ""}.
@@ -80,8 +78,10 @@ export function UnblockerCard({ cal, cfg, busy }: { cal: MeteorCalibration | nul
       <Result state={res} />
       <button className="small ghost" style={{ marginTop: 6 }} onClick={() => setAdv(!adv)}>{adv ? "▾ Advanced" : "▸ Advanced"}</button>
       {adv && <AdvancedUnblocker cal={cal} cfg={cfg} busy={busy} st={st} setSt={setSt} rep={rep} />}
-    </div>
-  );
+  </>);
+  return bare
+    ? <div className="mtr-sect"><div className="t">Unblock <span>Bursts of spits on every nozzle with a binary waveform at its fastest rate and each head at its voltage limit, to clear blocked nozzles. Stops at 45 °C; voltage, frequency and waveform go back after.</span></div>{body}</div>
+    : <div className="mtr-card"><h3>Unblocker</h3>{body}</div>;
 }
 
 function AdvancedUnblocker({ cal, cfg, busy, st, setSt, rep }: {

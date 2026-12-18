@@ -37,7 +37,7 @@ export function MuteCard({ busy, onChanged }: { busy: boolean; onChanged?: () =>
     <div className="mtr-card">
       <h3>Mute</h3>
       <p className="sub">A muted part prints blank, even mid-print, until you unmute it. Heads fold up; open one to mute its rows.</p>
-      {heads.map(([pcc, hdc, head]) => {
+      {(() => { const list = heads.map(([pcc, hdc, head]) => {
         const m = mutedParts(s, pcc, hdc, head);
         const row = (part: "rows12" | "rows34", label: string) => (
           <ConfirmButton key={part} label={`${m[part] ? "Unmute" : "Mute"} ${label}`} tone={m[part] ? "primary" : ""}
@@ -56,7 +56,11 @@ export function MuteCard({ busy, onChanged }: { busy: boolean; onChanged?: () =>
             </div>
           </details>
         );
-      })}
+      });
+      // Nothing muted: one line instead of a row per head (open it to mute something).
+      return anyMuted ? list : (
+        <details className="mtr-fold"><summary>All {heads.length} head{heads.length === 1 ? "" : "s"} — nothing muted</summary>{list}</details>
+      ); })()}
       {anyMuted && (
         <div className="mtr-row">
           <ConfirmButton label="Unmute all" tone="primary" confirm={busy ? "Unmute everything during the print?" : null}
