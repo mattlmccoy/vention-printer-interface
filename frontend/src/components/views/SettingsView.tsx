@@ -638,7 +638,7 @@ export interface Appearance {
   setTheme: (t: "dark" | "light") => void; setSkin: (s: Skin) => void;
 }
 
-/** Display › Appearance: the same two switches as the top bar's buttons, remembered per browser. */
+/** Display › Appearance: theme (dark/light) and look (Classic/IDS), remembered per browser. */
 function AppearancePanel({ a }: { a: Appearance }) {
   const seg = <T extends string>(value: T, options: Array<[T, string]>, set: (v: T) => void) => (
     <span className="row" style={{ gap: 4 }}>
