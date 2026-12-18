@@ -3,6 +3,41 @@
 Notable changes to the Vention Printer Interface. Versions follow semantic versioning; each entry
 corresponds to a tagged merge to `main`.
 
+## v0.75.0 — 2026-12-17
+
+### Added
+- **Waveform inspector** (Meteor › Setup). For every waveform slot in Meteor's cfg it shows the
+  grey levels (from the `.plt` palette), the drop size and levels in the file name, the clock
+  period (SCLK), the highest firing frequency, `900000 / (SCLK ns × 96 × (levels − 1))` kHz
+  (Xaar's formula), and the sub-pulse rate. The clock periods come from a local list,
+  `.waveform_specs.json`, synced through the shared settings folder and never kept in this repo.
+  An unknown waveform asks for its clock. It also flags a waveform made for the other drop size,
+  and a palette that disagrees with the file name.
+- **Overclock checks, explained.** A frequency above the print waveform's limit gets a red note
+  saying what is wrong, why (each fire plays the whole waveform), what it means (the head flags
+  overclocking and may skip fires, so you can get fewer drops, not more) and what to do (a
+  one-click "use the limit"). This covers CLEAN, the spit/tickle frequency and the Jet & clean
+  window. Running above the limit anyway needs an explicit confirm (`confirm_overclock`). A plain
+  spit at the base frequency only warns. The quick-clean default is now 7 kHz (was 10 kHz).
+- **Unblocker** (Meteor › Nozzles): bursts of spits on every nozzle over the spittoon, to clear a
+  blocked nozzle plate.
+  - Presets by waveform slot: R1 = print waveform at 7.0 kHz with stepped voltage; R2 = a 2-level
+    library waveform at 44 kHz; R2b = 3-level at 22 kHz; R0 = control.
+  - Bursts are sized in seconds (at most 65,535 fires per spit). Voltage steps run from the print
+    voltage to 23 V, 25 V and the head's drive limit; the operator advances each step. The ink
+    estimate is shown before Start, and the operator must confirm the ink supply is flowing.
+  - It refuses a frequency above the waveform's limit. It checks the head is over the spittoon
+    before changing anything. It stops at 45 °C, on an unreadable head temperature, or on any new
+    Meteor error.
+  - Head voltage (saved to disk first), spit frequency and the print waveform are all put back
+    however it ends. A failed voltage restore leaves a Restore banner.
+  - The axes and print start are locked while it runs.
+- **Agitate**: idle tickle at 5 kHz or less (Xaar's heat limit), to keep the ink in the nozzles
+  moving.
+
+All of this was built and tested against the simulator and a fake MetPrint; nothing has run on the
+printhead yet.
+
 ## v0.74.1 — 2026-12-17
 
 ### Fixed

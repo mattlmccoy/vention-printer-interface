@@ -11,6 +11,16 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.75.0",
+    date: "2026-12-17",
+    changes: [
+      "Waveform inspector (Meteor › Setup): each waveform slot's grey levels, drop size, clock, and the fastest it can fire (Xaar's formula). Clock periods come from a list kept on the lab PC (not in the public code); an unknown waveform asks for its clock.",
+      "Overclock warnings that explain themselves. A frequency above the print waveform's limit says why it's a problem (the head may skip fires, so you get fewer drops, not more) and what to do, with a one-click fix. CLEAN, the spit/tickle frequency and the Jet & clean window all check it; going above it needs a confirm. Quick clean now defaults to 7 kHz.",
+      "Unblocker (Meteor › Nozzles): bursts of spits on every nozzle over the spittoon. Presets R1 (print waveform, 7.0 kHz, stepped voltage), R2 (binary library waveform, 44 kHz), R2b (3-level, 22 kHz) and R0 (control). Shows the ink estimate first. Stops at 45 °C, on an unreadable temperature or on a Meteor error, and puts the voltage, frequency and waveform back however it ends.",
+      "Agitate: idle tickle at 5 kHz or less to keep ink moving in the nozzles.",
+    ],
+  },
+  {
     version: "0.74.1",
     date: "2026-12-17",
     changes: [
