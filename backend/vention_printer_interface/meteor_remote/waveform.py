@@ -55,7 +55,12 @@ def overclock_message(freq_hz: float, max_hz: float | None) -> str | None:
     if max_hz is None or freq_hz <= max_hz:
         return None
     return (f"overclocked: {freq_hz / 1000:g} kHz is above this waveform's "
-            f"{max_hz / 1000:.2f} kHz limit — the head can't fire this fast")
+            f"{max_hz / 1000:.2f} kHz limit — the head can't fire this fast. Each fire plays the "
+            "whole waveform, and at this rate the next fire arrives before the last one has "
+            "finished. The head flags that as overclocking, and Xaar doesn't say what it does "
+            "with the extra fires: it may skip them, so you can get FEWER drops (and less "
+            f"nozzle clearing), not more. Use {max_hz / 1000:.2f} kHz or less, or a waveform "
+            "with fewer grey levels, which can fire faster")
 
 
 def ink_ml(fires: int, *, levels: int | None, drop_pl: float = 6.0,
