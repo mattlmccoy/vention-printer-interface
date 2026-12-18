@@ -20,6 +20,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
+from vention_printer_interface.api.unblocker_routes import overclock_guard
 from vention_printer_interface.control.meteor_health import WATCHDOG_MAX_S, MeteorHealth
 from vention_printer_interface.control.meteor_outputs import MeteorOutputs
 from vention_printer_interface.control.meteor_safety import PARTS, MeteorSafety
@@ -57,6 +58,7 @@ class TickleBody(ConfirmBody):
 
 class FrequencyBody(ConfirmBody):
     hz: int = Field(..., ge=82, le=100_000)
+    confirm_overclock: bool = False
 
 
 class PowerBody(BaseModel):
@@ -128,6 +130,7 @@ def build_meteor_router(
     health_fn: Callable[[], MeteorHealth | None] = lambda: None,
     safety_fn: Callable[[], MeteorSafety | None] = lambda: None,
     outputs_fn: Callable[[], MeteorOutputs | None] = lambda: None,
+    limit_fn: Callable[[], float | None] = lambda: None,  # the print waveform's highest Hz
 ) -> APIRouter:
     r = APIRouter(prefix="/api/meteor")
 
@@ -349,6 +352,7 @@ def build_meteor_router(
     @r.post("/tickle-frequency")
     def tickle_frequency(body: FrequencyBody) -> dict[str, Any]:
         guard(body, "change the spit/tickle frequency")
+        overclock_guard(body.hz, limit_fn(), body.confirm_overclock)
         res = call(lambda: svc().set_frequency(body.hz))
         event_fn("meteor_tickle_frequency", {"hz": body.hz})
         return {"ok": True, "result": res,

@@ -3,7 +3,7 @@
  *  Meteor › Nozzles spit & clean card last used (remembered in this browser). */
 
 export interface QuickDefaults { spitCount: number; cleanS: number; cleanHz: number }
-export const DEFAULT_QUICK: QuickDefaults = { spitCount: 200, cleanS: 5, cleanHz: 10000 };
+export const DEFAULT_QUICK: QuickDefaults = { spitCount: 200, cleanS: 5, cleanHz: 7000 };
 
 type Store = Pick<Storage, "getItem" | "setItem"> | null;
 const KEY = "vpi.quickActions.v1";

@@ -80,6 +80,7 @@ from vention_printer_interface.api.calibration_history_routes import (
 from vention_printer_interface.api.meteor_routes import build_meteor_router
 from vention_printer_interface.api.placement_routes import build_placement_router
 from vention_printer_interface.api.remote_routes import build_remote_router
+from vention_printer_interface.api.unblocker_routes import build_unblocker_router, overclock_guard
 from vention_printer_interface.api.uvc_routes import register_uvc_routes
 from vention_printer_interface.build_info import operator_build
 from vention_printer_interface.control import encoder_calibration as encoder_cal
@@ -159,6 +160,7 @@ from vention_printer_interface.control.reference_store import load_reference, sa
 from vention_printer_interface.control.safety import HARD_BOUNDS, SafetyLimits
 from vention_printer_interface.control.settle import settle
 from vention_printer_interface.control.shared_settings import SharedSync
+from vention_printer_interface.control.unblocker import Unblocker
 from vention_printer_interface.device import create_transport, registered_transports
 from vention_printer_interface.device.printer import PrinterDevice
 from vention_printer_interface.jobs.store import (
@@ -171,6 +173,11 @@ from vention_printer_interface.jobs.store import (
 )
 from vention_printer_interface.meteor_remote import MeteorClient, MeteorError, SpitInterlockError
 from vention_printer_interface.meteor_remote.cfg import MeteorCfg, resolve_cfg_path
+from vention_printer_interface.meteor_remote.waveform import (
+    WaveformSpecs,
+    slot_limit_hz,
+    slot_report,
+)
 from vention_printer_interface.offload import (
     Drive,
     OffloadJob,
@@ -594,6 +601,8 @@ class MeteorSpitBody(BaseModel):
     # Maintenance jet (Jet & clean window): fire wherever the head is stopped, not only over the
     # spittoon. Refused while a print is printing (paused is fine).
     anywhere: bool = False
+    # Run above the print waveform's highest frequency anyway (the 409 explains what that means).
+    confirm_overclock: bool = False
 
 
 class MeteorCleanBody(BaseModel):
@@ -605,6 +614,7 @@ class MeteorCleanBody(BaseModel):
     confirm_during_print: bool = False
     operator_confirms_position: bool = False
     anywhere: bool = False  # maintenance clean wherever the head is stopped (see MeteorSpitBody)
+    confirm_overclock: bool = False
 
 
 class PrintStartBody(BaseModel):
@@ -1317,6 +1327,7 @@ def create_app(
         # client). Connects lazily, so the operator still boots when MetPrint isn't running yet.
         app.state.meteor = None
         app.state.meteor_health = None
+        app.state.unblocker = None
         app.state.encoder_sampler = None
         app.state.meteor_cfg_path = None
         mclient = meteor_client or (
@@ -1361,6 +1372,9 @@ def create_app(
             meteor_svc.load_auto_spit(root / ".meteor_auto_spit.json")
             meteor_svc.start_auto_spit()
             app.state.meteor = meteor_svc
+            app.state.unblocker = Unblocker(
+                meteor_svc, restore_path=root / ".unblocker_restore.json",
+                cap_fn=lambda pcc, hdc, offsets: _drive_cap(pcc, hdc, offsets))
             # Head temperatures, PrintEngine errors -> pause rules, head-power watchdog.
             def rule_pause(reason: str) -> None:
                 printer.pause()  # the VPI print: motion stops at the next safe point too
@@ -1789,6 +1803,9 @@ def create_app(
         if printer().maintenance is not None:
             raise HTTPException(409, "nozzle maintenance: the axes are locked — press DONE "
                                      "(or RESUME for a print) first")
+        if unblocking():
+            raise HTTPException(409, "the unblocker is running: the axes are locked until it "
+                                     "ends (STOP ends it after the current burst)")
 
     @app.post("/api/motion/home")
     def home(body: HomeBody) -> dict[str, Any]:
@@ -2163,6 +2180,8 @@ def create_app(
     @app.post("/api/print/start")
     @_settings_locked
     def print_start(body: PrintStartBody) -> dict[str, Any]:
+        if unblocking():
+            raise HTTPException(409, "the unblocker is running — stop it before printing")
         # The selected job decides the layer count (and an on-grid layer drop): another computer
         # selecting a different job syncs ITS count into these settings, so put ours back first.
         sel_job: JobInfo | None = app.state.job
@@ -2361,6 +2380,29 @@ def create_app(
         adapter = HotFolderMeteorAdapter(list(jobs.roots))
         return {**adapter.status(app.state.job).to_dict(), "remote_api": False, **drive}
 
+    def _local_meteor_cfg() -> MeteorCfg | None:
+        """Meteor's cfg when it is readable here (Meteor runs on this PC, or --meteor-cfg)."""
+        s: MeteorService | None = app.state.meteor
+        if meteor_cfg is None and (s is None or not s.is_local):
+            return None
+        p = resolve_cfg_path(meteor_cfg)
+        return MeteorCfg.load(p) if p else None
+
+    def waveform_report() -> dict[str, Any] | None:
+        c = _local_meteor_cfg()
+        return slot_report(c, WaveformSpecs.load(root / ".waveform_specs.json")) if c else None
+
+    def _drive_cap(pcc: int, hdc: int, offsets: list[float]) -> float | None:
+        c = _local_meteor_cfg()
+        if c is None:
+            return None
+        cap = c.drive_check(pcc, hdc, None, offsets=offsets or None)["max_head_voltage"]
+        return float(cap) if cap is not None else None
+
+    def unblocking() -> bool:
+        u: Unblocker | None = getattr(app.state, "unblocker", None)
+        return bool(u and u.running)
+
     def meteor_svc() -> MeteorService:
         svc: MeteorService | None = app.state.meteor
         if svc is None:
@@ -2424,6 +2466,9 @@ def create_app(
                     "detail": "will spit the next time the printhead stops over the spittoon"}
         if body.operator_confirms_position and busy:
             raise HTTPException(409, "the by-eye position override isn't allowed during a print")
+        if body.freq_hz:  # a spit at the base frequency: that one is flagged where it's set
+            overclock_guard(body.freq_hz, slot_limit_hz(waveform_report(), 0),
+                            body.confirm_overclock)
         if body.park:
             axes_unlocked()
             _park_printhead(svc, busy)
@@ -2464,6 +2509,7 @@ def create_app(
             raise HTTPException(409, "a print is paused — confirm to clean during it")
         if body.operator_confirms_position and busy:
             raise HTTPException(409, "the by-eye position override isn't allowed during a print")
+        overclock_guard(body.freq_hz, slot_limit_hz(waveform_report(), 0), body.confirm_overclock)
         if body.park:
             axes_unlocked()
             _park_printhead(svc, busy)
@@ -2501,8 +2547,15 @@ def create_app(
             health_fn=lambda: getattr(app.state, "meteor_health", None),
             outputs_fn=lambda: getattr(app.state, "meteor_outputs", None),
             safety_fn=lambda: getattr(app.state, "meteor_safety", None),
+            limit_fn=lambda: slot_limit_hz(waveform_report(), 0),
         )
     )
+    app.include_router(build_unblocker_router(
+        report_fn=waveform_report, specs_path=root / ".waveform_specs.json",
+        unblocker_fn=lambda: app.state.unblocker,
+        print_busy_fn=lambda: printer().state in (PrintState.RUNNING, PrintState.PAUSED),
+        event_fn=ev,
+    ))
 
     # Image placement: where the selected job prints in the build cylinder (Meteor's Image X).
     def _encoder_scale_ppm() -> float:

@@ -82,7 +82,8 @@ test("rememberTyped saves a typed number right away and ignores blanks / junk", 
   rememberTyped(store, "cleanS", "12.5");
   rememberTyped(store, "cleanHz", "");
   rememberTyped(store, "cleanHz", "abc");
-  assert.deepEqual(loadQuickDefaults(store), { spitCount: 1500, cleanS: 12.5, cleanHz: 10000 });
+  // 7 kHz: just under the print waveform's 7.1 kHz limit (10 kHz was overclocked, lab 2026-12-17)
+  assert.deepEqual(loadQuickDefaults(store), { spitCount: 1500, cleanS: 12.5, cleanHz: 7000 });
 });
 
 // Matt 2026-12-17: parked for nozzle maintenance = hands at the head; nothing on the bar moves.

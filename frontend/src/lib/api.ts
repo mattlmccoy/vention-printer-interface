@@ -24,9 +24,12 @@ export function setOperatorBase(b: string): void { base = b; }
 
 export class ApiError extends Error {
   status: number;
-  constructor(status: number, message: string) {
+  /** FastAPI's raw `detail` (a string, or an object such as the overclock refusal). */
+  detail: unknown;
+  constructor(status: number, message: string, detail?: unknown) {
     super(message);
     this.status = status;
+    this.detail = detail;
   }
 }
 
@@ -54,6 +57,15 @@ export type RemoteStatus = {
   via_tunnel: boolean;
 };
 
+/** FastAPI `detail` as text (objects such as the overclock refusal carry a `message`). */
+export function detailText(raw: unknown): string {
+  if (raw && typeof raw === "object") {
+    const m = (raw as { message?: unknown }).message;
+    return typeof m === "string" ? m : JSON.stringify(raw);
+  }
+  return String(raw);
+}
+
 async function req<T>(method: string, path: string, body?: unknown): Promise<T> {
   const headers: Record<string, string> = {};
   if (method !== "GET" && method !== "HEAD") headers[CLIENT_HEADER] = "1";
@@ -63,11 +75,12 @@ async function req<T>(method: string, path: string, body?: unknown): Promise<T> 
   let data: unknown = null;
   try { data = text ? JSON.parse(text) : null; } catch { data = text; }
   if (!res.ok) {
-    const detail = data && typeof data === "object" && "detail" in data ? String((data as { detail: unknown }).detail) : text || res.statusText;
+    const raw = data && typeof data === "object" && "detail" in data ? (data as { detail: unknown }).detail : undefined;
+    const detail = raw !== undefined ? detailText(raw) : text || res.statusText;
     if (needsRemoteLogin(res.status, detail) && typeof location !== "undefined") {
       location.assign(remoteLoginUrl(location.pathname + location.search));
     }
-    throw new ApiError(res.status, `${res.status} ${detail}`);
+    throw new ApiError(res.status, `${res.status} ${detail}`, raw);
   }
   return data as T;
 }
@@ -131,8 +144,8 @@ export interface MeteorClean {
   state: "running" | "done" | "cancelled" | "failed"; duration_s: number; freq_hz: number; target: string;
   total: number; fired: number; started: number; ended?: number; error: string | null;
 }
-export interface MeteorSpitBody { count: number; park?: boolean; confirm_during_print?: boolean; cancel?: boolean; pcc?: number; hdc?: number; freq_hz?: number | null; operator_confirms_position?: boolean; anywhere?: boolean }
-export interface MeteorCleanBody { duration_s: number; freq_hz: number; pcc?: number; hdc?: number; park?: boolean; confirm_during_print?: boolean; operator_confirms_position?: boolean; anywhere?: boolean }
+export interface MeteorSpitBody { confirm_overclock?: boolean; count: number; park?: boolean; confirm_during_print?: boolean; cancel?: boolean; pcc?: number; hdc?: number; freq_hz?: number | null; operator_confirms_position?: boolean; anywhere?: boolean }
+export interface MeteorCleanBody { confirm_overclock?: boolean; duration_s: number; freq_hz: number; pcc?: number; hdc?: number; park?: boolean; confirm_during_print?: boolean; operator_confirms_position?: boolean; anywhere?: boolean }
 export interface MeteorOverview {
   telemetry: MeteorTelemetry;
   api?: { uplinkcommands?: string[]; downlinkcommands?: string[]; error?: string };
@@ -140,6 +153,10 @@ export interface MeteorOverview {
   current_job?: { jobId?: string; jobState?: string; printedNum?: number; fileName?: string; result?: string; error?: string };
   print_mode?: string | { error: string };
 }
+export interface WaveformSlot { slot: number; name: string; found: boolean; id: string | null; drop_class: number | null; levels: number | null; palette: number[] | null; sclk_ns: number | null; sclk_source: string | null; max_hz: number | null; subdrop_rate_hz: number | null; warnings: string[]; printing: boolean }
+export interface WaveformReport { slots: WaveformSlot[]; print_slots: number[]; print_max_hz: number | null; head_drop_class: number | null; base_freq_hz: number | null; base_overclock: string | null }
+export interface UnblockerBody { slot: number; freq_hz: number; burst_s: number; rest_s: number; bursts: number; voltage: number | null; ink_flowing: boolean }
+export interface UnblockerStatus { state: "idle" | "running" | "done" | "stopped" | "aborted" | "failed"; program?: UnblockerBody; fires?: number; bursts_done?: number; reason?: string | null; restored?: boolean | null; restore_error?: string | null; pending_restore: boolean; temp_limit_c: number }
 export interface MeteorSpitResult { queued: boolean; fired: boolean; count?: number; position_mm?: number; detail?: string; cancelled?: boolean; reason?: string }
 export type MeteorCalibration = Record<string, unknown>;
 export interface MeteorHeadInfo { key: string; pcc: number; hdc: number; head: number; temp_c: number | null; serial: string | null; supported: boolean; error?: string }
@@ -445,7 +462,13 @@ export const api = {
   meteorClean: (body: MeteorCleanBody) => req<MeteorClean>("POST", "/api/meteor/clean", body),
   meteorCleanCancel: () => req<unknown>("POST", "/api/meteor/clean/cancel"),
   meteorTickle: (enabled: boolean, confirm_during_print = false) => req<unknown>("POST", "/api/meteor/tickle", { enabled, confirm_during_print }),
-  meteorTickleFrequency: (hz: number, confirm_during_print = false) => req<unknown>("POST", "/api/meteor/tickle-frequency", { hz, confirm_during_print }),
+  meteorTickleFrequency: (hz: number, confirm_during_print = false, confirm_overclock = false) => req<unknown>("POST", "/api/meteor/tickle-frequency", { hz, confirm_during_print, confirm_overclock }),
+  meteorWaveforms: () => req<WaveformReport>("GET", "/api/meteor/waveforms"),
+  meteorWaveformSpecs: (body: { id?: string; sclk_ns?: number; max_hz?: number; source?: string; head_drop_class?: number }) => req<unknown>("PUT", "/api/meteor/waveform-specs", body),
+  meteorUnblocker: () => req<UnblockerStatus>("GET", "/api/meteor/unblocker"),
+  meteorUnblockerStart: (body: UnblockerBody) => req<UnblockerStatus>("POST", "/api/meteor/unblocker/start", body),
+  meteorUnblockerStop: () => req<UnblockerStatus>("POST", "/api/meteor/unblocker/stop"),
+  meteorUnblockerRestore: () => req<UnblockerStatus>("POST", "/api/meteor/unblocker/restore"),
   meteorHeadPower: (on: boolean) => req<unknown>("POST", "/api/meteor/head-power", { on }),
   meteorForcePd: () => req<unknown>("POST", "/api/meteor/force-pd"),
   meteorQueue: (operate: string, jobid = "", confirm_during_print = false) => req<unknown>("POST", "/api/meteor/queue", { operate, jobid, confirm_during_print }),

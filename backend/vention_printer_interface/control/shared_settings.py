@@ -38,6 +38,8 @@ ITEMS: dict[str, tuple[str, ...]] = {
     "vision_calibration": (".vision_calibration.json", ".vision_validation.json", ".autocal.json"),
     "calibrations": (".calibrations/*.json",),
     "vision_calibrations": ("vision_calibrations/cal-*/*",),
+    # waveform clock periods (ids come from confidential Xaar docs: never in the repo)
+    "waveform_specs": (".waveform_specs.json",),
 }
 # Machine state that lives beside shared files but must stay on this computer.
 LOCAL_ONLY = frozenset({"ruler_pending.json"})

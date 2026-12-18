@@ -134,6 +134,8 @@ class MeteorService:
         self._auto_last: float | None = None  # monotonic time of the last auto spit
         self._auto_waiting = "off"
         self.print_active_fn: Callable[[], bool] = lambda: False
+        # The Unblocker owns the nozzles while it runs: no other spit or clean may interleave.
+        self.unblocking = False
         # Interlayer spits during a print (lab 2026-12-15): between "trigger page" and the page
         # confirmed the head must not spit; _arm_lock lets an in-flight spit finish before arming.
         self.page_armed = False
@@ -207,6 +209,18 @@ class MeteorService:
                 raise
         return pos
 
+    def check_over_spittoon(self) -> float:
+        """The homed printhead's position if it is stopped over the spittoon; SpitInterlockError
+        otherwise (the same test every spit makes, for callers that must check BEFORE changing
+        anything)."""
+        pos = self.printhead_position(homed=True)
+        spittoon = self.spittoon_mm()
+        if abs(pos - spittoon) > self.tolerance_mm:
+            raise SpitInterlockError(
+                f"printhead at {pos:.2f} mm, spittoon at {spittoon:.2f} +/- {self.tolerance_mm} mm "
+                "— move it over the spittoon first")
+        return pos
+
     def position_unknown(self) -> bool:
         try:
             self.printhead_position()
@@ -228,14 +242,15 @@ class MeteorService:
         self.client.set_spit_frequency(hz)
         self.base_freq_hz = hz
 
-    def _fire(self, count: int, pcc: int, hdc: int, freq_hz: int | None) -> None:
+    def _fire(self, count: int, pcc: int, hdc: int, freq_hz: int | None,
+              waveform: int = 0) -> None:
         """One SIG_SPIT, optionally at a temporary frequency (restored once the spit has run:
         SetSignal returns when PrintEngine accepts it, the fires take count/freq seconds)."""
         temp = freq_hz is not None and freq_hz != self.base_freq_hz
         if temp:
             self.client.set_spit_frequency(int(freq_hz))  # type: ignore[arg-type]
         try:
-            self.client.spit(count, pcc, hdc)
+            self.client.spit(count, pcc, hdc, waveform)
         finally:
             if temp and self.base_freq_hz:
                 time.sleep(count / float(freq_hz) + 0.05)  # type: ignore[arg-type]
@@ -248,7 +263,8 @@ class MeteorService:
     def spit(self, count: int, reason: str, layer: int | None = None,
              plan: PrintSettings | None = None, *, pcc: int = 0, hdc: int = 0,
              freq_hz: int | None = None, attested: bool = False,
-             anywhere: bool = False, in_print: bool = False) -> SpitRecord:
+             anywhere: bool = False, in_print: bool = False, waveform: int = 0,
+             by_unblocker: bool = False) -> SpitRecord:
         """Interlocked spit on all heads (pcc=hdc=0) or one PCC/HDC, optionally at a temporary
         frequency. Raises SpitInterlockError (nothing fired) if the head isn't parked over the
         spittoon, or MeteorError if MetPrint rejects it."""
@@ -257,6 +273,8 @@ class MeteorService:
             raise ValueError("spit frequency must be 82..100000 Hz")
         if self.clean_running:
             raise RuntimeError("a clean is running — cancel it first")
+        if self.unblocking and not by_unblocker:
+            raise RuntimeError("the unblocker is running — stop it first")
         detail = [self.target_label(pcc, hdc)] + ([f"{freq_hz} Hz"] if freq_hz else [])
         if attested and self.position_unknown():
             detail.append("position confirmed by operator")
@@ -266,7 +284,7 @@ class MeteorService:
         sched = SpitScheduler(
             SpitPolicy(count=int(count), spittoon_mm=self.spittoon_mm(plan),
                        position_tolerance_mm=self._tolerance(anywhere)),
-            spit_fn=lambda c, w: self._fire(c, pcc, hdc, freq_hz),
+            spit_fn=lambda c, w: self._fire(c, pcc, hdc, freq_hz, waveform),
             # A print homes the printhead in its setup, but the controller marks it homed ~1 s
             # after the home settles; the first prime can come sooner, so prints skip that check.
             position_fn=self._position_fn(attested, homed=not (anywhere or in_print)),
@@ -385,8 +403,9 @@ class MeteorService:
         if not a["enabled"]:
             self._auto_waiting = "off"
             return None
-        if self.clean_running:
-            self._auto_waiting = "a clean is running"
+        if self.clean_running or self.unblocking:
+            self._auto_waiting = ("a clean is running" if self.clean_running
+                                  else "the unblocker is running")
             return None
         if self._auto_last is not None and now - self._auto_last < a["interval_s"]:
             self._auto_waiting = f"next spit in {a['interval_s'] - (now - self._auto_last):.0f} s"
@@ -430,6 +449,8 @@ class MeteorService:
             raise ValueError("clean frequency must be 82..100000 Hz")
         if self.clean_running:
             raise RuntimeError("a clean is already running")
+        if self.unblocking:
+            raise RuntimeError("the unblocker is running — stop it first")
         self.ensure_connected()
         spittoon = self.spittoon_mm(plan)
         posfn = self._position_fn(attested, homed=not anywhere)
