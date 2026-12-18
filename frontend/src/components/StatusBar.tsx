@@ -13,6 +13,8 @@ export interface StatusBarProps {
   state: string; backend: string; pollHz: number | null; reachable: boolean;
   estop: boolean | null; drivesReady: boolean | null; heaterOn: boolean | null; heaterOnS: number; heaterMaxS: number;
   recActive: boolean; recRun: string | null; printState: string; version: string | null; build?: string | null; platform?: string | null;
+  /** Ink delivery system segment (lib/ids_link.ts idsSegment). */
+  ids?: { label: string; value: string; level: "none" | "warnv" | "bad" };
 }
 
 /** Bottom status bar (family rule): never shows green; faults red, unknowns amber. */
@@ -32,6 +34,7 @@ export function StatusBar(p: StatusBarProps) {
       <span className={p.estop ? "bad" : p.estop === null ? "warnv" : ""}>e-stop <b>{tri(p.estop, "ASSERTED", "clear")}</b></span>
       <span className={p.drivesReady === false ? "bad" : p.drivesReady === null ? "warnv" : ""}>drives <b>{tri(p.drivesReady, "ready", "NOT READY")}</b></span>
       <span className={p.heaterOn ? "bad" : p.heaterOn === null ? "warnv" : ""}>heater <b>{tri(p.heaterOn, `ON ${fmtSecs(p.heaterOnS)}`, "off")}</b>{p.heaterOn ? <span className="muted"> / {fmtSecs(p.heaterMaxS)}</span> : null}</span>
+      {p.ids && <span className={p.ids.level === "none" ? "" : p.ids.level} title="ink delivery system, from the IDS tab">{p.ids.label} <b>{p.ids.value}</b></span>}
       {unknown && p.state !== "disconnected" && <span className="warnv">STATUS UNKNOWN</span>}
       <span className="right">
         {p.printState !== "idle" && <span className={p.printState === "fault" ? "bad" : ""}>print <b>{p.printState}</b></span>}

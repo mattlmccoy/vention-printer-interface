@@ -13,6 +13,9 @@ import { showWarnings, warningsKey } from "./lib/alerts.ts";
 import { ErrorBoundary } from "./components/ErrorBoundary.tsx";
 import { StatusBar } from "./components/StatusBar.tsx";
 import { MachineDock } from "./components/MachineDock.tsx";
+import { IdsPanel } from "./components/IdsPanel.tsx";
+import { useIdsLink } from "./components/useIdsLink.ts";
+import { idsSegment } from "./lib/ids_link.ts";
 import { ScienceCaptureClient } from "./components/ScienceCaptureClient.tsx";
 import { OverviewTimelapseClient } from "./components/OverviewTimelapseClient.tsx";
 import { CameraStudio } from "./components/CameraStudio.tsx";
@@ -48,6 +51,7 @@ export function App() {
     return () => { clearInterval(t); setCameraSettingsPush(null); };
   }, []);
   const [status, setStatus] = useState<StatusPayload | null>(null);
+  const ids = useIdsLink();
   const [reachable, setReachable] = useState(false);
   const [base, setBase] = useState(operatorBase());
   const [baseInput, setBaseInput] = useState(operatorBase());
@@ -354,12 +358,13 @@ export function App() {
               <div className="dock-resize" onPointerDown={dockDrag} title="drag to resize · snaps" />
               <MachineDock status={status} base={base} gates={g} call={call} view={ui.view}
                 jet={jetPanel && jetMode === "dock" ? <JetCleanPanel status={status} docked onClose={() => setJetPanel(false)} onToggleDock={toggleJetDock} /> : null} />
+              <IdsPanel ids={ids} />
             </aside>
           </div>
         )}
         <StatusBar state={c?.state ?? "disconnected"} backend={c?.backend ?? "none"} pollHz={pollHz} reachable={reachable}
           estop={c?.telemetry?.estop_triggered ?? null} drivesReady={c?.telemetry?.drives_ready ?? null} heaterOn={c?.heater.on ?? null} heaterOnS={c?.heater.on_s ?? 0} heaterMaxS={c?.heater.max_on_s ?? 0}
-          recActive={status?.recording.active ?? false} recRun={status?.recording.run ?? null} printState={r?.state ?? "idle"} version={version} build={opBuild} platform={opPlatform} />
+          recActive={status?.recording.active ?? false} recRun={status?.recording.run ?? null} printState={r?.state ?? "idle"} version={version} build={opBuild} platform={opPlatform} ids={idsSegment(ids.status, ids.now)} />
         {/* Headless: captures the assigned science camera on the operator's per-layer signal. */}
         <ScienceCaptureClient status={status} onError={setErr} />
         <OverviewTimelapseClient status={status} />

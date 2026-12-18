@@ -593,6 +593,17 @@ button.small { height: 34px; padding: 0 12px; border: 1px solid var(--line-contr
 .dock-print .dp-layer { font: 13px var(--font-mono); color: var(--fg); }
 .dock-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .dock-actions .cta { height: 42px; }
+/* Ink delivery system (IDS) panel: components/IdsPanel.tsx */
+.ids-state { font: 11px var(--font-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--label); }
+.ids-state.warnv { color: var(--warn); }
+.ids-state.bad { color: var(--err); }
+.ids-note { font-size: 12px; }
+.ids-modes { gap: 6px; }
+.ids-sp { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 8px; align-items: end; }
+.ids-sp label { display: flex; flex-direction: column; gap: 3px; font: 10px var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--label); }
+.ids-sp input { width: 100%; }
+.ids-result { font-size: 12px; color: var(--muted); }
+.ids-result.bad { color: var(--err); }
 .dock .cam-panel { margin: 0; }
 
 /* ---- Runs page (mockup) ---- */
