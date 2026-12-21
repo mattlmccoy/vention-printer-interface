@@ -96,6 +96,7 @@ export interface PrintSettings {
   capture_stages_enabled: string[]; // which stages to capture when capture_stages is on (subset of CAPTURE_STAGES)
   capture_recoater_mm: number; // overhead science cam: recoater pose to center it over the bed (0 = fixed cam)
   capture_settle_s: number; // dwell after moving to the capture pose before the shot
+  capture_clearance_mm: number; // build drop after jetting so the camera move never drags the green part (0 = off)
   // Bed layout (spec 2026-12-14-flipped-bed-design.md): "flipped" = motor 2 (left) builds, motor 1
   // feeds, spread right -> left, jet only over the left cylinder. flip_* are measured by jogging.
   bed_layout: string;
@@ -156,7 +157,7 @@ export const DEFAULT_PLAN: PrintSettings = {
   heater_speed: 50, heater_accel: 250, n_heater_passes: 1,
   heater_enabled: false, settle_s: 1, feed_backlash_mm: 0, feed_clear_mm: 0.5, build_backlash_mm: 0, absolute_layer_seat: false, feed_fast_speed: 5, feed_fast_accel: 30,
   capture_stages: false, capture_stages_enabled: ["pre_jet", "post_jet", "post_heat"],
-  capture_recoater_mm: 0, capture_settle_s: 0.5,
+  capture_recoater_mm: 0, capture_settle_s: 0.5, capture_clearance_mm: 1,
   bed_layout: "standard", flip_spread_start_mm: null, flip_spread_end_mm: null, flip_capture_mm: null,
   flip_printhead_end_mm: null, flip_heater_start_mm: null, flip_heater_end_mm: null, flip_reseat_before_jet: false,
 };
@@ -400,6 +401,7 @@ export function compilePrint(plan: PrintSettings): Step[] {
   let printLayer = 0; // 1-based printing-layer index (for the nozzle-purge schedule)
   let exhausted = false;
   let feedLowered = 0; // feed_clear_mm drops not yet recovered by a feed-up
+  let cleared = 0; // how far the part still sits below its plane after a camera-clearance drop
   for (const name of PHASES) {
     if (name === "postcoat" && !plan.postcoat_enabled) continue;
     const ph = plan[name];
@@ -448,9 +450,11 @@ export function compilePrint(plan: PrintSettings): Step[] {
       // build piston FIRST, before the recoater repositions or the feed supplies powder.
       // Anti-backlash: overshoot the drop DOWN by build_backlash_mm, then return UP to the target
       // (net descent = layer_thickness), so the drop is approached one-sided. Mirrors the backend.
-      if (PART_DROP_PHASES.has(name)) {
+      const preload = ph.feed_thickness_mm > 0 ? plan.feed_backlash_mm : 0;
+      const dropPart = (already: number) => {
         // Downstroke only by default (Matt 2026-12-12: the plane repeats while the piston never
-        // reverses). build_backlash_mm > 0 is the opt-in up-return. Mirrors the backend.
+        // reverses). build_backlash_mm > 0 is the opt-in up-return. ``already`` = a camera
+        // clearance the part still sits at, so the relative move nets one layer. Mirrors the backend.
         const seat = plan.build_backlash_mm;
         if (plan.absolute_layer_seat) {
           // ABSOLUTE: seat_part carries the cumulative commanded height; the controller moves to
@@ -460,25 +464,37 @@ export function compilePrint(plan: PrintSettings): Step[] {
           add(name, layerNo, "seat_part", PART, height, "build seat");
           add(name, layerNo, "wait");
         } else {
-          add(name, layerNo, "move_rel", PART, ph.layer_thickness_mm + seat);
+          add(name, layerNo, "move_rel", PART, ph.layer_thickness_mm + seat - already);
           add(name, layerNo, "wait");
           if (seat > 0) {
             add(name, layerNo, "move_rel", PART, -seat, "build backlash return");
             add(name, layerNo, "wait");
           }
         }
-      }
-
+      };
       // 2) REPOSITION — recoater past the feed piston out to the far end, so it can spread on the way
       // back. Optional anti-backlash: drop the feed a little BEFORE this move (keeps the nozzles clear
       // of powder, and lets the feed-up below approach from below, taking up mechanical slop).
-      const preload = ph.feed_thickness_mm > 0 ? plan.feed_backlash_mm : 0;
-      if (preload > 0) {
-        add(name, layerNo, "move_rel", FEED, preload, "feed backlash preload down");
+      const reposition = () => {
+        if (preload > 0) {
+          add(name, layerNo, "move_rel", FEED, preload, "feed backlash preload down");
+          add(name, layerNo, "wait");
+        }
+        add(name, layerNo, "move_abs", RECOATER, plan.recoater_end_mm);
         add(name, layerNo, "wait");
+      };
+      if (cleared > 0) {
+        // The last layer's part still sits below its plane (camera clearance): recoater out to the
+        // spread start over it FIRST, then seat up to this layer's plane. Mirrors the backend.
+        reposition();
+        if (PART_DROP_PHASES.has(name)) dropPart(cleared);
+        else if (plan.absolute_layer_seat) { add(name, layerNo, "seat_part", PART, height, "seat up after camera"); add(name, layerNo, "wait"); }
+        else { add(name, layerNo, "move_rel", PART, -cleared, "seat up after camera"); add(name, layerNo, "wait"); }
+        cleared = 0;
+      } else {
+        if (PART_DROP_PHASES.has(name)) dropPart(0);
+        reposition();
       }
-      add(name, layerNo, "move_abs", RECOATER, plan.recoater_end_mm);
-      add(name, layerNo, "wait");
 
       // 3) FEED ADVANCE — every phase incl. printing (the feed piston is the powder supply).
       // Net advance stays feed_thickness; the up move also undoes the preload drop.
@@ -521,10 +537,18 @@ export function compilePrint(plan: PrintSettings): Step[] {
         feedLowered += plan.feed_clear_mm;
       }
       jetPasses(add, plan, name, layerNo, printLayer);
+      if (plan.capture_clearance_mm > 0 && plan.capture_recoater_mm > 0
+          && (capStages.includes("post_jet") || capStages.includes("post_heat"))) {
+        // Matt 2026-12-21: drop clear of the fresh layer before the camera move. Mirrors the backend.
+        add(name, layerNo, "move_rel", PART, plan.capture_clearance_mm, "camera clearance");
+        add(name, layerNo, "wait");
+        cleared = plan.capture_clearance_mm;
+      }
       if (capStages.includes("post_jet")) addCapture("post_jet");
       if (plan.pre_heater_drop_mm > 0) {
         add(name, layerNo, "move_rel", PART, plan.pre_heater_drop_mm, "pre-heater drop");
         add(name, layerNo, "wait");
+        if (cleared > 0) cleared += plan.pre_heater_drop_mm;
       }
       if (plan.heater_enabled) {
         // Heater sweep 425 -> 600 with a slow-follow recoater profile, then restore.
@@ -539,7 +563,9 @@ export function compilePrint(plan: PrintSettings): Step[] {
         add(name, layerNo, "set_speed", RECOATER, ph.recoater_speed);
         add(name, layerNo, "set_accel", RECOATER, ph.recoater_accel);
       }
-      if (plan.absolute_layer_seat && PART_DROP_PHASES.has(name) && plan.pre_heater_drop_mm > 0) {
+      if (cleared > 0) {
+        // stays dropped: the next layer seats up once the recoater is out at 950
+      } else if (plan.absolute_layer_seat && PART_DROP_PHASES.has(name) && plan.pre_heater_drop_mm > 0) {
         // Absolute re-seat to the layer plane after the clearance drop/heat (from below). Mirrors backend.
         add(name, layerNo, "seat_part", PART, height, "raise to layer (re-seat)");
         add(name, layerNo, "wait");

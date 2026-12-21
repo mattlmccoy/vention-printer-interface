@@ -254,6 +254,11 @@ class PrintSettings:
     # emit the capture mark in place, no capture move (the original behaviour).
     capture_recoater_mm: float = 0.0
     capture_settle_s: float = 0.3
+    # Matt 2026-12-21: with an overhead pose, the build drops this far after jetting so the camera
+    # move (and the recoater's run out to the spread start) never crosses the fresh green layer at
+    # the print plane. It seats back up to the next layer plane once the recoater is out at the
+    # spread start. 0 = off (the recoater crosses the part at the plane, as before).
+    capture_clearance_mm: float = 1.0
     # Bed layout (spec 2026-12-14-flipped-bed-design.md). "flipped": motor 2 (the LEFT cylinder)
     # is the build and motor 1 the feed; the recoater spreads right -> left and the printhead jets
     # only over the left cylinder. The flip_* positions are measured by jogging; a flipped print
@@ -545,6 +550,9 @@ class PrintSettings:
                 num("capture_recoater_mm", base.capture_recoater_mm), 0.0, base.recoater_end_mm
             ),
             capture_settle_s=_clamp(num("capture_settle_s", base.capture_settle_s), 0.0, 10.0),
+            capture_clearance_mm=_clamp(
+                num("capture_clearance_mm", base.capture_clearance_mm), 0.0, 10.0
+            ),
         )
 
 
@@ -684,6 +692,7 @@ def compile_print(plan: PrintSettings, feed_start_mm: float | None = None) -> tu
     print_layer = 0  # 1-based index of printing-phase layers (for the nozzle-purge schedule)
     exhausted = False
     feed_lowered = 0.0  # feed_clear_mm drops not yet recovered by a feed-up
+    cleared = 0.0  # how far the part still sits below its plane after a camera-clearance drop
     for name in PHASES:
         if name == "postcoat" and not plan.postcoat_enabled:
             continue
@@ -734,33 +743,31 @@ def compile_print(plan: PrintSettings, feed_start_mm: float | None = None) -> tu
             # the layer target, so the drop is always approached from one side (takes up slop;
             # the piston sweep proved this removes the drop/double interlayer scatter). Net descent
             # stays layer_thickness. build_backlash_mm = 0 keeps the single V1.py move.
-            if name in _PART_DROP_PHASES:
-                # Downstroke only by default; build_backlash_mm > 0 is the opt-in up-return.
-                seat = plan.build_backlash_mm
-                if plan.absolute_layer_seat:
-                    # ABSOLUTE: seat_part carries the cumulative commanded height; the controller
-                    # moves the piston to (primed datum + height). Overshoot to height+seat (down),
-                    # then return to the exact height (up) so it seats from below. No accumulation.
-                    add(name, layer_no, "seat_part", PART, height + seat)  # overshoot, absolute
-                    add(name, layer_no, "wait")
-                    add(name, layer_no, "seat_part", PART, height, "build seat")  # up to target
+            preload = plan.feed_backlash_mm if ph.feed_thickness_mm > 0 else 0.0
+
+            if cleared > 0:
+                # The last layer's part still sits below its plane (camera clearance): the
+                # recoater goes out to the spread start over it FIRST, then the piston seats up
+                # to this layer's plane, so the blade never crosses the green part at the plane.
+                _reposition(add, plan, name, layer_no, preload)
+                if name in _PART_DROP_PHASES:
+                    _drop_part(add, plan, name, layer_no, ph, height, cleared)
+                elif plan.absolute_layer_seat:
+                    add(name, layer_no, "seat_part", PART, height, "seat up after camera")
                     add(name, layer_no, "wait")
                 else:
-                    add(name, layer_no, "move_rel", PART, ph.layer_thickness_mm + seat)  # down
+                    add(name, layer_no, "move_rel", PART, -cleared, "seat up after camera")
                     add(name, layer_no, "wait")
-                    if seat > 0:
-                        add(name, layer_no, "move_rel", PART, -seat, "build backlash return")
-                        add(name, layer_no, "wait")
-
-            # 2) REPOSITION — recoater past the feed piston out to the far end, so it can spread on
-            # the way back. Optional anti-backlash: drop the feed a little BEFORE this move (keeps
-            # nozzles clear of powder; the feed-up then approaches from below, taking up slop).
-            preload = plan.feed_backlash_mm if ph.feed_thickness_mm > 0 else 0.0
-            if preload > 0:
-                add(name, layer_no, "move_rel", FEED, preload, "feed backlash preload down")
-                add(name, layer_no, "wait")
-            add(name, layer_no, "move_abs", RECOATER, plan.recoater_end_mm)
-            add(name, layer_no, "wait")
+                cleared = 0.0
+            else:
+                # Downstroke only by default; build_backlash_mm > 0 is the opt-in up-return.
+                if name in _PART_DROP_PHASES:
+                    _drop_part(add, plan, name, layer_no, ph, height, 0.0)
+                # 2) REPOSITION — recoater past the feed piston out to the far end, so it can
+                # spread on the way back. Optional anti-backlash: drop the feed a little BEFORE
+                # this move (keeps nozzles clear of powder; the feed-up then approaches from
+                # below, taking up slop).
+                _reposition(add, plan, name, layer_no, preload)
 
             # 3) FEED ADVANCE — every phase incl. printing (the feed piston is the powder supply).
             # Net advance stays feed_thickness; the up move also undoes the preload drop.
@@ -804,11 +811,20 @@ def compile_print(plan: PrintSettings, feed_start_mm: float | None = None) -> tu
                 add(name, layer_no, "wait")
                 feed_lowered += plan.feed_clear_mm
             _jet_passes(add, plan, name, layer_no, print_layer)
+            if (plan.capture_clearance_mm > 0 and plan.capture_recoater_mm > 0
+                    and {"post_jet", "post_heat"} & set(cap_stages)):
+                # Matt 2026-12-21: drop clear of the fresh layer before the camera move, which
+                # otherwise drags the recoater over the green part at the print plane.
+                add(name, layer_no, "move_rel", PART, plan.capture_clearance_mm, "camera clearance")
+                add(name, layer_no, "wait")
+                cleared = plan.capture_clearance_mm
             if "post_jet" in cap_stages:
                 add_capture("post_jet")
             if plan.pre_heater_drop_mm > 0:  # drop before heating (net descent stays one layer)
                 add(name, layer_no, "move_rel", PART, plan.pre_heater_drop_mm, "pre-heater drop")
                 add(name, layer_no, "wait")
+                if cleared > 0:
+                    cleared += plan.pre_heater_drop_mm
             if plan.heater_enabled:
                 # Heater sweep 425 -> 600 with a slow-follow recoater profile, then restore.
                 add(name, layer_no, "move_abs", RECOATER, plan.heater_start_mm)  # 425
@@ -823,7 +839,9 @@ def compile_print(plan: PrintSettings, feed_start_mm: float | None = None) -> tu
                 add(name, layer_no, "set_accel", RECOATER, ph.recoater_accel)
             reseat = (plan.absolute_layer_seat and name in _PART_DROP_PHASES
                       and plan.pre_heater_drop_mm > 0)
-            if reseat:
+            if cleared > 0:
+                pass  # stays dropped: the next layer seats up once the recoater is out at 950
+            elif reseat:
                 # Absolute re-seat to the layer plane AFTER the clearance drop/heat, whatever the
                 # pre-heater drop did: the piston comes UP from the deeper drop to the exact
                 # abs height (from below), so height and post-heat plane are corrected each layer
@@ -866,6 +884,38 @@ def compile_print(plan: PrintSettings, feed_start_mm: float | None = None) -> tu
 
 
 AddStep = Callable[..., None]
+
+
+def _drop_part(add: AddStep, plan: PrintSettings, name: str, layer_no: int, ph: PhasePlan,
+               height: float, already: float) -> None:
+    """A layer's build move. ``already`` = mm the part already sits below the old plane (a camera
+    clearance), so the relative move still nets exactly one layer."""
+    seat = plan.build_backlash_mm
+    if plan.absolute_layer_seat:
+        # ABSOLUTE: seat_part carries the cumulative commanded height; the controller moves the
+        # piston to (primed datum + height). Overshoot to height+seat (down), then return to the
+        # exact height (up) so it seats from below. No accumulation.
+        add(name, layer_no, "seat_part", PART, height + seat)  # overshoot, absolute
+        add(name, layer_no, "wait")
+        add(name, layer_no, "seat_part", PART, height, "build seat")  # up to target
+        add(name, layer_no, "wait")
+        return
+    add(name, layer_no, "move_rel", PART, ph.layer_thickness_mm + seat - already)
+    add(name, layer_no, "wait")
+    if seat > 0:
+        add(name, layer_no, "move_rel", PART, -seat, "build backlash return")
+        add(name, layer_no, "wait")
+
+
+def _reposition(add: AddStep, plan: PrintSettings, name: str, layer_no: int,
+                preload: float) -> None:
+    """Recoater out past the feed to the spread start; the optional feed backlash preload drops
+    the feed first (the feed-up then approaches from below, taking up slop)."""
+    if preload > 0:
+        add(name, layer_no, "move_rel", FEED, preload, "feed backlash preload down")
+        add(name, layer_no, "wait")
+    add(name, layer_no, "move_abs", RECOATER, plan.recoater_end_mm)
+    add(name, layer_no, "wait")
 
 
 def _capture_stop(add: AddStep, plan: PrintSettings, phase: str, absolute_layer: int,

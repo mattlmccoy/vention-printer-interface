@@ -11,6 +11,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.80.0",
+    date: "2026-12-21",
+    changes: [
+      "Fixed: science stills no longer drag the green part. After each jet the build drops by the camera clearance (Print Parameters, default 1 mm) before the camera move, the recoater goes on out to the spread start, then the build seats back up to the next layer plane. 0 turns it off.",
+      "Fixed: the printing feed ratio in Print Parameters reads the layer height picked on the Print page (0.2 mm layers showed the 0.1 mm ratio).",
+    ],
+  },
+  {
     version: "0.79.1",
     date: "2026-12-21",
     changes: [

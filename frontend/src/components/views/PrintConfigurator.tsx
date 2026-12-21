@@ -24,10 +24,13 @@ function num(v: string, fb: number): number { const n = Number(v); return v !== 
 /** Configure + START a print. Lives on the Print tab (the Job tab only queues a job). Works for the
  *  selected sliced job (status.job) or a manual print (no job): edits print_settings, validates,
  *  and calls api.printStart directly — no navigation. `onStarted` fires once a start is accepted. */
-export function PrintConfigurator({ status, gates, call, onStarted, ep }: {
+export function PrintConfigurator({ status, gates, call, onStarted, ep, onPrintingDrop }: {
   status: StatusPayload | null; gates: Gates; call: Call; onStarted: () => void; ep: EditPageState;
+  onPrintingDrop?: (mm: number | null) => void; // the layer height picked here, unsaved or not
 }) {
   const [plan, setPlan] = useState<PrintSettings | null>(null);
+  const printingDrop = plan ? plan.printing.layer_thickness_mm : null;
+  useEffect(() => { onPrintingDrop?.(printingDrop); }, [printingDrop]);
   // The plan as last loaded/saved: edits are saved as changes against it, never as a whole copy.
   const [base, setBase] = useState<PrintSettings | null>(null);
   const [dirty, setDirty] = useState(false);

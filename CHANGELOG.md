@@ -3,6 +3,18 @@
 Notable changes to the Vention Printer Interface. Versions follow semantic versioning; each entry
 corresponds to a tagged merge to `main`.
 
+## v0.80.0 — 2026-12-21
+
+### Fixed
+- **Science stills no longer drag the green part.** With an overhead camera pose (standard bed),
+  the recoater drove from home to the camera pose right after each jet, across the fresh layer at
+  the print plane. The build now drops `capture_clearance_mm` (default 1 mm, Print Parameters ›
+  camera clearance) after jetting, the still is taken there, the recoater goes on out to the spread
+  start over the dropped part, and only then does the build seat back up to the next layer plane.
+  The piston now finishes each layer moving up (consistently); 0 turns this off.
+- **Feed ratio reads the layer height you picked.** Print Parameters compared the printing feed with
+  the SAVED layer height, so choosing 0.2 mm on the Print page still showed the 0.1 mm ratio.
+
 ## v0.79.1 — 2026-12-21
 
 ### Fixed
