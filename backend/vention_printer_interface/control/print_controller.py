@@ -196,12 +196,13 @@ class PrintController:
         self._emit(*event)
 
     def end_maintenance(self) -> None:
-        """DONE for maintenance with no print: the printhead back to where it was."""
+        """DONE for maintenance with no paused print (none ran, or it was stopped while parked):
+        the printhead back to where it was."""
         with self._lock:
             m = self.maintenance
             if m is None:
                 return
-            if not m.get("idle"):
+            if not m.get("idle") and self.state == PrintState.PAUSED:
                 raise RuntimeError("this maintenance is part of a print: RESUME ends it")
             self._c._require_armed()
             if m.get("head_was_mm") is not None:

@@ -3,7 +3,18 @@
 Notable changes to the Vention Printer Interface. Versions follow semantic versioning; each entry
 corresponds to a tagged merge to `main`.
 
-## v0.79.0 — 2026-12-18
+## v0.79.1 — 2026-12-21
+
+### Fixed
+- **DONE after a print stopped during nozzle maintenance.** Stopping (or faulting) a print while the
+  head was parked left the maintenance marked as part of a print: RESUME was gone, DONE was hidden
+  and refused, and the axes stayed locked. DONE now shows and works whenever no paused print is
+  waiting to RESUME.
+- **UNBLOCK at max voltage on a limit between 0.1 V steps.** Meteor stores head voltages in 0.1 V
+  steps and rounds half up (bench: 26.65 V set, 26.7 V read back), so the readback check stopped
+  the run at 0 bursts, and the head would have sat 0.05 V over its limit. The target now steps
+  down to Meteor's 0.1 V grid first.
+ — 2026-12-18
 
 ### Added
 - **Waveform library preload.** On start-up, and with the new **Install library** button (Meteor ›

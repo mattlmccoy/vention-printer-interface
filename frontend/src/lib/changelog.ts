@@ -11,6 +11,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.79.1",
+    date: "2026-12-21",
+    changes: [
+      "Fixed: stopping a print while the head was parked for nozzle maintenance left no RESUME and no DONE, so the axes stayed locked. DONE now shows and works whenever there's no paused print to resume.",
+      "Fixed: UNBLOCK at max voltage stopped at 0 bursts when a head's limit fell between Meteor's 0.1 V steps (set 26.65 V, read back 26.7 V). It now steps down to the 0.1 V below the limit, so the head never sits above it.",
+    ],
+  },
+  {
     version: "0.79.0",
     date: "2026-12-18",
     changes: [
