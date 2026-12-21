@@ -33,6 +33,7 @@ class FakeHeads(FakeMetPrint):
         super().__init__()
         self.hv = {"1": {"1": "21,0.8,1.1,1.8,1.6,0,0,0"}}
         self.refuse_voltages = False
+        self.step_v: float | None = None  # real Meteor stores 0.1 V steps (bench: 26.65 -> 26.7)
 
     def _reply(self, m: dict) -> dict:
         base = super()._reply(m)
@@ -44,6 +45,10 @@ class FakeHeads(FakeMetPrint):
             else:
                 for p, heads in m["HeadVoltages"].items():
                     for h, v in heads.items():
+                        if self.step_v:
+                            first, *rest = v.split(",")
+                            n = int(float(first) / self.step_v + 0.5 + 1e-9)  # half up
+                            v = ",".join([f"{n * self.step_v:g}", *rest])
                         self.hv.setdefault(p, {})[h] = v
         return base
 
@@ -228,3 +233,20 @@ def test_before_step_runs_first_and_a_failed_restart_fires_nothing(rig, fake) ->
     st = u.run(_prog(bursts=1), before=boom)
     assert st["state"] == "failed" and "come back" in st["reason"]
     assert _spits(fake) == [(9800, 0)]  # only the first run's burst
+
+
+def test_max_voltage_between_meteor_steps_runs_and_never_exceeds_the_cap(fake, tmp_path) -> None:
+    # bench 2026-12-21: cap 26.65 V, Meteor stored 26.7 V, the run stopped at 0/5 bursts
+    fake.step_v = 0.1
+    head = Head(pos=5.0)
+    client = MeteorClient("127.0.0.1", fake.up_port, fake.dn_port, default_timeout=3)
+    s = MeteorService(client, snapshot_fn=head.snapshot, plan_fn=meteor_plan, job_fn=lambda: None,
+                      base_freq_hz=9000)
+    u = Unblocker(s, restore_path=tmp_path / ".r.json", cap_fn=lambda p, h, o: 26.65,
+                  wait_fn=lambda s_: False)
+    seen: list[float] = []
+    u.on_burst = lambda i: seen.append(float(fake.hv["1"]["1"].split(",")[0]))
+    st = u.run(_prog(max_voltage=True, bursts=2))
+    client.close()
+    assert st["state"] == "done", st
+    assert seen == [26.6, 26.6]  # rounded DOWN to Meteor's step: never above the cap

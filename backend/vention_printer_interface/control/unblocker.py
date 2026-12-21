@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import threading
 import time
 from collections.abc import Callable
@@ -208,6 +209,9 @@ class Unblocker:
                     raise UnblockerError("this head's drive limit is unknown (Meteor's config "
                                          "isn't readable here) — run without a voltage change")
                 target = cap if to_max or volts is None else volts
+                # Meteor stores 0.1 V steps and rounds half up (bench: 26.65 -> 26.7, over the
+                # cap), so step DOWN first: the head never sits above its limit.
+                target = math.floor(target * 10 + 1e-6) / 10
                 if target > cap + 1e-9:
                     raise UnblockerError(
                         f"{target:g} V is above head {p}:{h}'s drive limit of {cap:g} V (no ASIC "
