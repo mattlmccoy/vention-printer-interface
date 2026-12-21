@@ -150,3 +150,20 @@ def test_axes_are_locked_while_parked_for_maintenance(
     assert _until(lambda: abs(_head(api) - 200.0) > 1.0)  # DONE moves it back
     assert _until(lambda: api.post("/api/motion/move",
                                    json={"axis": 4, "mode": "rel", "mm": 1.0}).status_code == 200)
+
+
+def test_stopping_the_print_during_maintenance_leaves_done_working(
+        api: TestClient, tmp_path: Path) -> None:  # noqa: F811
+    """Lab 2026-12-21: the print stopped while parked for maintenance; RESUME was gone (no paused
+    print) and DONE was hidden and refused, so the axes stayed locked for good."""
+    _start(api, tmp_path, maintenance_position_mm=250.0)
+    assert _until(lambda: api.get("/api/status").json()["print"]["phase"] == "printing")
+    assert api.post("/api/print/maintenance").status_code == 200
+    assert _until(lambda: (api.get("/api/status").json()["print"].get("maintenance") or {})
+                  .get("active") is True)
+    assert api.post("/api/print/abort").status_code == 200
+    assert api.get("/api/status").json()["print"]["state"] == "aborted"
+    tap.connect_arm(api)  # the abort's stop may disarm
+    r = api.post("/api/print/maintenance/end")
+    assert r.status_code == 200, r.json()
+    assert r.json()["maintenance"]["active"] is False

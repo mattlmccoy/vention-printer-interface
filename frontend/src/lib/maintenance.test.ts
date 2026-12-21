@@ -29,3 +29,11 @@ test("parked with no print: DONE brings the head back", () => {
   assert.equal(maintenanceView({ state: "done", maintenance: { pending: false, active: true, idle: true, position_mm: 250, head_was_mm: null } }).banner,
     "Nozzle maintenance: head parked at 250 mm, heater off. DONE ends it.");
 });
+
+test("print stopped while parked (lab 2026-12-21): nothing to RESUME, so DONE shows", () => {
+  for (const state of ["aborted", "fault", "idle", "done"]) {
+    const v = maintenanceView({ state, maintenance: { pending: false, active: true, idle: false, position_mm: 250, head_was_mm: 5 } });
+    assert.equal(v.done, true, state);
+    assert.equal(v.banner, "Nozzle maintenance: head parked at 250 mm, heater off. DONE returns the head to 5 mm.");
+  }
+});
