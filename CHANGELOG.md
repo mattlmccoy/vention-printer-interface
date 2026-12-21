@@ -12,6 +12,9 @@ corresponds to a tagged merge to `main`.
   camera clearance) after jetting, the still is taken there, the recoater goes on out to the spread
   start over the dropped part, and only then does the build seat back up to the next layer plane.
   The piston now finishes each layer moving up (consistently); 0 turns this off.
+- **START keeps the layer height you picked.** Starting a print re-applied the selected job's
+  slicer layer height (e.g. 0.1 mm) over the one chosen on the Print page (0.2 mm), so the print ran
+  at the slicer's height with no warning. START now restores only the job's layer count.
 - **Feed ratio reads the layer height you picked.** Print Parameters compared the printing feed with
   the SAVED layer height, so choosing 0.2 mm on the Print page still showed the 0.1 mm ratio.
 

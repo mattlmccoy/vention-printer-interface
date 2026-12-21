@@ -120,3 +120,24 @@ def test_start_puts_back_the_selected_jobs_layer_count(tmp_path: Path) -> None:
         c.put("/api/print-settings", json=plan)
         c.post("/api/print/start", json={})  # refused here (no printer) — after reconciling
         assert c.get("/api/print-settings").json()["plan"]["printing"]["n_layers"] == 4
+
+
+def test_start_keeps_the_layer_height_the_operator_picked(tmp_path: Path) -> None:
+    # Matt 2026-12-21: picked 0.2 mm on the Print page for a job sliced at 0.1 mm; it printed at
+    # 0.1. START re-applied the job's patch (count AND on-grid slicer drop) over his choice. The
+    # Print page promises the slicer height is informational: START restores only the COUNT.
+    from tests.test_jobs import make_job
+    jobs = tmp_path / "jobs"
+    jobs.mkdir()
+    job_dir = make_job(jobs, layers=4)  # sliced at 0.1 mm
+    app = create_app(backend="none", experiments_root=tmp_path / "exp", poll_interval_s=0.05,
+                     jobs_roots=[jobs], shared_settings=tmp_path / "shared")
+    with TestClient(app) as c:
+        assert c.post("/api/jobs/select", json={"path": str(job_dir)}).status_code == 200
+        plan = c.get("/api/print-settings").json()["plan"]
+        assert plan["printing"]["layer_thickness_mm"] == 0.1  # selecting the job suggests 0.1
+        c.put("/api/print-settings", json={"printing": {"layer_thickness_mm": 0.2}})
+        c.post("/api/print/start", json={})  # refused here (no printer) — after reconciling
+        printing = c.get("/api/print-settings").json()["plan"]["printing"]
+        assert printing["layer_thickness_mm"] == 0.2
+        assert printing["n_layers"] == 4
