@@ -16,6 +16,7 @@ export const CHANGELOG: Release[] = [
     changes: [
       "Fixed: science stills no longer drag the green part. After each jet the build drops by the camera clearance (Print Parameters, default 1 mm) before the camera move, the recoater goes on out to the spread start, then the build seats back up to the next layer plane. 0 turns it off.",
       "Fixed: START no longer overwrites the layer height picked on the Print page with the job's slicer height (0.2 mm picked, it printed at 0.1 mm). It now restores only the job's layer count.",
+      "Fixed: auto spits fire with the spittoon set to 0 mm. The head never reaches 0 mm mid-print, so a spittoon below the printhead home (5 mm) now uses the home, for the move and the spit check.",
       "Fixed: the printing feed ratio in Print Parameters reads the layer height picked on the Print page (0.2 mm layers showed the 0.1 mm ratio).",
     ],
   },

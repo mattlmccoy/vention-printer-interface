@@ -15,6 +15,9 @@ corresponds to a tagged merge to `main`.
 - **START keeps the layer height you picked.** Starting a print re-applied the selected job's
   slicer layer height (e.g. 0.1 mm) over the one chosen on the Print page (0.2 mm), so the print ran
   at the slicer's height with no warning. START now restores only the job's layer count.
+- **Spits at a 0 mm spittoon.** The printhead never reaches 0 mm during a print, so a spittoon set
+  to 0 skipped every auto spit. A spittoon below the printhead home (5 mm) now uses the home, for
+  both the move and the spit check.
 - **Feed ratio reads the layer height you picked.** Print Parameters compared the printing feed with
   the SAVED layer height, so choosing 0.2 mm on the Print page still showed the 0.1 mm ratio.
 

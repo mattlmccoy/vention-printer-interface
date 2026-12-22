@@ -1090,3 +1090,13 @@ def test_bounded_clamps_capture_clearance() -> None:
     assert PrintSettings.bounded({"capture_clearance_mm": 2.5}, lim).capture_clearance_mm == 2.5
     assert PrintSettings.bounded({"capture_clearance_mm": 99}, lim).capture_clearance_mm == 10.0
     assert PrintSettings.bounded({"capture_clearance_mm": -1}, lim).capture_clearance_mm == 0.0
+
+
+def test_spittoon_below_the_printhead_home_is_raised_to_home() -> None:
+    # Matt 2026-12-21: with the spittoon set to 0 mm the head never reaches it during a print, so
+    # the auto spit never fires. Nothing below the printhead home (5 mm) is used as the spittoon.
+    from vention_printer_interface.control.print_settings import purge_position
+    p = dataclasses.replace(PrintSettings(), purge_position_mm=0.0, printhead_home_mm=5.0)
+    assert purge_position(p) == 5.0
+    assert purge_position(dataclasses.replace(p, purge_position_mm=12.0)) == 12.0
+    assert purge_position(dataclasses.replace(p, purge_position_mm=None)) == p.printhead_start_mm

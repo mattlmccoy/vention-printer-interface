@@ -188,7 +188,8 @@ export function printheadRest(p: PrintSettings): number {
 }
 
 export function purgePosition(p: PrintSettings): number {
-  return p.purge_position_mm ?? p.printhead_start_mm;
+  // Matt 2026-12-21: the head never reaches 0 mm mid-print; nothing below home is the spittoon. Mirrors backend.
+  return p.purge_position_mm === null || p.purge_position_mm === undefined ? p.printhead_start_mm : Math.max(p.purge_position_mm, p.printhead_home_mm);
 }
 
 /** Longest the print holds at the capture pose for one still (backend control/capture_gate.py). */

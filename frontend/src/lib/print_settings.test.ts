@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { PrintSettings } from "./print_settings.ts";
-import { CAMERA_TRAVEL_SPEED, CAPTURE_STAGES, DEFAULT_PLAN, compilePrint, feedRatioLabel, feedRatioWarnings, roles, describeStep, multipassMismatch, spitScheduleLabel, toggleCaptureStage, totalLayers, totalThickness, validate } from "./print_settings.ts";
+import { CAMERA_TRAVEL_SPEED, CAPTURE_STAGES, DEFAULT_PLAN, compilePrint, purgePosition, feedRatioLabel, feedRatioWarnings, roles, describeStep, multipassMismatch, spitScheduleLabel, toggleCaptureStage, totalLayers, totalThickness, validate } from "./print_settings.ts";
 
 test("multipassMismatch warns only when the slicer declared a factor the print doesn't match", () => {
   assert.equal(multipassMismatch(3, 1), true);
@@ -478,4 +478,10 @@ test("science stills drop the part clear before the recoater crosses it", () => 
     const off = compilePrint({ ...plan, capture_clearance_mm: 0 });
     assert.ok(!off.some((s) => s.label === "camera clearance"));
   }
+});
+
+test("a spittoon below the printhead home is raised to home (0 mm is unreachable mid-print)", () => {
+  const p = { ...DEFAULT_PLAN, purge_position_mm: 0, printhead_home_mm: 5 };
+  assert.equal(purgePosition(p), 5);
+  assert.equal(purgePosition({ ...p, purge_position_mm: 12 }), 12);
 });

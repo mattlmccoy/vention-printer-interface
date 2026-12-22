@@ -617,7 +617,11 @@ def printhead_rest(plan: PrintSettings) -> float:
 def purge_position(plan: PrintSettings) -> float:
     """Where the purge/spit window holds the printhead: purge_position_mm when set, else the
     printhead start. Under Meteor control this is the spittoon the spit interlock checks against."""
-    return plan.purge_position_mm if plan.purge_position_mm is not None else plan.printhead_start_mm
+    if plan.purge_position_mm is None:
+        return plan.printhead_start_mm
+    # Matt 2026-12-21: the head never reaches 0 mm mid-print, so a 0 spittoon skipped every auto
+    # spit. Nothing below the printhead home is used: the move and the spit interlock both get home.
+    return max(plan.purge_position_mm, plan.printhead_home_mm)
 
 
 # The feed piston's hard floor (script FEED_HOME_POS): a feed advance that would carry the running
