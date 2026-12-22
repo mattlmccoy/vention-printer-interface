@@ -82,6 +82,7 @@ interface Draft {
   capture_stages: boolean;
   capture_recoater_mm: number;
   capture_settle_s: number;
+  capture_clearance_mm: number;
 }
 
 function speedsOf(phase: Record<string, unknown>): Speeds {
@@ -155,10 +156,11 @@ function readDraft(plan: Record<string, unknown>): Draft {
     capture_stages: typeof plan.capture_stages === "boolean" ? plan.capture_stages : false,
     capture_recoater_mm: n(plan.capture_recoater_mm),
     capture_settle_s: n(plan.capture_settle_s, 0.3),
+    capture_clearance_mm: n(plan.capture_clearance_mm, 1),
   };
 }
 
-export function RoutinePanel({ gates, call }: { gates: Gates; call: Call }) {
+export function RoutinePanel({ gates, call, printingDropMm }: { gates: Gates; call: Call; printingDropMm?: number | null }) {
   const [p, setP] = useState<PrintSettingsPayload | null>(null);
   const [d, setDraft] = useState<Draft | null>(null);
   const [dirty, setDirty] = useState(false);
@@ -224,6 +226,7 @@ export function RoutinePanel({ gates, call }: { gates: Gates; call: Call }) {
       capture_stages: d.capture_stages,
       capture_recoater_mm: d.capture_recoater_mm,
       capture_settle_s: d.capture_settle_s,
+      capture_clearance_mm: d.capture_clearance_mm,
     };
     return api.setPrintSettings(patch).then((np) => { setP(np); setDraft(readDraft(np.plan)); setDirty(false); });
   });
@@ -238,8 +241,9 @@ export function RoutinePanel({ gates, call }: { gates: Gates; call: Call }) {
   );
   if (!p || !d) return <div className="hint">loading routine…</div>;
   const exp = p.exposure;
-  // The printing drop comes from the job (not edited here); shown beside its feed as a ratio.
-  const printingDrop = n(((p.plan?.printing ?? {}) as Record<string, unknown>).layer_thickness_mm);
+  // The printing drop is picked on the Print page (not edited here), maybe unsaved: the feed ratio
+  // must read THAT, not the saved plan (Matt 2026-12-21: 0.2 mm layers showed the 0.1 mm ratio).
+  const printingDrop = printingDropMm ?? n(((p.plan?.printing ?? {}) as Record<string, unknown>).layer_thickness_mm);
   const ratio = (feed: number, drop: number) => {
     const t = feedRatioLabel(feed, drop);
     return t ? <span className={t.includes("too little") ? "warnline" : "hint"} style={{ marginLeft: 6 }}>{t}</span> : null;
@@ -303,7 +307,7 @@ export function RoutinePanel({ gates, call }: { gates: Gates; call: Call }) {
         <div className="rp-card">
           <h4>nozzle spitting &amp; purge</h4>
           <div className="rp-row"><span data-tip="Firing is external, so this holds the printhead for this many seconds before a jet pass — a window for the printhead controller to purge. 0 = off.">purge dwell (s)</span><span className="rv"><NumberField step="0.1" value={d.purge_dwell_s} disabled={!ok} style={{ width: 64 }} onChange={(v) => setD({ purge_dwell_s: v })} /></span></div>
-          <div className="rp-row"><span data-tip="Absolute printhead position (mm) where the purge dwell holds. Blank = use the printhead start position.">purge position (mm)</span><span className="rv"><input type="text" style={{ width: 80, textAlign: "right" }} placeholder={`${d.printhead_start_mm} (start)`} value={d.purge_position_mm ?? ""} disabled={!ok} onChange={(e) => setD({ purge_position_mm: e.target.value === "" ? null : Number(e.target.value) })} /></span></div>
+          <div className="rp-row"><span data-tip="Absolute printhead position (mm) of the spittoon: where the head spits and the purge dwell holds. Blank = use the printhead start position. Below the printhead home (5 mm) the home is used: the head never reaches 0 mm mid-print.">purge position (mm)</span><span className="rv"><input type="text" style={{ width: 80, textAlign: "right" }} placeholder={`${d.printhead_start_mm} (start)`} value={d.purge_position_mm ?? ""} disabled={!ok} onChange={(e) => setD({ purge_position_mm: e.target.value === "" ? null : Number(e.target.value) })} /></span></div>
           <div className="rp-row" style={{ alignItems: "flex-start" }}><span data-tip="How often the nozzle-purge dwell runs: every jet pass, once per layer, or every N layers.">frequency</span><span className="seg">{([["every_pass", "every pass"], ["per_layer", "per layer"], ["every_n_layers", "every N"]] as const).map(([m, lbl]) => <button key={m} type="button" className={`small${d.purge_mode === m ? " on" : ""}`} aria-pressed={d.purge_mode === m} disabled={!ok} onClick={() => setD({ purge_mode: m })}>{lbl}</button>)}</span></div>
           {d.purge_mode === "every_n_layers" && <div className="rp-row"><span data-tip="Run the purge dwell every N printing layers (used with the 'every N' frequency).">N (layers)</span><span className="rv"><NumberField value={d.purge_every_n_layers} disabled={!ok} style={{ width: 56 }} onChange={(v) => setD({ purge_every_n_layers: v })} /></span></div>}
           <div className="rp-row"><span data-tip="Right before a pass, over the spittoon (the purge position): spit this many per nozzle, this many times, this far apart. Runs on the frequency above. 0 = no prime.">prime before a pass</span><span className="rv">
@@ -366,6 +370,7 @@ export function RoutinePanel({ gates, call }: { gates: Gates; call: Call }) {
             <div className="rp-row"><span data-tip="Emit layerwise vision capture marks during the print (needs cameras).">capture stages</span><span className="rv"><Toggle checked={d.capture_stages} disabled={!ok} onChange={(v) => setD({ capture_stages: v })} /></span></div>
             <div className="rp-row"><span data-tip="Overhead science cam on the recoater: recoater ABSOLUTE position that centers it over the bed for a top-down shot. 0 = fixed camera (no capture move).">capture pose (mm)</span><span className="rv"><NumberField value={d.capture_recoater_mm} disabled={!ok} onChange={(v) => setD({ capture_recoater_mm: v })} /></span></div>
             <div className="rp-row"><span data-tip="Dwell after moving to the capture pose, before the shot, so the gantry vibration settles.">capture settle (s)</span><span className="rv"><NumberField step="0.1" value={d.capture_settle_s} disabled={!ok} onChange={(v) => setD({ capture_settle_s: v })} /></span></div>
+            <div className="rp-row"><span data-tip="Standard bed, overhead camera: after each jet the build drops this far BEFORE the camera move, so the recoater never drags over the fresh green layer. The still is taken there, the recoater goes on out to the spread start, then the build seats back up to the next layer plane. 0 = off (the recoater crosses the part at the print plane).">camera clearance (mm)</span><span className="rv"><NumberField step="0.1" value={d.capture_clearance_mm} disabled={!ok} onChange={(v) => setD({ capture_clearance_mm: v })} /></span></div>
           </div>
         </div>
       </details>

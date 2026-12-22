@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CAMERA_TRAVEL_SPEED, CAPTURE_STAGES, DEFAULT_PLAN, compilePrint, feedRatioLabel, feedRatioWarnings, roles, describeStep, multipassMismatch, spitScheduleLabel, toggleCaptureStage, totalLayers, totalThickness, validate } from "./print_settings.ts";
+import type { PrintSettings } from "./print_settings.ts";
+import { CAMERA_TRAVEL_SPEED, CAPTURE_STAGES, DEFAULT_PLAN, compilePrint, purgePosition, feedRatioLabel, feedRatioWarnings, roles, describeStep, multipassMismatch, spitScheduleLabel, toggleCaptureStage, totalLayers, totalThickness, validate } from "./print_settings.ts";
 
 test("multipassMismatch warns only when the slicer declared a factor the print doesn't match", () => {
   assert.equal(multipassMismatch(3, 1), true);
@@ -442,4 +443,45 @@ test("science print: a still of the precoated bed before printed layer 1's drop 
   assert.equal(steps[caps[0] + 1].kind, "await_capture");
   // without an overhead pose (fixed camera) nothing changes
   assert.equal(compilePrint({ ...p, capture_recoater_mm: 0 }).filter((s) => s.label === "capture:post_jet").length, 3);
+});
+
+// Matt 2026-12-21: after jetting, the recoater drove to the camera pose over the fresh layer AT the
+// print plane and dragged the green part. Mirrors backend test_science_stills_drop_the_part_clear...
+test("science stills drop the part clear before the recoater crosses it", () => {
+  for (const absolute of [false, true]) {
+    const plan: PrintSettings = {
+      ...DEFAULT_PLAN,
+      thin_precoat: { ...DEFAULT_PLAN.thin_precoat, n_layers: 2 },
+      printing: { ...DEFAULT_PLAN.printing, n_layers: 3 },
+      postcoat: { ...DEFAULT_PLAN.postcoat, n_layers: 0 },
+      capture_stages: true, capture_stages_enabled: ["post_jet"],
+      capture_recoater_mm: 462, capture_settle_s: 0.5, absolute_layer_seat: absolute,
+    };
+    assert.equal(plan.capture_clearance_mm, 1);
+    let depth = 0; let plane: number | null = null;
+    const clear: number[] = []; const spreads: number[] = [];
+    for (const s of compilePrint(plan)) {
+      const v = s.value ?? 0;
+      if (s.axis === 1 && s.kind === "move_rel") depth += v;
+      else if (s.axis === 1 && s.kind === "seat_part") depth = v;
+      else if (s.phase === "printing" && s.axis === 3 && s.kind === "move_abs") plane = plane ?? depth;
+      else if (s.axis === 2 && s.kind === "move_rel" && v < 0) plane = null;
+      else if (s.axis === 4 && s.kind === "move_abs") {
+        if (plane !== null) clear.push(Math.round((depth - plane) * 1e4) / 1e4);
+        else if (s.phase === "printing" && v === plan.recoater_home_mm) spreads.push(Math.round(depth * 1e4) / 1e4);
+      }
+    }
+    assert.ok(clear.length > 0 && Math.min(...clear) >= 1, `${absolute}: ${clear}`);
+    const thin = plan.thin_precoat.layer_thickness_mm * plan.thin_precoat.n_layers;
+    const t = plan.printing.layer_thickness_mm;
+    assert.deepEqual(spreads, [1, 2, 3].map((k) => Math.round((thin + t * k) * 1e4) / 1e4));
+    const off = compilePrint({ ...plan, capture_clearance_mm: 0 });
+    assert.ok(!off.some((s) => s.label === "camera clearance"));
+  }
+});
+
+test("a spittoon below the printhead home is raised to home (0 mm is unreachable mid-print)", () => {
+  const p = { ...DEFAULT_PLAN, purge_position_mm: 0, printhead_home_mm: 5 };
+  assert.equal(purgePosition(p), 5);
+  assert.equal(purgePosition({ ...p, purge_position_mm: 12 }), 12);
 });

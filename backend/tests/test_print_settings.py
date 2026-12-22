@@ -1033,3 +1033,70 @@ def test_no_first_layer_stop_without_post_jet_stills_or_an_overhead_pose() -> No
         assert not any(s.label and s.label.startswith("capture:") for s in steps[:first])
     fixed = compile_print(dataclasses.replace(_science(), capture_recoater_mm=0.0))
     assert [s.print_layer for s in fixed if s.label == "capture:post_jet"] == [1, 2, 3]
+
+
+def _recoater_moves_after_jet(steps: tuple[Step, ...]) -> tuple[list[float], list[float]]:
+    """Walk the steps tracking the build depth (mm below the primed datum). Returns (clearance of
+    the part below its jetted plane at every recoater move between a jet and the next feed-up,
+    build depth at every printing spread)."""
+    depth, plane = 0.0, None
+    clear: list[float] = []
+    spreads: list[float] = []
+    for s in steps:
+        if s.axis == PART and s.kind == "move_rel":
+            depth += s.value or 0.0
+        elif s.axis == PART and s.kind == "seat_part":
+            depth = s.value or 0.0
+        elif s.phase == "printing" and s.axis == PRINTHEAD and s.kind == "move_abs":
+            plane = depth if plane is None else plane  # the layer just jetted sits at this plane
+        elif s.axis == FEED and s.kind == "move_rel" and (s.value or 0.0) < 0:
+            plane = None  # fresh powder: the next spread lays a new layer
+        elif s.axis == RECOATER and s.kind == "move_abs":
+            if plane is not None:
+                clear.append(round(depth - plane, 4))
+            elif s.phase == "printing" and s.value == PrintSettings().recoater_home_mm:
+                spreads.append(round(depth, 4))
+    return clear, spreads
+
+
+def test_science_stills_drop_the_part_clear_before_the_recoater_crosses_it() -> None:
+    # Matt 2026-12-21: after jetting, the recoater drove to the camera pose (462) over the fresh
+    # layer AT the print plane and dragged the green part. The build now drops capture_clearance_mm
+    # (1 mm) first, the still is taken there, the recoater goes on out to 950 over the dropped
+    # part, and only then does the piston seat up to the next layer plane (1 mm, then up).
+    for absolute in (False, True):
+        plan = _science(absolute_layer_seat=absolute)
+        assert plan.capture_clearance_mm == 1.0
+        steps = compile_print(plan)
+        clear, spreads = _recoater_moves_after_jet(steps)
+        assert clear and min(clear) >= 1.0, (absolute, clear)
+        # the spread planes are untouched: printing layers keep their cumulative heights
+        thin = plan.thin_precoat.layer_thickness_mm * plan.thin_precoat.n_layers
+        t = plan.printing.layer_thickness_mm
+        assert spreads == [round(thin + t * k, 4) for k in (1, 2, 3)], (absolute, spreads)
+        # every printed layer still gets its post-jet still
+        assert [s.print_layer for s in steps if s.label == "capture:post_jet"] == [None, 1, 2, 3]
+
+
+def test_zero_clearance_or_fixed_camera_keeps_the_old_motion() -> None:
+    old = compile_print(_science(capture_clearance_mm=0.0))
+    assert not any(s.label == "camera clearance" for s in old)
+    fixed = compile_print(dataclasses.replace(_science(), capture_recoater_mm=0.0))
+    assert not any(s.label == "camera clearance" for s in fixed)
+
+
+def test_bounded_clamps_capture_clearance() -> None:
+    lim = SafetyLimits()
+    assert PrintSettings.bounded({"capture_clearance_mm": 2.5}, lim).capture_clearance_mm == 2.5
+    assert PrintSettings.bounded({"capture_clearance_mm": 99}, lim).capture_clearance_mm == 10.0
+    assert PrintSettings.bounded({"capture_clearance_mm": -1}, lim).capture_clearance_mm == 0.0
+
+
+def test_spittoon_below_the_printhead_home_is_raised_to_home() -> None:
+    # Matt 2026-12-21: with the spittoon set to 0 mm the head never reaches it during a print, so
+    # the auto spit never fires. Nothing below the printhead home (5 mm) is used as the spittoon.
+    from vention_printer_interface.control.print_settings import purge_position
+    p = dataclasses.replace(PrintSettings(), purge_position_mm=0.0, printhead_home_mm=5.0)
+    assert purge_position(p) == 5.0
+    assert purge_position(dataclasses.replace(p, purge_position_mm=12.0)) == 12.0
+    assert purge_position(dataclasses.replace(p, purge_position_mm=None)) == p.printhead_start_mm

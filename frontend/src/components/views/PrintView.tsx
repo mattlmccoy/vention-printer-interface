@@ -41,6 +41,8 @@ export function PrintView({ status, gates, call, base, onJob, onRuns, onMeteor }
   const recRun = status?.recording.run ?? null;
   const [caps, setCaps] = useState<Capture[]>([]);
   const [cmpStage, setCmpStage] = useState<string>("post_jet");
+  // Layer height picked on the configurator (may be unsaved): the Routine feed ratio reads it.
+  const [printingDrop, setPrintingDrop] = useState<number | null>(null);
   useEffect(() => {
     if (!recRun) { setCaps([]); return; }
     let live = true;
@@ -252,14 +254,14 @@ export function PrintView({ status, gates, call, base, onJob, onRuns, onMeteor }
         <>
           <div className="sec-h sec-h-edit">{job ? `configure & start · ${job.name}` : "configure & start · manual print"}<EditPageButton ep={ep} /></div>
           {job && <PlacementCard />}
-          <PrintConfigurator status={status} gates={gates} call={call} ep={ep} onStarted={() => { /* status poll flips to the live layout */ }} />
+          <PrintConfigurator status={status} gates={gates} call={call} ep={ep} onPrintingDrop={setPrintingDrop} onStarted={() => { /* status poll flips to the live layout */ }} />
         </>
       )}
 
       {/* Print Parameters — collapsible drawer, open by default (operators tune these each run) */}
       <details className="rp-drawer" open>
         <summary>Print Parameters</summary>
-        <div className="body"><RoutinePanel gates={gates} call={call} /></div>
+        <div className="body"><RoutinePanel gates={gates} call={call} printingDropMm={printingDrop} /></div>
       </details>
     </div>
   );

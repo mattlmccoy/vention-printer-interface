@@ -2193,12 +2193,14 @@ def create_app(
     def print_start(body: PrintStartBody) -> dict[str, Any]:
         if unblocking():
             raise HTTPException(409, "the unblocker is running — stop it before printing")
-        # The selected job decides the layer count (and an on-grid layer drop): another computer
-        # selecting a different job syncs ITS count into these settings, so put ours back first.
+        # The selected job decides the layer COUNT: another computer selecting a different job
+        # syncs ITS count into these settings, so put ours back first. Only the count: the layer
+        # drop is the operator's pick (selecting a job merely suggests the slicer's), and START
+        # must never overwrite it (Matt 2026-12-21: picked 0.2 mm, it printed at the slicer's 0.1).
         sel_job: JobInfo | None = app.state.job
         if sel_job is not None:
             cur = app.state.print_settings.to_dict()
-            cur["printing"] = {**cur["printing"], **sel_job.print_settings_patch()["printing"]}
+            cur["printing"] = {**cur["printing"], "n_layers": sel_job.layer_count}
             matched = PrintSettings.bounded(cur, ctrl().limits)
             if matched != app.state.print_settings:
                 app.state.print_settings = matched
