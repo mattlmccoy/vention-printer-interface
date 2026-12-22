@@ -1100,3 +1100,29 @@ def test_spittoon_below_the_printhead_home_is_raised_to_home() -> None:
     assert purge_position(p) == 5.0
     assert purge_position(dataclasses.replace(p, purge_position_mm=12.0)) == 12.0
     assert purge_position(dataclasses.replace(p, purge_position_mm=None)) == p.printhead_start_mm
+
+
+def test_jet_trails_spread_toggle_starts_the_jet_with_the_recoater_return() -> None:
+    """Matt 2026-12-22: the overlap toggle. On: the printhead pass is issued right after the
+    recoater's return home with no wait between (the feed-clear drop is skipped, since it needs the
+    spread finished). Off (default): unchanged."""
+    from vention_printer_interface.control.print_settings import (
+        FEED,
+        PRINTHEAD,
+        RECOATER,
+    )
+
+    base = PrintSettings.from_dict({"capture_stages": False, "thin_precoat": {"n_layers": 0},
+                                    "printing": {"n_layers": 2}, "postcoat": {"n_layers": 0}})
+    assert base.jet_trails_spread is False
+
+    def after_spread(p: PrintSettings) -> list[tuple[str, int | None]]:
+        k = [(s.kind, s.axis, s.value) for s in compile_print(p) if s.layer == 2]
+        i = k.index(("move_abs", RECOATER, p.recoater_home_mm))
+        return [(kind, axis) for kind, axis, _ in k[i + 1:i + 3]]
+
+    assert after_spread(base) == [("wait", None), ("move_rel", FEED)]
+    on = PrintSettings.from_dict({**base.to_dict(), "jet_trails_spread": True})
+    assert on.jet_trails_spread is True
+    assert after_spread(on)[0] == ("move_abs", PRINTHEAD)
+    assert not [s for s in compile_print(on) if s.label == "feed clear of printhead"]

@@ -222,6 +222,10 @@ class PrintSettings:
     # next feed-up adds it back, so the net advance per layer is unchanged. 0 = off (the jet then
     # trails the spread concurrently, as before).
     feed_clear_mm: float = 0.5
+    # Overlap toggle (Matt 2026-12-22): the printhead pass starts while the recoater is still
+    # returning home from the spread (one wait covers both). Skips feed_clear_mm, which has to wait
+    # for the spread to finish. Off = every move waits for the one before.
+    jet_trails_spread: bool = False
     feed_backlash_mm: float = 0.0  # opt-in: drop the feed this much BEFORE the spread; the
     # post-spread feed-up covers it too (net advance unchanged, approached from below to take slop)
     # Anti-backlash on the BUILD-piston layer drop: overshoot DOWN past the layer target by this
@@ -449,6 +453,7 @@ class PrintSettings:
             ),
             postcoat_enabled=bool(d.get("postcoat_enabled", base.postcoat_enabled)),
             absolute_layer_seat=bool(d.get("absolute_layer_seat", base.absolute_layer_seat)),
+            jet_trails_spread=bool(d.get("jet_trails_spread", base.jet_trails_spread)),
             feed_end_mm=limits.clamp_position(FEED, num("feed_end_mm", base.feed_end_mm)),
             recoater_home_mm=limits.clamp_position(
                 RECOATER, num("recoater_home_mm", base.recoater_home_mm)
@@ -809,7 +814,8 @@ def compile_print(plan: PrintSettings, feed_start_mm: float | None = None) -> tu
             # Concurrent jet + retract: recoater retracts home WHILE the printhead jets; ONE wait
             # covers both moves (the first printhead move's wait).
             add(name, layer_no, "move_abs", RECOATER, plan.recoater_home_mm)
-            if plan.feed_clear_mm > 0:  # spread done, feed dropped, THEN the printhead passes
+            if plan.feed_clear_mm > 0 and not plan.jet_trails_spread:
+                # spread done, feed dropped, THEN the printhead passes
                 add(name, layer_no, "wait")
                 add(name, layer_no, "move_rel", FEED, plan.feed_clear_mm, "feed clear of printhead")
                 add(name, layer_no, "wait")

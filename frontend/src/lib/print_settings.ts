@@ -88,6 +88,7 @@ export interface PrintSettings {
   settle_s: number;
   feed_backlash_mm: number;
   feed_clear_mm: number; // drop the feed this much after the spread, before the printhead passes
+  jet_trails_spread: boolean; // overlap: the jet starts while the recoater returns (skips feed clear)
   build_backlash_mm: number; // build-piston anti-backlash: overshoot the drop, return to target
   absolute_layer_seat: boolean; // opt-in: position the build piston by ABSOLUTE seat (no drift); false = relative
   feed_fast_speed: number;
@@ -155,7 +156,7 @@ export const DEFAULT_PLAN: PrintSettings = {
   purge_dwell_s: 0, purge_mode: "per_layer", purge_every_n_layers: 5, purge_position_mm: null,
   meteor_control: false, paper_mode: false, return_pass_jetting: false, return_pass_trigger: "force_pd_far", meteor_trigger: "external", pd_park_mm: null, spit_count: 1500, spit_settle_s: 0.2, spit_interval_s: 2.5, prime_repeats: 1, interlayer_spit_count: 1500, maintenance_position_mm: 250, meteor_confirm_timeout_s: 30,
   heater_speed: 50, heater_accel: 250, n_heater_passes: 1,
-  heater_enabled: false, settle_s: 1, feed_backlash_mm: 0, feed_clear_mm: 0.5, build_backlash_mm: 0, absolute_layer_seat: false, feed_fast_speed: 5, feed_fast_accel: 30,
+  heater_enabled: false, settle_s: 1, feed_backlash_mm: 0, feed_clear_mm: 0.5, jet_trails_spread: false, build_backlash_mm: 0, absolute_layer_seat: false, feed_fast_speed: 5, feed_fast_accel: 30,
   capture_stages: false, capture_stages_enabled: ["pre_jet", "post_jet", "post_heat"],
   capture_recoater_mm: 0, capture_settle_s: 0.5, capture_clearance_mm: 1,
   bed_layout: "standard", flip_spread_start_mm: null, flip_spread_end_mm: null, flip_capture_mm: null,
@@ -531,7 +532,7 @@ export function compilePrint(plan: PrintSettings): Step[] {
       if (capStages.includes("pre_jet")) addCapture("pre_jet");
       // Concurrent jet + retract: recoater home WHILE the printhead jets; ONE wait covers both.
       add(name, layerNo, "move_abs", RECOATER, plan.recoater_home_mm);
-      if (plan.feed_clear_mm > 0) { // spread done, feed dropped, THEN the printhead passes
+      if (plan.feed_clear_mm > 0 && !plan.jet_trails_spread) { // spread done, feed dropped, THEN the printhead passes
         add(name, layerNo, "wait");
         add(name, layerNo, "move_rel", FEED, plan.feed_clear_mm, "feed clear of printhead");
         add(name, layerNo, "wait");

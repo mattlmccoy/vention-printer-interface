@@ -539,3 +539,56 @@ def test_api_anywhere_jets_off_spittoon_idle_but_not_while_printing(
                                              "confirm_during_print": True})
     assert r.status_code == 409
     tap.wait_print(api, "done")
+
+
+class _VoltFake(FakeMetPrint):
+    """FakeMetPrint that answers GetCalibrationReq with live head voltages (real shape:
+    plane -> head -> "Vi,off1,off2,off3,off4,...")."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.hv: dict | None = {"1": {"1": "26.6,0.8,1.1,1.8,1.6,0,0,0"}}
+
+    def _reply(self, m: dict) -> dict:
+        base = super()._reply(m)
+        if m["cmd"] == "GetCalibrationReq":
+            if self.hv is None:
+                return {"cmd": "ErrorMessage", "sn": m["sn"], "reason": "x",
+                        "result": "CommandUnavailable"}
+            base["HeadVoltages"] = json.loads(json.dumps(self.hv))
+        return base
+
+
+def test_each_jet_pass_logs_the_head_voltage_and_temperature() -> None:
+    """Crosstalk hunt (Matt 2026-12-22): each confirmed page's run event carries the head's live
+    drive voltage and its latest temperature, so a misfiring pass can be matched to head state."""
+    fake = _VoltFake()
+    head = Head()
+    client = MeteorClient("127.0.0.1", fake.up_port, fake.dn_port, default_timeout=3)
+    s = MeteorService(client, snapshot_fn=head.snapshot, plan_fn=meteor_plan, job_fn=lambda: None)
+    s.head_temps_fn = lambda: {"1:1:1": 40.2}
+    fake.docs[0] = "Printed"
+    try:
+        s.adapter.jobid, s.adapter.pages_per_layer = "J", 1  # layer 1 = doc 0, Printed
+        out = s.run_step(Step(0, "printing", 5, "meteor_confirm", value=2.0, print_layer=1))
+        assert out["head_v"] == {"1:1": 26.6}
+        assert out["head_c"] == {"1:1:1": 40.2}
+        # a failed read is logged, never a print fault
+        fake.hv = None
+        out = s.run_step(Step(1, "printing", 5, "meteor_confirm", value=2.0, print_layer=1))
+        assert "head_v" not in out and "head_state_error" in out
+        assert out["head_c"] == {"1:1:1": 40.2}
+    finally:
+        client.close()
+
+
+def test_the_operator_feeds_the_health_temperatures_to_the_jet_pass_log(
+    fake: FakeMetPrint, tmp_path: Path
+) -> None:
+    app = create_app(
+        backend="none", experiments_root=tmp_path, jobs_roots=[tmp_path / "jobs"],
+        meteor_client=MeteorClient("127.0.0.1", fake.up_port, fake.dn_port, default_timeout=3),
+    )
+    with TestClient(app):
+        app.state.meteor_health.latest = {"1:1:1": 41.5}
+        assert app.state.meteor.head_temps_fn() == {"1:1:1": 41.5}
