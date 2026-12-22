@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { armHint, cycleIndex, fmtAccel, fmtMm, fmtSecs, fmtSpeed, gantryJogButtons, gantryJogLabels, gates, heightMismatch, tri } from "./format.ts";
+import { armHint, singleStepConfirm, cycleIndex, fmtAccel, fmtMm, fmtSecs, fmtSpeed, gantryJogButtons, gantryJogLabels, gates, heightMismatch, tri } from "./format.ts";
 import type { StatusPayload } from "./telemetry.ts";
 
 function status(state: StatusPayload["controller"]["state"], armed: boolean, print_settings = "idle"): StatusPayload {
@@ -119,4 +119,11 @@ test("gantry jog buttons are ◀ then ▶ and wired to the home side", () => {
     { label: "◀ 10 mm", sign: 1, toHome: false },
     { label: "10 mm ▶", sign: -1, toHome: true },
   ]);
+});
+
+test("turning single-step ON during a running print asks first; off, or not running, does not", () => {
+  assert.match(singleStepConfirm(true, "running") ?? "", /pause after every step/);
+  assert.equal(singleStepConfirm(false, "running"), null); // turning it off resumes: no ask
+  assert.equal(singleStepConfirm(true, "paused"), null); // already stopped: stepping is the point
+  assert.equal(singleStepConfirm(true, undefined), null);
 });

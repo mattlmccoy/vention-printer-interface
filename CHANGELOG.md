@@ -11,6 +11,13 @@ corresponds to a tagged merge to `main`.
   Meteor's calibration) and its latest temperature (`head_c`, from the 5 s health poll). A failed
   read is logged as `head_state_error` and never stops the print. For matching sporadic misfires
   (crosstalk) to the head's state on that pass.
+- **Overlap moves toggle** (`jet_trails_spread`, Print settings › overlap moves, off by default).
+  On: the printhead pass starts while the recoater is still returning home from the spread, as
+  before 0.49.0. It skips the feed-clearance drop, which has to wait for the spread to finish.
+
+### Changed
+- **Single-step asks first during a print.** Turning single-step on while a print is running now
+  needs a confirmation; turning it off, or using it while paused, does not.
 
 ## v0.80.0 — 2026-12-21
 

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { maintenanceView } from "../../lib/maintenance.ts";
 import { api } from "../../lib/api.ts";
-import { cleanNum, fmtMm, fmtSecs, heightMismatch, type Gates } from "../../lib/format.ts";
+import { cleanNum, fmtMm, fmtSecs, heightMismatch, singleStepConfirm, type Gates } from "../../lib/format.ts";
 import type { StatusPayload } from "../../lib/telemetry.ts";
 import { compilePrint, describeStep, type PrintSettings } from "../../lib/print_settings.ts";
 import { phrase, currentTimelineIndex, currentStage, PHASE_LABEL, TIMELINE_NOISE } from "../../lib/timeline.ts";
@@ -238,7 +238,7 @@ export function PrintView({ status, gates, call, base, onJob, onRuns, onMeteor }
 
       {active && (
         <label className="row single-step-row" title="Pause after each step. Off resumes continuous running.">
-          <input type="checkbox" checked={!!r?.single_step} disabled={!gates.controllable} onChange={(e) => call("single-step", () => api.setSingleStep(e.target.checked))} /> single-step (pause after each step)
+          <input type="checkbox" checked={!!r?.single_step} disabled={!gates.controllable} onChange={(e) => { const on = e.target.checked; const ask = singleStepConfirm(on, r?.state); if (ask && !window.confirm(ask)) return; call("single-step", () => api.setSingleStep(on)); }} /> single-step (pause after each step)
         </label>
       )}
 

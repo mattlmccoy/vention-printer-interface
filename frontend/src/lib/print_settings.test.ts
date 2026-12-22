@@ -485,3 +485,22 @@ test("a spittoon below the printhead home is raised to home (0 mm is unreachable
   assert.equal(purgePosition(p), 5);
   assert.equal(purgePosition({ ...p, purge_position_mm: 12 }), 12);
 });
+
+test("jet trails spread toggle: the jet starts with the recoater return, no feed clear (mirrors the backend)", () => {
+  const two = {
+    ...DEFAULT_PLAN, capture_stages: false,
+    thin_precoat: { ...DEFAULT_PLAN.thin_precoat, n_layers: 0 },
+    printing: { ...DEFAULT_PLAN.printing, n_layers: 2 },
+    postcoat: { ...DEFAULT_PLAN.postcoat, n_layers: 0 },
+  };
+  assert.equal(DEFAULT_PLAN.jet_trails_spread, false);
+  const after = (p: typeof two) => {
+    const k = compilePrint(p).filter((s) => s.layer === 2).map((s) => [s.kind, s.axis]);
+    const i = k.findIndex((x, n) => x[0] === "move_abs" && x[1] === 4 && compilePrint(p).filter((s) => s.layer === 2)[n].value === p.recoater_home_mm);
+    return k.slice(i + 1, i + 3);
+  };
+  assert.deepEqual(after(two), [["wait", null], ["move_rel", 2]]);
+  const on = { ...two, jet_trails_spread: true };
+  assert.deepEqual(after(on)[0], ["move_abs", 3]);
+  assert.equal(compilePrint(on).filter((s) => s.label === "feed clear of printhead").length, 0);
+});

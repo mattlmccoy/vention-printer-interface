@@ -15,6 +15,8 @@ export const CHANGELOG: Release[] = [
     date: "2026-12-22",
     changes: [
       "Added: every jet pass logs the head's drive voltage and temperature in the run's events, so a misfiring layer can be matched to the head's state. A failed read is noted and never stops the print.",
+      "Added: overlap moves toggle in Print settings (off by default). On, the printhead starts its pass while the recoater is still returning home, as before 0.49.0; it skips the feed clearance drop.",
+      "Changed: turning single-step on during a running print now asks for confirmation first.",
     ],
   },
   {

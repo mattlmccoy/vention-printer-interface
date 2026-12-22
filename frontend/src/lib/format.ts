@@ -120,3 +120,10 @@ export function formatError(e: unknown): string {
   if (e instanceof Error) return e.message;
   return String(e);
 }
+
+/** Matt 2026-12-22: single-step was one stray click away during a print. Turning it ON while the
+ *  print is running asks first (the confirm text); turning it off, or when not running, doesn't. */
+export function singleStepConfirm(turnOn: boolean, state: string | undefined): string | null {
+  if (!turnOn || state !== "running") return null;
+  return "Turn on single-step? The print will pause after every step until you press NEXT STEP or turn it off.";
+}
