@@ -11,6 +11,13 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.81.0",
+    date: "2026-12-22",
+    changes: [
+      "Added: every jet pass logs the head's drive voltage and temperature in the run's events, so a misfiring layer can be matched to the head's state. A failed read is noted and never stops the print.",
+    ],
+  },
+  {
     version: "0.80.0",
     date: "2026-12-21",
     changes: [

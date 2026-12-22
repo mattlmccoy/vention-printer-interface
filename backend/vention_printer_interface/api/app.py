@@ -1397,6 +1397,7 @@ def create_app(
             )
             app.state.meteor_health.start()
             _health = app.state.meteor_health
+            meteor_svc.head_temps_fn = lambda: dict(_health.latest)  # logged per jet pass
             app.state.meteor_safety = MeteorSafety(
                 mclient,
                 connect_fn=meteor_svc.ensure_connected,

@@ -134,6 +134,9 @@ class MeteorService:
         self._auto_last: float | None = None  # monotonic time of the last auto spit
         self._auto_waiting = "off"
         self.print_active_fn: Callable[[], bool] = lambda: False
+        # Latest head temperatures ("pcc:hdc:head" -> °C) from MeteorHealth's 5 s poll; the
+        # operator wires it. Logged with every jet pass (crosstalk hunt, 2026-12-22).
+        self.head_temps_fn: Callable[[], dict[str, float]] = lambda: {}
         # The Unblocker owns the nozzles while it runs: no other spit or clean may interleave.
         self.unblocking = False
         # Interlayer spits during a print (lab 2026-12-15): between "trigger page" and the page
@@ -584,12 +587,29 @@ class MeteorService:
             finally:
                 self.page_armed = False
             self._record_swaths(layer)
-            return {"doc_state": rec_c.state, "waited_s": round(rec_c.waited_s, 3)}
+            return {"doc_state": rec_c.state, "waited_s": round(rec_c.waited_s, 3),
+                    **self.head_state()}
         if step.kind == "meteor_end":
             self.page_armed = False
             self.adapter.end_job()
             return {}
         raise MeteorError(step.kind, "unknown Meteor step kind")
+
+    def head_state(self) -> dict[str, Any]:
+        """The head's live drive voltage ("plane:head" -> V) and latest temperature, for the run
+        log. Best effort: a failed read is recorded, never raised (it must not fault a print)."""
+        out: dict[str, Any] = {}
+        try:
+            hv = self.client.get_calibration().get("HeadVoltages") or {}
+            out["head_v"] = {f"{p}:{h}": float(str(raw).split(",")[0])
+                             for p, hs in hv.items() if isinstance(hs, dict)
+                             for h, raw in hs.items()}
+        except (MeteorError, OSError, TimeoutError, ValueError) as exc:
+            out["head_state_error"] = f"voltage read failed: {exc}"
+        temps = self.head_temps_fn()
+        if temps:
+            out["head_c"] = dict(temps)
+        return out
 
     def _park_problem(self, park_mm: float) -> tuple[str | None, float | None]:
         """(why the printhead doesn't count as parked, its position) — None when it does."""

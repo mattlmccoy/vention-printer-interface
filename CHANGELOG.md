@@ -3,6 +3,15 @@
 Notable changes to the Vention Printer Interface. Versions follow semantic versioning; each entry
 corresponds to a tagged merge to `main`.
 
+## v0.81.0 — 2026-12-22
+
+### Added
+- **Head state on every jet pass.** Each confirmed page's `meteor` event in the run's
+  `events.json` now carries the head's live drive voltage (`head_v`, "plane:head" → V, read from
+  Meteor's calibration) and its latest temperature (`head_c`, from the 5 s health poll). A failed
+  read is logged as `head_state_error` and never stops the print. For matching sporadic misfires
+  (crosstalk) to the head's state on that pass.
+
 ## v0.80.0 — 2026-12-21
 
 ### Fixed
