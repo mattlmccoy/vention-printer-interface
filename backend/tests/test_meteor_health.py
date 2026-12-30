@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import time
-from collections import deque
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -18,7 +17,11 @@ from vention_printer_interface.control.meteor_health import HealthSettings, Mete
 from vention_printer_interface.control.meteor_service import MeteorService, normalize_swath
 from vention_printer_interface.control.print_settings import PrintSettings
 from vention_printer_interface.meteor_remote import MeteorClient, MeteorError, Sig
-from vention_printer_interface.meteor_remote.client import JobEventRecord
+from vention_printer_interface.meteor_remote.client import (
+    ErrorRecord,
+    JobEventRecord,
+    count_error,
+)
 
 BENIGN = "HDC1: Invalid row in GetVDefault"  # a GetCalibrationReq side effect
 
@@ -27,7 +30,7 @@ class FakeClient:
     host = "127.0.0.1"
 
     def __init__(self) -> None:
-        self.errors: deque[tuple[float, str]] = deque(maxlen=200)
+        self.error_log: dict[str, ErrorRecord] = {}
         self.temps: dict[tuple[int, int, int], float] = {(1, 1, 1): 21.5}
         self.watchdog: list[int] = []
         self.temp_reads = 0
@@ -108,22 +111,64 @@ def test_temperature_rule_pauses_only_a_running_print_once_per_excursion(tmp_pat
 
 def test_errors_benign_and_old_are_ignored_and_rule_pauses(tmp_path: Path) -> None:
     h, client, clock, pauses = make(tmp_path, running=True)
-    client.errors.append((clock.t - 50, "from before the operator started"))
+    count_error(client.error_log, clock.t - 50, "from before the operator started")
     h.tick()
     assert h.snapshot()["events"] == []
-    client.errors.append((clock.t + 1, BENIGN))
-    client.errors.append((clock.t + 2, "PCC1 lost encoder"))
+    count_error(client.error_log, clock.t + 1, BENIGN)
+    count_error(client.error_log, clock.t + 2, "PCC1 lost encoder")
     clock.t += 3
     h.tick()
     ev = h.snapshot()["events"]
     assert [e["text"] for e in ev] == ["PCC1 lost encoder"] and ev[0]["action"] == "logged only"
     assert pauses == []
     h.set_rules(True, None)
-    client.errors.append((clock.t + 1, "HDC1 head fault"))
+    count_error(client.error_log, clock.t + 1, "HDC1 head fault")
     clock.t += 2
     h.tick()
     assert pauses == ["Meteor error: HDC1 head fault"]
     assert h.snapshot()["events"][0]["paused"] is True
+
+
+TIFF = "[077b4] 22-12-2026 11:39:54.{ms:03d} *** CTiffLoader::Open() Failed to open file"
+
+
+def test_a_repeated_error_is_one_event_with_a_count_and_last_seen(tmp_path: Path) -> None:
+    h, client, clock, _ = make(tmp_path, running=True)
+    sent: list[dict[str, Any]] = []
+    h._event_fn = lambda kind, data: sent.append({"kind": kind, **(data or {})})
+    first = clock.t + 1
+    for ms in range(300):  # more than the client's 200-line buffer, in one tick
+        count_error(client.error_log, first, TIFF.format(ms=ms))
+    count_error(client.error_log, first, "PCC1 lost encoder")
+    clock.t += 2
+    h.tick()
+    last = clock.t + 1
+    count_error(client.error_log, last, TIFF.format(ms=999))
+    clock.t += 2
+    h.tick()
+    h.tick()  # nothing new: nothing reported
+    ev = {e["text"].split("] ")[-1][-25:]: e for e in h.snapshot()["events"]}
+    assert len(h.snapshot()["events"]) == 2
+    tiff = ev[TIFF.format(ms=999)[-25:]]
+    assert (tiff["count"], tiff["first_t"], tiff["t"]) == (301, first, last)
+    assert ev["PCC1 lost encoder"]["count"] == 1
+    assert [(e["kind"], e["count"]) for e in sent] == [
+        ("meteor_health_error", 300), ("meteor_health_error", 1), ("meteor_health_error", 1)]
+
+
+def test_every_new_occurrence_of_a_repeated_error_still_applies_the_pause_rule(
+    tmp_path: Path,
+) -> None:
+    h, client, clock, pauses = make(tmp_path, running=True)
+    h.set_rules(True, None)
+    for n in (1, 2, 3):  # e.g. resumed after each pause, and the error comes back
+        count_error(client.error_log, clock.t + 1, TIFF.format(ms=n))
+        clock.t += 2
+        h.tick()
+        h.tick()
+        assert len(pauses) == n
+    ev = h.snapshot()["events"]
+    assert len(ev) == 1 and ev[0]["paused"] is True and ev[0]["count"] == 3
 
 
 def test_watchdog_renews_disarms_and_persists(tmp_path: Path) -> None:

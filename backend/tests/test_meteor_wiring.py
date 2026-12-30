@@ -592,3 +592,15 @@ def test_the_operator_feeds_the_health_temperatures_to_the_jet_pass_log(
     with TestClient(app):
         app.state.meteor_health.latest = {"1:1:1": 41.5}
         assert app.state.meteor.head_temps_fn() == {"1:1:1": 41.5}
+
+
+def test_meteor_page_errors_list_each_distinct_error_once(
+    svc: tuple[MeteorService, Head],
+) -> None:
+    s, _ = svc
+    s.client._handle_downlink({"cmd": "PrintEngineError", "error": "head fault"})
+    for ms in range(40):  # more than the page's 30 rows
+        s.client._handle_downlink({"cmd": "PrintEngineError", "error":
+                                   f"[077b4] 22-12-2026 11:39:54.{ms:03d} *** open failed"})
+    assert [(e["text"][-11:], e["count"]) for e in s.telemetry()["errors"]] == [
+        ("head fault", 1), ("open failed", 40)]

@@ -9,6 +9,19 @@ corresponds to a tagged merge to `main`.
 - Added: each science photo saves the camera values read back, whether each one locked, and the photo's measured color. A value the camera won't report (gain, in the browser) is saved as unknown.
 - Added: a warning when the camera refuses a setting, when a photo's color or brightness changes from the print's first photo, or when the photo size doesn't match the bed calibration. The print continues.
 
+## v0.81.1 — 2026-12-29
+
+### Fixed
+- **A repeated Meteor error no longer floods the run log.** Meteor re-sends some lines many times a
+  second (one overnight run: 2.2 million lines, 24 different messages, a 618 MB `events.json`). The
+  run's `events.json`, the live event log, the Health tab and the Meteor page now keep one row per
+  different error, with `count` and the last time it was seen (`last_seen_ns` in `events.json`).
+  Replaying that run gives a 253 kB file with the same total count.
+- **A flood can no longer hide another error.** The operator read errors from a 200-line buffer
+  twice a second, and that run filled it 387 times, so a different error in the same burst could be
+  lost, for the pause rule too. Every distinct error is now counted as it arrives. The
+  pause-on-error rule is otherwise unchanged: every new occurrence still applies it.
+
 ## v0.81.0 — 2026-12-22
 
 ### Added
