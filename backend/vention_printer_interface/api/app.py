@@ -249,6 +249,13 @@ from vention_printer_interface.vision.center_sweep import best_center_pose
 from vention_printer_interface.vision.circle_detect import center_offset_px, detect_piston_circle
 from vention_printer_interface.vision.coverage import coverage
 from vention_printer_interface.vision.events import label_to_stage
+from vention_printer_interface.vision.flat_field import (
+    apply_flat_field,
+    build_flat_field,
+    load_flat_field,
+    save_flat_field,
+    unevenness,
+)
 from vention_printer_interface.vision.frame_integrity import frame_truncation
 from vention_printer_interface.vision.frame_source import (
     AVFoundationFrameSource,
@@ -1027,6 +1034,7 @@ def create_app(
             log.warning("shared settings: first sync with %s failed (%s)", shared_dir, exc)
     jobs = JobStore(jobs_roots or [_jobs_resolved.path])
     vision_calibration_path = root / ".vision_calibration.json"
+    flat_field_path = root / ".vision_flat_field.json"
     vision_roles_path = root / ".vision_roles.json"
     vision_settings_path = root / ".vision_settings.json"
     # Operator-set AVFoundation unique id for the science camera (Phase-2 unattended capture). When
@@ -1223,6 +1231,7 @@ def create_app(
                 run_dir_provider=lambda: recorder.current_run_dir,
                 calibration=load_calibration(vision_calibration_path),
                 camera_role="science",
+                flat_field_path=flat_field_path,
             )
             vision_svc.on_settled = lambda layer, stage, _ok: mark_capture_settled(layer, stage)
             try:
@@ -4148,6 +4157,63 @@ def create_app(
         )
         return result
 
+    # ---- even lighting (flat field) ----------------------------------------------------------
+    def _decode_photo(body: bytes) -> np.ndarray:
+        import cv2
+
+        arr = cv2.imdecode(np.frombuffer(body, dtype=np.uint8), cv2.IMREAD_COLOR) if body else None
+        if arr is None:
+            raise HTTPException(400, "could not decode uploaded image")
+        return arr
+
+    def _flat_field_idle() -> None:
+        if printer().state in (PrintState.RUNNING, PrintState.PAUSED):
+            raise HTTPException(409, "a print is running: changing the lighting correction now "
+                                     "would make its photos differ between layers")
+
+    @app.get("/api/vision/flat-field")
+    def get_flat_field() -> dict[str, Any]:
+        ff = load_flat_field(flat_field_path)
+        return {"flat_field": ff.summary() if ff else None}
+
+    @app.post("/api/vision/flat-field")
+    async def make_flat_field(request: Request) -> dict[str, Any]:
+        """Learn the lighting correction from a photo (raw body) of a blank surface."""
+        _flat_field_idle()
+        body = await request.body()
+        version = datetime.now(UTC).strftime("flat-%Y%m%dT%H%M%SZ")
+        try:  # worker thread: see science_capture
+            ff = await run_in_threadpool(lambda: build_flat_field(_decode_photo(body), version))
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        save_flat_field(flat_field_path, ff)
+        ev("flat_field_saved", ff.summary())
+        return {"flat_field": ff.summary()}
+
+    @app.post("/api/vision/flat-field/check")
+    async def check_flat_field(request: Request) -> dict[str, Any]:
+        """How even a NEW photo of the blank surface is, before and after the saved correction."""
+        ff = load_flat_field(flat_field_path)
+        if ff is None:
+            raise HTTPException(409, "no lighting correction saved")
+        body = await request.body()
+
+        def measure() -> dict[str, Any]:
+            photo = _decode_photo(body)
+            fixed, skipped = apply_flat_field(photo, ff)
+            if skipped:
+                raise HTTPException(400, skipped)
+            return {"before": round(unevenness(photo), 4), "after": round(unevenness(fixed), 4)}
+
+        return await run_in_threadpool(measure)
+
+    @app.delete("/api/vision/flat-field")
+    def remove_flat_field() -> dict[str, Any]:
+        _flat_field_idle()
+        flat_field_path.unlink(missing_ok=True)
+        ev("flat_field_removed", {})
+        return {"flat_field": None}
+
     @app.get("/api/vision/captures")
     def vision_captures(run: str) -> list[dict[str, Any]]:
         target = _run_dir_opt(run)  # local or a mounted drive; None -> no run yet -> empty list
@@ -4267,6 +4333,7 @@ def create_app(
                 review["warnings"].append({"code": "size_mismatch", "text": mismatch})
             paths = store_uploaded(
                 arr, run_dir=run_dir, calibration=calibration, review=review,
+                flat_field=load_flat_field(flat_field_path),
                 layer=layer, stage=stage, cad_layer=cad_layer, axis_positions=axis, job=job,
             )
             if paths is None:

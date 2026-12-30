@@ -11,6 +11,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.83.0",
+    date: "2026-12-29",
+    changes: [
+      "Added: Settings → Even lighting. One photo of plain white paper measures how uneven the light on the bed is (left to right, shadows, edge tint), and later science photos are corrected for it. The photo as taken is kept unchanged beside the corrected one.",
+      "Printed powder, marks, and photos that are too bright or too dark are refused, so stray ink is never mistaken for shadow and hidden. Each photo records whether the correction was applied, and why not if it wasn't.",
+    ],
+  },
+  {
     version: "0.82.0",
     date: "2026-12-29",
     changes: [
