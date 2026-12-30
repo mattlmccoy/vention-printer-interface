@@ -8,6 +8,7 @@
  * print) and takes the still exactly the way print stills are taken. */
 import { loadRoleMap } from "./camera_roles.ts";
 import { loadCameraSettings } from "./overview_settings.ts";
+import { unlockForSetup } from "./camera_lock.ts";
 import { fullResScienceStill } from "../components/ScienceCaptureClient.tsx";
 
 export async function captureScienceStillOnce(storage: Storage | null): Promise<Blob> {
@@ -19,7 +20,7 @@ export async function captureScienceStillOnce(storage: Storage | null): Promise<
   if (!md?.getUserMedia) {
     throw new Error("This browser can't open cameras (getUserMedia unavailable).");
   }
-  const resolution = loadCameraSettings(storage, "science").resolution;
+  const { resolution, manual } = loadCameraSettings(storage, "science");
   const video = document.createElement("video");
   video.muted = true;
   video.playsInline = true;
@@ -28,7 +29,7 @@ export async function captureScienceStillOnce(storage: Storage | null): Promise<
   // resolution, taken with the science camera alone (fullResScienceStill). A calibration only holds
   // at the photo size it was fitted on, so all three must share this one path. (Before 0.15.0 the
   // Mac's non-lightweight path took stills from a <=1080p stream.)
-  const r = await fullResScienceStill(deviceId, resolution, video);
+  const r = await fullResScienceStill(deviceId, resolution, video, (track, deps) => unlockForSetup(track, manual, deps));
   if (r.blob) return r.blob;
   throw new Error(
     `Could not grab a full-resolution science frame — check the camera is connected and not open elsewhere. (${r.attempts.join("; ") || "no reason recorded"})`,

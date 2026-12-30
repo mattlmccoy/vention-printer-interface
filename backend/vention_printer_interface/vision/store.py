@@ -43,7 +43,17 @@ _SIDECAR_TEMPLATE: dict[str, Any] = {
         "white_balance": None,
         "auto_exposure": None,
         "auto_white_balance": None,
+        # The rest are only known for browser stills (vision/still_check.py). None = unknown.
+        "focus": None,
+        "auto_focus": None,
+        "brightness": None,
+        "contrast": None,
+        "saturation": None,
+        "sharpness": None,
     },
+    "lock": None,  # per control: target, value read back, and locked/refused/unknown/unsupported
+    "color": None,  # measured from the image: mean_rgb, powder_level, reference_layer
+    "warnings": None,
     "lens_notes": None,
     "calibration": {
         "version": None,

@@ -576,16 +576,19 @@ export const api = {
   scienceClientFallback: (seq: number) => req<{ queued: boolean }>(
     "POST", `/api/vision/science/client-fallback?seq=${encodeURIComponent(seq)}`,
   ),
-  scienceCaptureUpload: async (blob: Blob, p: { layer: number; stage: string; cadLayer?: number }): Promise<boolean> => {
+  scienceCaptureUpload: async (blob: Blob, p: { layer: number; stage: string; cadLayer?: number; camera?: import("./camera_lock.ts").CameraReport | null }): Promise<import("./camera_lock.ts").StillWarning[]> => {
     const q = new URLSearchParams({ layer: String(p.layer), stage: p.stage });
     if (p.cadLayer != null) q.set("cad_layer", String(p.cadLayer));
+    if (p.camera) q.set("camera", JSON.stringify(p.camera));
     const res = await fetch(apiUrl(base, `/api/vision/science/capture?${q.toString()}`), {
       method: "POST",
       headers: { [CLIENT_HEADER]: "1", "Content-Type": blob.type || "image/webp" },
       body: blob,
     });
     if (!res.ok) throw new ApiError(res.status, `${res.status} science capture`);
-    return true;
+    const body = await res.json().catch(() => null) as { warnings?: import("./camera_lock.ts").StillWarning[] } | null;
+    // An operator from before 0.82 stores the photo but drops the camera values: say so.
+    return body?.warnings ?? [{ code: "old_operator", text: "this Printerface version doesn't save camera values; update it" }];
   },
   // Upload one OVERVIEW timelapse frame (raw body) during a recording; stored under <run>/overview/.
   overviewTimelapseUpload: async (blob: Blob): Promise<boolean> => {

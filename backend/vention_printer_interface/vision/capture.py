@@ -366,12 +366,14 @@ def store_uploaded(
     axis_positions: dict[str, float] | None = None,
     job: dict[str, Any] | None = None,
     host_timestamp_ns: int = 0,
+    review: dict[str, Any] | None = None,
 ) -> dict[str, str] | None:
     """Store a CLIENT-uploaded still (the browser grabbed it from the assigned science camera
     and POSTed it here). Goes through the same register + write_capture + manifest path as a
     server grab, tagged source="client". Returns the written paths, or None if no run is active.
     This is the reliable capture path on macOS, where the server's cv2 device index mis-resolves
-    between two identical cameras — the browser opens the right camera by its deviceId."""
+    between two identical cameras — the browser opens the right camera by its deviceId.
+    ``review`` (still_check.review_still) adds the camera values, measured color and warnings."""
     base = run_dir
     if base is None:
         log.debug("no active run dir; dropping client capture layer %s %s", layer, stage)
@@ -382,19 +384,21 @@ def store_uploaded(
     if truncated:
         raise ValueError(f"uploaded science image: {truncated}")
     registered, registered_space = register_frame(image, calibration)
+    review = review or {}
     meta: dict[str, Any] = {
         "run_id": Path(base).name,
         "host_timestamp_ns": host_timestamp_ns or time.time_ns(),
         "job": job or {},
         "axis_positions_mm": axis_positions or {},
         "cad_layer": cad_layer,
-        "camera": {"role": camera_role, "model": None, "asin": None,
-                   "device_id": None, "device_index": None},
-        "capture": {"requested": None,
+        "camera": {"role": camera_role, "model": review.get("model"), "asin": None,
+                   "device_id": review.get("device_id"), "device_index": None},
+        "capture": {"requested": review.get("requested"),
                     "actual": {"width": int(image.shape[1]), "height": int(image.shape[0])}},
         "calibration": _calibration_metadata(calibration, image),
         "registered_space": registered_space,
         "source": "client",
+        **{k: review[k] for k in ("controls", "lock", "color", "warnings") if k in review},
     }
     paths = write_capture(
         Path(base), layer=layer, stage=stage, raw=image, registered=registered, meta=meta

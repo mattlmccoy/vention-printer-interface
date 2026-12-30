@@ -285,6 +285,7 @@ from vention_printer_interface.vision.registration import (
     validate_dimensions,
     view_tilt_deg,
 )
+from vention_printer_interface.vision.still_check import parse_camera_report, review_still
 from vention_printer_interface.vision.store import read_manifest, write_overview_frame
 from vention_printer_interface.vision.usb_health import usb_camera_health
 from vention_printer_interface.vision.uvc_backend import MacUvcBackend, UvcBackend
@@ -4208,12 +4209,15 @@ def create_app(
         layer: int = Query(...),
         stage: str = Query(...),
         cad_layer: int | None = Query(default=None),
+        camera: str | None = Query(default=None),
     ) -> dict[str, Any]:
         """CLIENT-side science capture: the browser grabs the still from the ASSIGNED science camera
         (opened by its deviceId — reliable on macOS, unlike the server's cv2 device index) and POSTs
         the encoded image as the raw body. The operator decodes it and stores it through the same
         path as a server grab, enriching job + axis positions server-side (the browser can't read
-        the recoater position). Query: layer (absolute), stage, cad_layer (printing index)."""
+        the recoater position). Query: layer (absolute), stage, cad_layer (printing index),
+        camera (JSON: the locked settings the browser read back; see vision/still_check.py).
+        Answers with any warnings."""
         if stage not in ("pre_jet", "post_jet", "post_heat"):
             raise HTTPException(400, f"bad stage {stage!r}")
         # Browser device assignments are independent of server camera discovery. Saving an
@@ -4249,14 +4253,21 @@ def create_app(
                 axis = {names.get(int(k), str(k)): float(v) for k, v in tel["positions"].items()}
         except Exception:  # noqa: BLE001 - axis positions are best-effort metadata
             axis = {}
+        run_dir = rec().current_run_dir
+        if run_dir is None:
+            raise HTTPException(409, "no active recording run to store the capture under")
+        review = review_still(arr, parse_camera_report(camera), run_dir, stage)
+        mismatch = calibration_size_mismatch(arr, calibration) if calibration else None
+        if mismatch:
+            review["warnings"].append({"code": "size_mismatch", "text": mismatch})
         paths = store_uploaded(
-            arr, run_dir=rec().current_run_dir, calibration=calibration,
+            arr, run_dir=run_dir, calibration=calibration, review=review,
             layer=layer, stage=stage, cad_layer=cad_layer, axis_positions=axis, job=job,
         )
         if paths is None:
             raise HTTPException(409, "no active recording run to store the capture under")
         app.state.mark_capture_settled(layer, stage)
-        return {"stored": True}
+        return {"stored": True, "warnings": review["warnings"]}
 
     @app.post("/api/vision/overview/capture")
     async def overview_capture(request: Request) -> dict[str, Any]:

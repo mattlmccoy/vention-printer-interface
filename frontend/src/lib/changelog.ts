@@ -11,6 +11,15 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.82.0",
+    date: "2026-12-29",
+    changes: [
+      "Added: the science camera is locked during a print. White balance, exposure and focus are held at the same values for every photo, so colors and brightness no longer drift between layers. Values saved in Camera settings are used if there are any; otherwise white balance is 4650 K and exposure is set on the first photo.",
+      "Added: each science photo saves the camera values read back, whether each one locked, and the photo's measured color. A value the camera won't report (gain, in the browser) is saved as unknown.",
+      "Added: a warning when the camera refuses a setting, when a photo's color or brightness changes from the print's first photo, or when the photo size doesn't match the bed calibration. The print continues.",
+    ],
+  },
+  {
     version: "0.81.0",
     date: "2026-12-22",
     changes: [

@@ -154,7 +154,14 @@ def test_write_capture_fills_missing_meta_with_none(tmp_path):
         "white_balance": None,
         "auto_exposure": None,
         "auto_white_balance": None,
+        "focus": None,
+        "auto_focus": None,
+        "brightness": None,
+        "contrast": None,
+        "saturation": None,
+        "sharpness": None,
     }
+    assert (sidecar["lock"], sidecar["color"], sidecar["warnings"]) == (None, None, None)
     assert sidecar["calibration"] == {
         "version": None,
         "image_size": None,
