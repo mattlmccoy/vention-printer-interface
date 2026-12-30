@@ -84,12 +84,13 @@ function ErrorsCard({ h }: { h: MeteorHealth }) {
       <p className="sub">Since this operator started. Routine messages from harmless reads are left out.</p>
       {h.events.length === 0 ? <div className="mtr-empty">None.</div> : (
         <table className="mtr-table">
-          <thead><tr><th>Time</th><th>From Meteor</th><th>What VPI did</th></tr></thead>
+          <thead><tr><th>Last seen</th><th>From Meteor</th><th>What VPI did</th></tr></thead>
           <tbody>
             {h.events.slice(0, 30).map((e, i) => (
               <tr key={i}>
                 <td className="num">{clock(e.t)}</td>
-                <td>{e.kind === "temperature" ? "Too hot: " : ""}{e.text}</td>
+                <td>{e.kind === "temperature" ? "Too hot: " : ""}{e.text}
+                  {(e.count ?? 1) > 1 && <> <b>×{e.count!.toLocaleString("en-US")}</b> since {clock(e.first_t ?? e.t)}</>}</td>
                 <td style={{ color: e.paused ? "var(--warn)" : "var(--muted)" }}>{e.action}</td>
               </tr>
             ))}

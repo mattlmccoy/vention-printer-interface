@@ -47,7 +47,7 @@ test("health chips: temperature, errors in the last 10 min, mute, watchdog, enco
   const c = Object.fromEntries(healthChips(health, safety, swaths).map((x) => [x.key, x]));
   assert.equal(c.temp.value, "38.6 °C");
   assert.equal(c.temp.tone, "ok");
-  assert.equal(c.errors.value, "1 in 10 min");
+  assert.equal(c.errors.value, "1 kind in 10 min");
   assert.equal(c.errors.tone, "err");
   assert.equal(c.mute.value, "head 1 rows 3–4 blank");
   assert.equal(c.mute.tone, "warn");

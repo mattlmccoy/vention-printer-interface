@@ -140,7 +140,7 @@ export interface MeteorTelemetry {
   spits?: MeteorSpitRec[]; confirms?: Array<{ layer: number; state: string; waited_s: number }>; error?: string;
   clean?: MeteorClean | null; base_freq_hz?: number | null;
 }
-export interface MeteorErrorMsg { t: number; text: string; benign: boolean }
+export interface MeteorErrorMsg { t: number; text: string; benign: boolean; count?: number }
 export interface MeteorClean {
   state: "running" | "done" | "cancelled" | "failed"; duration_s: number; freq_hz: number; target: string;
   total: number; fired: number; started: number; ended?: number; error: string | null;
@@ -162,7 +162,7 @@ export interface UnblockerStatus { state: "idle" | "running" | "done" | "stopped
 export interface MeteorSpitResult { queued: boolean; fired: boolean; count?: number; position_mm?: number; detail?: string; cancelled?: boolean; reason?: string }
 export type MeteorCalibration = Record<string, unknown>;
 export interface MeteorHeadInfo { key: string; pcc: number; hdc: number; head: number; temp_c: number | null; serial: string | null; supported: boolean; error?: string }
-export interface MeteorHealthEvent { t: number; kind: "error" | "temperature"; text: string; action: string; paused: boolean; extra: Record<string, unknown> }
+export interface MeteorHealthEvent { t: number; kind: "error" | "temperature"; text: string; action: string; paused: boolean; extra: Record<string, unknown>; count?: number; first_t?: number | null }
 export interface MeteorWatchdog { enabled: boolean; timeout_s: number; renew_every_s: number; armed: boolean; last_renewal: number | null; last_error: string | null; renewals: number }
 export interface MeteorHealth {
   reachable: boolean | null; error: string | null; discovered: boolean; heads: MeteorHeadInfo[]; temp_period_s: number;

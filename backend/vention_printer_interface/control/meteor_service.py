@@ -812,8 +812,8 @@ class MeteorService:
         except Exception:  # noqa: BLE001 - psutil access issues must not break telemetry
             app = None
         tel["errors"] = [
-            {"t": t, "text": text, "benign": is_benign_error(text)}
-            for t, text in list(self.client.errors)[-30:]
+            {"t": r.last_t, "text": r.text, "benign": is_benign_error(r.text), "count": r.count}
+            for r in sorted(list(self.client.error_log.values()), key=lambda r: r.last_t)[-30:]
         ]
         return {
             "enabled": True,

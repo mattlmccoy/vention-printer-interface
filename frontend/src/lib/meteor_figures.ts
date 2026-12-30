@@ -75,7 +75,7 @@ export function healthFigures(h: MeteorHealth | null): Fig[] {
     : fig("Power watchdog", "off", "not armed");
   const day = new Date(h.now * 1000).toDateString();
   const today = h.events.filter((e) => e.kind === "error" && new Date(e.t * 1000).toDateString() === day);
-  const errs = fig("Errors today", String(today.length), `${today.filter((e) => e.paused).length} paused the print`, today.length ? "warn" : "");
+  const errs = fig("Errors today", String(today.length), `different messages · ${today.filter((e) => e.paused).length} paused the print`, today.length ? "warn" : "");
   return [temp, heads, wd, errs];
 }
 

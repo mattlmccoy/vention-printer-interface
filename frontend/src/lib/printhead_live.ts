@@ -32,7 +32,7 @@ export function healthChips(h: MeteorHealth | null, s: MeteorSafety | null, sw: 
     { key: "meteor", label: "Meteor", value: h == null ? "—" : h.reachable ? "connected" : "unreachable", tone: h == null ? "" : h.reachable ? "ok" : "err" },
     { key: "temp", label: "head temp", value: hottest == null ? "—" : `${hottest.toFixed(1)} °C`,
       tone: hottest == null ? "" : limit != null && hottest >= limit ? "err" : limit != null && hottest >= limit - 3 ? "warn" : "ok" },
-    { key: "errors", label: "PrintEngine errors", value: h == null ? "—" : recentErr ? `${recentErr} in 10 min` : "none", tone: recentErr ? "err" : h == null ? "" : "ok" },
+    { key: "errors", label: "PrintEngine errors", value: h == null ? "—" : recentErr ? `${recentErr} kind${recentErr === 1 ? "" : "s"} in 10 min` : "none", tone: recentErr ? "err" : h == null ? "" : "ok" },
     { key: "mute", label: "mute", value: s == null ? "—" : muted ? muted.replace(/^Printing blank: /, "").replace(/ \(HDC [^)]*\)/g, "").replace(/\.$/, "") + " blank" : "nothing muted", tone: muted ? "warn" : s == null ? "" : "ok" },
     { key: "watchdog", label: "power watchdog",
       value: !wd ? "—" : !wd.enabled ? "off" : wd.armed && wd.last_renewal != null ? `armed · ${Math.max(0, Math.round(now - wd.last_renewal))} s ago` : `not renewing${wd.last_error ? `: ${wd.last_error}` : ""}`,

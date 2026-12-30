@@ -54,6 +54,14 @@ test("health matches the old Head health strip on real data", () => {
   assert.equal(f[1].sub, "read every 5 s");
 });
 
+test("errors today counts different messages and says so", () => {
+  const now = fx.health.now;
+  const e = { t: now, kind: "error", text: "open failed", action: "logged only", paused: false, extra: {}, count: 5000 };
+  const f = healthFigures({ ...fx.health, events: [e, { ...e, text: "head fault", count: 1, paused: true }] } as typeof fx.health);
+  assert.equal(vs(f)[3], "Errors today=2");
+  assert.equal(f[3].sub, "different messages · 1 paused the print");
+});
+
 test("nozzles: Meteor's empty missing list, the head voltage, and no job analysed yet", () => {
   const f = nozzleFigures({ cal: fx.calibration, headType: fx.config.head_type, usage: null });
   assert.deepEqual(vs(f), ["Missing nozzles=0", "Head voltage=26.0 V", "Nozzles used=—", "Under the part=—"]);

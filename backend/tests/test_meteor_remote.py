@@ -397,3 +397,16 @@ def test_every_queued_job_is_centred_across_the_head(
     adds = [m for m in fake.received if m["cmd"] == "AddPrintJobReq"]
     assert len(adds) == 3  # one direct, then FileExist + group-name retry
     assert all(m.get("yoffsetmode") == "centre" for m in adds), [m.get("yoffsetmode") for m in adds]
+
+
+def test_error_log_counts_repeats_and_never_loses_a_distinct_error(client: MeteorClient) -> None:
+    """2026-12-21: one TIFF failure logged 1.4 million times overnight filled the 200-line buffer
+    between two reads, so another error in the same burst could be dropped unseen."""
+    client._handle_downlink({"cmd": "PrintEngineError", "error": "head 1 over temperature"})
+    for ms in range(500):
+        line = f"[077b4] 22-12-2026 11:39:54.{ms:03d} *** CTiffLoader::Open() Failed to open file"
+        client._handle_downlink({"cmd": "PrintEngineError", "error": line})
+    log = client.error_log
+    assert {k: r.count for k, r in log.items()} == {
+        "head 1 over temperature": 1, "*** CTiffLoader::Open() Failed to open file": 500}
+    assert log["*** CTiffLoader::Open() Failed to open file"].text == line  # the latest line

@@ -23,6 +23,7 @@ from __future__ import annotations
 import itertools
 import json
 import logging
+import re
 import socket
 import threading
 import time
@@ -62,6 +63,33 @@ def is_error_echo(text: str) -> bool:
 
 def is_benign_error(text: str) -> bool:
     return any(m in text for m in BENIGN_ERROR_MARKERS)
+
+
+# "[077b4] 22-12-2026 11:39:54.824 ": PrintEngine's thread id and time, new on every line.
+_LINE_STAMP = re.compile(r"^\[\w+\] \d\d-\d\d-\d{4} \d\d:\d\d:\d\d\.\d+ ")
+
+
+def error_message(text: str) -> str:
+    """What a PrintEngine line says, without its stamp: the same for every repeat."""
+    return _LINE_STAMP.sub("", text)
+
+
+@dataclass
+class ErrorRecord:
+    """One distinct PrintEngine error: its latest line and how often Meteor has sent it."""
+
+    text: str
+    last_t: float
+    count: int = 1
+
+
+def count_error(error_log: dict[str, ErrorRecord], t: float, text: str) -> None:
+    rec = error_log.get(error_message(text))
+    if rec is None:
+        error_log[error_message(text)] = ErrorRecord(text, t)
+    else:
+        rec.text, rec.last_t = text, t
+        rec.count += 1  # last: a reader that sees the new count sees the new line too
 
 
 class MeteorError(RuntimeError):
@@ -143,6 +171,9 @@ class MeteorClient:
         self._cond = threading.Condition()
         self.job_events: dict[str, deque[JobEventRecord]] = defaultdict(lambda: deque(maxlen=50))
         self.errors: deque[tuple[float, str]] = deque(maxlen=200)
+        # Every distinct error since connecting, by message. Meteor can repeat one line hundreds
+        # of times a second, which pushes everything else out of ``errors``.
+        self.error_log: dict[str, ErrorRecord] = {}
         self.downlink_connected = False
         self._callbacks: list[Callable[[Msg], None]] = []
 
@@ -290,7 +321,9 @@ class MeteorClient:
                     self.job_events["*"].append(rec)
             elif cmd == "PrintEngineError":
                 text = str(msg.get("error", ""))
-                self.errors.append((time.time(), text))
+                now = time.time()
+                self.errors.append((now, text))
+                count_error(self.error_log, now, text)
                 if is_benign_error(text):
                     log.info("PrintEngine (benign): %s", text)
                 else:
