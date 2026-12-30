@@ -13,6 +13,7 @@ import { loadCameraSettings } from "../lib/overview_settings.ts";
 import { blankReason, captureFailureMessage } from "../lib/capture_diagnostics.ts";
 import { cameraBus, captureFullResStill } from "../lib/camera_bus.ts";
 import { fullResConstraints } from "../lib/camera_mode.ts";
+import { loadRunLock, lockCamera, newWarnings, saveRunLock, type CameraReport, type LockDeps, type LockValues } from "../lib/camera_lock.ts";
 
 const storage = typeof localStorage === "undefined" ? null : localStorage;
 
@@ -93,11 +94,13 @@ export async function grabScienceStill(
  *  camera ALONE at `resolution`, grab the RAW frame (lossless PNG, never the camera's JPEG photo),
  *  close, resume. The print client AND the Calibrate/Validate panels use this one function, so a
  *  calibration is fitted on stills of the same size and source as the print stills it is applied to
- *  (the operator refuses to measure a still of another size). */
+ *  (the operator refuses to measure a still of another size). `prepare` sets the camera up after it
+ *  opens and before the grab (lock it for a print, or back to auto for setup); if it fails the photo is still taken. */
 export async function fullResScienceStill(
   deviceId: string,
   resolution: string,
   video: HTMLVideoElement,
+  prepare?: (track: MediaStreamTrack, deps: LockDeps) => Promise<unknown>,
 ): Promise<{ blob: Blob | null; attempts: string[]; openMs: number; totalMs: number }> {
   const [w, h] = resolution.split("x").map(Number);
   const requested = { width: Number.isFinite(w) ? w : 1920, height: Number.isFinite(h) ? h : 1080 };
@@ -110,7 +113,19 @@ export async function fullResScienceStill(
       await waitForCameraFrame(video, new AbortController().signal, 8000);
       return s;
     },
-    grab: (s) => grabScienceStill(s, video, requested, { skipPhoto: true }),
+    grab: async (s) => {
+      const track = s.getVideoTracks()[0];
+      if (prepare && track) {
+        try {
+          await prepare(track, {
+            brightness: () => cameraSourceStats(video, video.videoWidth, video.videoHeight)?.mean ?? null,
+            sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+            now: () => performance.now(),
+          });
+        } catch (e) { console.warn("science camera setup failed; taking the photo anyway", e); }
+      }
+      return grabScienceStill(s, video, requested, { skipPhoto: true });
+    },
   });
   video.srcObject = null;
   return r;
@@ -128,6 +143,8 @@ export function ScienceCaptureClient({ status, onError }: {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const lastSeq = useRef(0);
   const captureOwnerRef = useRef(false);
+  // This print's locked camera values and the warnings its last still raised (camera_lock.ts).
+  const lockRef = useRef<{ run: string | null; values: LockValues | null; active: string[] }>({ run: null, values: null, active: [] });
   const [streamReady, setStreamReady] = useState(false);
   const [captureOwner, setCaptureOwner] = useState(false);
 
@@ -227,13 +244,23 @@ export function ScienceCaptureClient({ status, onError }: {
     const layer = cr.layer;
     const cadLayer = cr.cad_layer ?? undefined;
     const stage = cr.stage;
+    const run = status?.recording.run ?? null;
+    if (lockRef.current.run !== run) lockRef.current = { run, values: loadRunLock(storage, run), active: [] };
+    const lock = lockRef.current;
     let cancelled = false;
     (async () => {
-      const resolution = loadCameraSettings(storage, "science").resolution;
+      const { resolution, manual } = loadCameraSettings(storage, "science");
       const video = videoRef.current;
+      let camera: CameraReport | null = null;
       const { blob, attempts } = deviceId && video
         ? await (async () => {
-          const r = await fullResScienceStill(deviceId, resolution, video);
+          const r = await fullResScienceStill(deviceId, resolution, video, async (track, deps) => {
+            const locked = await lockCamera(track, manual, lock.values, deps);
+            const [width, height] = resolution.split("x").map(Number);
+            camera = { ...locked.report, device_id: deviceId, requested: { width, height } };
+            lock.values = locked.values;
+            saveRunLock(storage, run, locked.values);
+          });
           console.info(`science still layer ${cadLayer ?? layer} ${stage}: full-res open ${Math.round(r.openMs)} ms, total ${Math.round(r.totalMs)} ms`);
           return r;
         })()
@@ -251,7 +278,10 @@ export function ScienceCaptureClient({ status, onError }: {
         return;
       }
       try {
-        await api.scienceCaptureUpload(blob, { layer, stage, cadLayer });
+        const warnings = await api.scienceCaptureUpload(blob, { layer, stage, cadLayer, camera });
+        const fresh = newWarnings(lock.active, warnings);
+        lock.active = warnings.map((w) => w.code);
+        if (fresh.length) onError(`Science photo, layer ${cadLayer ?? layer}: ${fresh.map((w) => w.text).join("; ")}. The photo was saved and the print continues.`);
       } catch (error) {
         try {
           await api.scienceClientFallback(cr.seq);

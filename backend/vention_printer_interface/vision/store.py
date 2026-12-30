@@ -11,8 +11,12 @@ from __future__ import annotations
 
 import hashlib
 import json
+import threading
 from pathlib import Path
 from typing import Any
+
+# Photos save on worker threads, so two can finish at once; the manifest is rewritten whole.
+_MANIFEST_LOCK = threading.RLock()
 
 # The sidecar's fixed shape (spec "Data model"). Every leaf defaults to None so a
 # caller can supply any subset of `meta` without inventing values for the rest.
@@ -43,7 +47,17 @@ _SIDECAR_TEMPLATE: dict[str, Any] = {
         "white_balance": None,
         "auto_exposure": None,
         "auto_white_balance": None,
+        # The rest are only known for browser stills (vision/still_check.py). None = unknown.
+        "focus": None,
+        "auto_focus": None,
+        "brightness": None,
+        "contrast": None,
+        "saturation": None,
+        "sharpness": None,
     },
+    "lock": None,  # per control: target, value read back, and locked/refused/unknown/unsupported
+    "color": None,  # measured from the image: mean_rgb, powder_level, reference_layer
+    "warnings": None,
     "lens_notes": None,
     "calibration": {
         "version": None,
@@ -166,9 +180,10 @@ def _manifest_path(base: Path) -> Path:
 def read_manifest(base: Path) -> list[dict[str, Any]]:
     """Read the run's capture manifest, or an empty list when none has been written yet."""
     p = _manifest_path(base)
-    if not p.exists():
-        return []
-    records: list[dict[str, Any]] = json.loads(p.read_text(encoding="utf-8"))
+    with _MANIFEST_LOCK:
+        if not p.exists():
+            return []
+        records: list[dict[str, Any]] = json.loads(p.read_text(encoding="utf-8"))
     return records
 
 
@@ -176,6 +191,7 @@ def append_manifest(base: Path, record: dict[str, Any]) -> None:
     """Append one capture record to the run's manifest."""
     p = _manifest_path(base)
     p.parent.mkdir(parents=True, exist_ok=True)
-    records = read_manifest(base)
-    records.append(record)
-    p.write_text(json.dumps(records, indent=2), encoding="utf-8")
+    with _MANIFEST_LOCK:
+        records = read_manifest(base)
+        records.append(record)
+        p.write_text(json.dumps(records, indent=2), encoding="utf-8")

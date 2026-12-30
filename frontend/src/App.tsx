@@ -279,7 +279,7 @@ export function App() {
               {err && <span className="apierr" title={err}>{err}</span>}
             </div>
           )}
-          {!g.faulted && (err || showWarnings(c?.warnings, dismissedWarn)) && <div className={`banner ${err ? "err" : "warn"}`}>{err ? <span className="apierr" style={{ marginLeft: 0, maxWidth: "100%" }}>{err}</span> : c?.warnings.join("; ")}<button style={{ marginLeft: "auto" }} onClick={() => (err ? setErr(null) : setDismissedWarn(warningsKey(c?.warnings ?? [])))}>dismiss</button></div>}
+          {!g.faulted && (err || showWarnings(c?.warnings, dismissedWarn)) && <div className={`banner ${err ? "err" : "warn"}`}>{err ? <span className="apierr" style={{ marginLeft: 0, maxWidth: "100%", whiteSpace: "normal" }}>{err}</span> : c?.warnings.join("; ")}<button style={{ marginLeft: "auto" }} onClick={() => (err ? setErr(null) : setDismissedWarn(warningsKey(c?.warnings ?? [])))}>dismiss</button></div>}
           {!g.faulted && g.connected && anyUnref && (
             <div className="banner warn">
               <b>NOT HOMED</b>
