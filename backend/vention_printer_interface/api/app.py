@@ -34,6 +34,7 @@ from urllib.parse import quote
 import cv2
 import numpy as np
 from fastapi import FastAPI, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
+from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import (
     FileResponse,
@@ -4233,41 +4234,47 @@ def create_app(
         body = await request.body()
         if not body:
             raise HTTPException(400, "empty image body")
-        import cv2
+        # On a worker thread: a full-size lossless save takes seconds, and on the event loop it
+        # froze every other request, the on-screen E-STOP included.
+        def save() -> dict[str, Any]:
+            import cv2
 
-        arr = cv2.imdecode(np.frombuffer(body, dtype=np.uint8), cv2.IMREAD_COLOR)
-        if arr is None:
-            raise HTTPException(400, "could not decode uploaded image")
-        if not image_has_usable_content(arr):
-            raise HTTPException(422, "uploaded science image is blank or near-uniform")
-        truncated = frame_truncation(arr, order="bgr")  # cv2.imdecode -> BGR
-        if truncated:
-            raise HTTPException(422, f"uploaded science image: {truncated}")
-        job = app.state.job.to_dict() if app.state.job is not None else {}
-        axis: dict[str, float] = {}
-        try:
-            ctrl = getattr(app.state, "controller", None)
-            tel = ctrl.snapshot().get("telemetry") if ctrl is not None else None
-            if tel and tel.get("positions"):
-                names = axis_labels(shot_plan)
-                axis = {names.get(int(k), str(k)): float(v) for k, v in tel["positions"].items()}
-        except Exception:  # noqa: BLE001 - axis positions are best-effort metadata
-            axis = {}
-        run_dir = rec().current_run_dir
-        if run_dir is None:
-            raise HTTPException(409, "no active recording run to store the capture under")
-        review = review_still(arr, parse_camera_report(camera), run_dir, stage)
-        mismatch = calibration_size_mismatch(arr, calibration) if calibration else None
-        if mismatch:
-            review["warnings"].append({"code": "size_mismatch", "text": mismatch})
-        paths = store_uploaded(
-            arr, run_dir=run_dir, calibration=calibration, review=review,
-            layer=layer, stage=stage, cad_layer=cad_layer, axis_positions=axis, job=job,
-        )
-        if paths is None:
-            raise HTTPException(409, "no active recording run to store the capture under")
-        app.state.mark_capture_settled(layer, stage)
-        return {"stored": True, "warnings": review["warnings"]}
+            arr = cv2.imdecode(np.frombuffer(body, dtype=np.uint8), cv2.IMREAD_COLOR)
+            if arr is None:
+                raise HTTPException(400, "could not decode uploaded image")
+            if not image_has_usable_content(arr):
+                raise HTTPException(422, "uploaded science image is blank or near-uniform")
+            truncated = frame_truncation(arr, order="bgr")  # cv2.imdecode -> BGR
+            if truncated:
+                raise HTTPException(422, f"uploaded science image: {truncated}")
+            job = app.state.job.to_dict() if app.state.job is not None else {}
+            axis: dict[str, float] = {}
+            try:
+                ctrl = getattr(app.state, "controller", None)
+                tel = ctrl.snapshot().get("telemetry") if ctrl is not None else None
+                if tel and tel.get("positions"):
+                    names = axis_labels(shot_plan)
+                    axis = {names.get(int(k), str(k)): float(v)
+                            for k, v in tel["positions"].items()}
+            except Exception:  # noqa: BLE001 - axis positions are best-effort metadata
+                axis = {}
+            run_dir = rec().current_run_dir
+            if run_dir is None:
+                raise HTTPException(409, "no active recording run to store the capture under")
+            review = review_still(arr, parse_camera_report(camera), run_dir, stage)
+            mismatch = calibration_size_mismatch(arr, calibration) if calibration else None
+            if mismatch:
+                review["warnings"].append({"code": "size_mismatch", "text": mismatch})
+            paths = store_uploaded(
+                arr, run_dir=run_dir, calibration=calibration, review=review,
+                layer=layer, stage=stage, cad_layer=cad_layer, axis_positions=axis, job=job,
+            )
+            if paths is None:
+                raise HTTPException(409, "no active recording run to store the capture under")
+            app.state.mark_capture_settled(layer, stage)
+            return {"stored": True, "warnings": review["warnings"]}
+
+        return await run_in_threadpool(save)
 
     @app.post("/api/vision/overview/capture")
     async def overview_capture(request: Request) -> dict[str, Any]:

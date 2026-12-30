@@ -51,3 +51,46 @@ def test_browser_upload_without_server_camera(tmp_path: Path, calibrated: bool) 
         assert client.post(url, content=b"not an image").status_code == 400
         client.post("/api/recording/stop")
         assert client.post(url, content=encoded.tobytes()).status_code == 409
+
+
+def test_saving_a_photo_never_blocks_the_operator(tmp_path: Path, monkeypatch) -> None:
+    """A full-size lossless save takes seconds. On the event loop it froze every other request,
+    the on-screen E-STOP included, so it must run on a worker thread."""
+    import asyncio
+
+    from vention_printer_interface.api import app as app_module
+
+    on_loop: list[bool] = []
+    real = app_module.store_uploaded
+
+    def spy(*args, **kwargs):
+        try:
+            asyncio.get_running_loop()
+            on_loop.append(True)
+        except RuntimeError:
+            on_loop.append(False)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(app_module, "store_uploaded", spy)
+    app = create_app(backend="none", experiments_root=tmp_path, device_enumerator=lambda: [])
+    with TestClient(app) as client:
+        client.post("/api/recording/start", json={"name": "loop"})
+        image = np.zeros((64, 64, 3), np.uint8)
+        image[:, 32:] = 255
+        ok, encoded = cv2.imencode(".png", image)
+        assert ok
+        r = client.post("/api/vision/science/capture?layer=1&stage=post_jet",
+                        content=encoded.tobytes())
+        assert r.status_code == 200, r.text
+        client.post("/api/recording/stop")
+    assert on_loop == [False]
+
+
+def test_photos_saved_at_the_same_time_are_all_listed(tmp_path: Path) -> None:
+    from concurrent.futures import ThreadPoolExecutor
+
+    from vention_printer_interface.vision.store import append_manifest, read_manifest
+
+    with ThreadPoolExecutor(8) as pool:
+        list(pool.map(lambda i: append_manifest(tmp_path, {"layer": i}), range(60)))
+    assert sorted(r["layer"] for r in read_manifest(tmp_path)) == list(range(60))
