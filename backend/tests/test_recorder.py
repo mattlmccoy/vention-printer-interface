@@ -5,6 +5,7 @@ from typing import Any
 
 import pytest
 
+from vention_printer_interface.control.events import EventLog
 from vention_printer_interface.recording.recorder import (
     MOTION_PROFILE_FIELDS,
     Recorder,
@@ -94,6 +95,32 @@ def test_layout_and_manifest_on_clean_stop(tmp_path: Path) -> None:
     events = json.loads((run / "events.json").read_text())
     labels = [e["label"] for e in events]
     assert labels == ["recording_started", "layer_completed", "recording_stopped"]
+
+
+def test_run_log_keeps_one_row_per_repeated_meteor_error_per_run(tmp_path: Path) -> None:
+    rec, log = Recorder(tmp_path), EventLog()
+    log.add_sink(rec.event)  # as the operator wires it: both must count, neither twice
+
+    def errors_in(run: Path) -> list[tuple[str, int]]:
+        rows = json.loads((run / "events.json").read_text())
+        return [(e["data"]["text"], e["data"]["count"]) for e in rows
+                if e["label"] == "meteor_health_error"]
+
+    def fail(ms: int, count: int) -> None:
+        log.append("meteor_health_error", {
+            "text": f"[077b4] 22-12-2026 11:39:54.{ms:03d} *** open failed",
+            "action": "logged only", "count": count})
+
+    run1 = rec.start("one")
+    for ms in range(100):
+        fail(ms, 22)
+    rec.stop()
+    run2 = rec.start("two")
+    fail(500, 1)
+    fail(501, 1)
+    rec.stop()
+    assert errors_in(run1) == [("[077b4] 22-12-2026 11:39:54.000 *** open failed", 2200)]
+    assert errors_in(run2) == [("[077b4] 22-12-2026 11:39:54.500 *** open failed", 2)]
 
 
 def test_missing_manifest_means_incomplete(tmp_path: Path) -> None:

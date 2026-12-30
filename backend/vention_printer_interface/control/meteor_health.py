@@ -6,7 +6,8 @@ One ``MeteorHealth`` per operator, beside ``MeteorService``. A single background
   empty slot, and these reads make no PrintEngine errors - verified live 2026-12-09);
 - reads each head's temperature every ``temp_period_s`` into a rolling history (60 min);
 - reads each head's serial once (Xaar 200X heads don't report one: ``headsupported`` false);
-- turns every new, non-benign PrintEngine error into a log entry that says what VPI did;
+- turns every new, non-benign PrintEngine error into a log entry that says what VPI did; a repeat
+  adds to that entry's count and last-seen time, and still applies the rules below;
 - applies the rules: pause the VPI print (not just Meteor's queue, so motion stops too) on an
   error and/or when a head gets hotter than a limit, but only while a print is RUNNING;
 - keeps the head-power watchdog alive when enabled: Meteor powers the heads off unless the
@@ -28,7 +29,11 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Protocol
 
-from vention_printer_interface.meteor_remote.client import is_benign_error
+from vention_printer_interface.meteor_remote.client import (
+    ErrorRecord,
+    error_message,
+    is_benign_error,
+)
 
 log = logging.getLogger(__name__)
 
@@ -41,7 +46,7 @@ WATCHDOG_MAX_S = 65
 
 class HealthClient(Protocol):
     host: str
-    errors: deque[tuple[float, str]]
+    error_log: dict[str, ErrorRecord]
 
     def head_temperature(self, pcc: int = 1, hdc: int = 1, head: int = 1) -> float: ...
     def hdc_serial(self, pcc: int = 1, hdc: int = 1) -> dict[str, Any]: ...
@@ -104,6 +109,8 @@ class HealthEvent:
     action: str  # what VPI did
     paused: bool = False
     extra: dict[str, Any] = field(default_factory=dict)
+    count: int = 1
+    first_t: float | None = None  # ``t`` is the latest occurrence
 
 
 class MeteorHealth:
@@ -136,7 +143,8 @@ class MeteorHealth:
         self.watchdog = WatchdogState()
         self.reachable: bool | None = None
         self.last_error: str | None = None
-        self._errors_seen_t = clock()  # only errors after the operator started count
+        self._started_t = clock()  # only errors after the operator started count
+        self._errors_counted: dict[str, int] = {}  # message -> occurrences already handled
         self._next_temp = 0.0
         self._next_watchdog = 0.0
         self._next_retry = 0.0
@@ -257,16 +265,17 @@ class MeteorHealth:
                          {"head": key, "temp_c": temp, "limit_c": limit})
 
     def _check_errors(self) -> None:
-        new = [(t, text) for t, text in list(self.client.errors) if t > self._errors_seen_t]
-        if not new:
-            return
-        self._errors_seen_t = max(t for t, _ in new)
-        for t, text in new:
-            if is_benign_error(text):
+        for message, rec in list(self.client.error_log.items()):
+            count = rec.count  # read once: the downlink thread keeps adding
+            new = count - self._errors_counted.get(message, 0)
+            if not new or rec.last_t <= self._started_t:
                 continue
-            self._record(t, "error", text, {})
+            self._errors_counted[message] = count
+            if not is_benign_error(rec.text):
+                self._record(rec.last_t, "error", rec.text, {}, count=new)
 
-    def _record(self, t: float, kind: str, text: str, extra: dict[str, Any]) -> None:
+    def _record(self, t: float, kind: str, text: str, extra: dict[str, Any],
+                count: int = 1) -> None:
         wants_pause = (self.settings.pause_on_error if kind == "error"
                        else self.settings.temp_limit_c is not None)
         running = self._running_fn()
@@ -283,7 +292,14 @@ class MeteorHealth:
             action = "logged (no print running)"
         else:
             action = "logged only"
-        ev = HealthEvent(t, kind, text, action, paused, extra)
+        ev = HealthEvent(t, kind, text, action, paused, extra, count, t)
+        if kind == "error":
+            old = next((e for e in self.events if e.kind == kind and e.action == action
+                        and error_message(e.text) == error_message(text)), None)
+            if old is not None:  # a repeat: one entry, moved to the latest
+                self.events.remove(old)
+                ev.count, ev.first_t = old.count + count, old.first_t
+            extra = {**extra, "count": count}
         self.events.append(ev)
         self._event_fn(f"meteor_health_{kind}", {"text": text, "action": action, **extra})
 

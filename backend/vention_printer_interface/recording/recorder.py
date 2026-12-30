@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Any
 
 from vention_printer_interface import __version__
+from vention_printer_interface.control.events import add_event
 
 log = logging.getLogger(__name__)
 
@@ -623,9 +624,7 @@ class Recorder:
         with self._lock:
             if self.active is None:
                 return
-            self._events.append(
-                {"host_timestamp_ns": time.time_ns(), "label": label, "data": data or {}}
-            )
+            add_event(self._events, label, data or {})
 
     def stop(self) -> Path | None:
         self.event("recording_stopped", {})

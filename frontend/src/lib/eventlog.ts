@@ -31,6 +31,11 @@ export function describeEvent(e: EventItem): string {
     case "estop_released": return "E-STOP released";
     case "fault_cleared": return "Fault cleared";
     case "fault": return `FAULT — ${Array.isArray(d.reasons) ? d.reasons.join("; ") : rawSummary(d)}`;
+    case "meteor_health_error": {  // one row per message: a repeat adds to its count
+      const last = typeof d.last_seen_ns === "number" ? new Date(d.last_seen_ns / 1e6).toLocaleTimeString([], { hour12: false }) : "";
+      const n = typeof d.count === "number" && d.count > 1 ? ` · ×${d.count.toLocaleString("en-US")}, last ${last}` : "";
+      return `Meteor error: ${d.text} · ${d.action}${n}`;
+    }
     default: return `${e.label}${Object.keys(d).length ? ` · ${rawSummary(d)}` : ""}`;
   }
 }

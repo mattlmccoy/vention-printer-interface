@@ -11,6 +11,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "0.81.1",
+    date: "2026-12-29",
+    changes: [
+      "Fixed: an error Meteor keeps repeating is one row with a count and the time it was last seen, in the run's events, the live event log and the Health tab. One overnight run had logged 2.2 million lines (618 MB) for 24 different messages.",
+      "Fixed: a flood of repeats can no longer push a different Meteor error out before the operator reads it. Pause on error still acts on every new occurrence.",
+    ],
+  },
+  {
     version: "0.81.0",
     date: "2026-12-22",
     changes: [
