@@ -159,3 +159,35 @@ def test_api_capture_check_use_and_remove(tmp_path: Path, monkeypatch: Any) -> N
         monkeypatch.undo()
         assert c.delete(url).json() == {"flat_field": None}
         assert c.get(url).json() == {"flat_field": None}
+
+
+def test_measuring_a_photo_never_blocks_the_operator(tmp_path: Path, monkeypatch: Any) -> None:
+    """Same freeze as the science save: a full-size photo takes over a second to measure."""
+    import asyncio
+
+    from vention_printer_interface.api import app as app_module
+
+    on_loop: dict[str, bool] = {}
+
+    def spy(name: str) -> None:
+        real = getattr(app_module, name)
+
+        def wrapped(*args: Any) -> Any:
+            try:
+                asyncio.get_running_loop()
+                on_loop[name] = True
+            except RuntimeError:
+                on_loop[name] = False
+            return real(*args)
+
+        monkeypatch.setattr(app_module, name, wrapped)
+
+    spy("build_flat_field")
+    spy("apply_flat_field")
+    ok, buf = cv2.imencode(".png", _photo())
+    assert ok
+    app = create_app(backend="none", experiments_root=tmp_path, device_enumerator=lambda: [])
+    with TestClient(app) as c:
+        assert c.post("/api/vision/flat-field", content=buf.tobytes()).status_code == 200
+        assert c.post("/api/vision/flat-field/check", content=buf.tobytes()).status_code == 200
+    assert on_loop == {"build_flat_field": False, "apply_flat_field": False}
