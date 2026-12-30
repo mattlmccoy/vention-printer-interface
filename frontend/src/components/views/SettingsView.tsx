@@ -19,6 +19,7 @@ import { AutoCalibrationPanel } from "../AutoCalibrationPanel.tsx";
 import { waitSettled as sharedWaitSettled } from "../../lib/autocal.ts";
 import { parseFinalizeInputs } from "../../lib/calib_finalize.ts";
 import { ValidationPanel } from "../ValidationPanel.tsx";
+import { FlatFieldPanel } from "../FlatFieldPanel.tsx";
 import { PlotExportButtons } from "../PlotExportButtons.tsx";
 import { RemoteAccessPanel } from "../RemoteAccessPanel.tsx";
 import { pistonMaxPatch, type PistonField } from "../../lib/pistons.ts";
@@ -766,6 +767,7 @@ export function SettingsView({ status, gates, call, base, onOpenQuickStart, appe
             </div>
           )}
           {sel === "validate" && <ValidationPanel call={call} printing={gates.printActive} />}
+          {sel === "lighting" && <FlatFieldPanel printing={gates.printActive} />}
           {sel === "history" && <CalibrationHistoryPanel />}
           {sel === "pose" && <CaptureCalibration status={status} gates={gates} call={call} base={base} />}
           {sel === "manual" && <div className="body"><CalibrationForm call={call} disabled={!gates.reachable} /></div>}

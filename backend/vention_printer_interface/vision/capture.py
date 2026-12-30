@@ -24,6 +24,11 @@ from typing import Any
 import numpy as np
 
 from vention_printer_interface.vision.events import CaptureRequest, label_to_stage
+from vention_printer_interface.vision.flat_field import (
+    FlatField,
+    apply_flat_field,
+    load_flat_field,
+)
 from vention_printer_interface.vision.frame_integrity import frame_truncation
 from vention_printer_interface.vision.frame_source import Frame, FrameSource
 from vention_printer_interface.vision.registration import (
@@ -70,11 +75,13 @@ class VisionService:
         calibration: Calibration | None = None,
         camera_role: str | None = None,
         queue_max: int = 16,
+        flat_field_path: Path | None = None,  # read per capture: a new one applies at once
     ) -> None:
         self._source = source
         self._run_dir_provider = run_dir_provider
         self._calibration = calibration
         self._camera_role = camera_role
+        self._flat_field_path = flat_field_path
         self._q: queue.Queue[CaptureRequest] = queue.Queue(maxsize=queue_max)
         self._worker: threading.Thread | None = None
         self._stop = threading.Event()
@@ -250,7 +257,8 @@ class VisionService:
         truncated = frame_truncation(frame.image, order="bgr")  # cv2 frames are BGR
         if truncated:
             raise ValueError(f"camera returned a {truncated}")
-        registered, registered_space = register_frame(frame.image, self._calibration)
+        even, flat_meta = _even_lighting(frame.image, load_flat_field(self._flat_field_path))
+        registered, registered_space = register_frame(even, self._calibration)
 
         meta: dict[str, Any] = {
             "run_id": Path(base).name,
@@ -280,6 +288,7 @@ class VisionService:
             },
             "lens_notes": None,
             "calibration": _calibration_metadata(self._calibration, frame.image),
+            "flat_field": flat_meta,
             "registered_space": registered_space,
         }
 
@@ -335,6 +344,15 @@ class VisionService:
             return frame, True
         return frame, False
 
+
+def _even_lighting(image: Any, ff: FlatField | None) -> tuple[Any, dict[str, Any] | None]:
+    """The lighting-corrected still and its sidecar block (None = no correction saved)."""
+    if ff is None:
+        return image, None
+    out, skipped = apply_flat_field(image, ff)
+    return out, {"version": ff.version, "applied": skipped is None, "skipped_reason": skipped}
+
+
 def _calibration_metadata(calibration: Calibration | None, image: Any) -> dict[str, Any] | None:
     """The sidecar's calibration block. ``applied`` says whether this still was actually measured
     with the calibration; when not, ``skipped_reason`` says why (a different image size)."""
@@ -367,6 +385,7 @@ def store_uploaded(
     job: dict[str, Any] | None = None,
     host_timestamp_ns: int = 0,
     review: dict[str, Any] | None = None,
+    flat_field: FlatField | None = None,
 ) -> dict[str, str] | None:
     """Store a CLIENT-uploaded still (the browser grabbed it from the assigned science camera
     and POSTed it here). Goes through the same register + write_capture + manifest path as a
@@ -383,7 +402,8 @@ def store_uploaded(
     truncated = frame_truncation(image, order="bgr")  # decoded with cv2 -> BGR
     if truncated:
         raise ValueError(f"uploaded science image: {truncated}")
-    registered, registered_space = register_frame(image, calibration)
+    even, flat_meta = _even_lighting(image, flat_field)
+    registered, registered_space = register_frame(even, calibration)
     review = review or {}
     meta: dict[str, Any] = {
         "run_id": Path(base).name,
@@ -396,6 +416,7 @@ def store_uploaded(
         "capture": {"requested": review.get("requested"),
                     "actual": {"width": int(image.shape[1]), "height": int(image.shape[0])}},
         "calibration": _calibration_metadata(calibration, image),
+        "flat_field": flat_meta,
         "registered_space": registered_space,
         "source": "client",
         **{k: review[k] for k in ("controls", "lock", "color", "warnings") if k in review},

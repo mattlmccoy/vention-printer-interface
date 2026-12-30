@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -54,6 +55,7 @@ _SIDECAR_TEMPLATE: dict[str, Any] = {
     "lock": None,  # per control: target, value read back, and locked/refused/unknown/unsupported
     "color": None,  # measured from the image: mean_rgb, powder_level, reference_layer
     "warnings": None,
+    "flat_field": None,  # lighting correction in the registered image: version, applied, why not
     "lens_notes": None,
     "calibration": {
         "version": None,
@@ -118,8 +120,9 @@ def write_capture(
     sidecar_path = d / f"{stage}.json"
 
     webp_lossless = [cv2.IMWRITE_WEBP_QUALITY, 101]
-    if not cv2.imwrite(str(raw_path), raw, webp_lossless):
-        raise RuntimeError(f"failed to write {raw_path} (is OpenCV built with WebP?)")
+    def write(path: Path, image: Any) -> None:
+        if not cv2.imwrite(str(path), image, webp_lossless):
+            raise RuntimeError(f"failed to write {path} (is OpenCV built with WebP?)")
 
     # `registered` is a bed-plane warp of `raw`. With no science-cam calibration, register_frame is
     # a passthrough, so registered == raw and writing it again just doubles storage (~36% of all
@@ -129,10 +132,12 @@ def write_capture(
         registered is raw or np.array_equal(np.asarray(raw), np.asarray(registered))
     )
     if distinct:
-        if not cv2.imwrite(str(registered_path), registered, webp_lossless):
-            raise RuntimeError(f"failed to write {registered_path} (is OpenCV built with WebP?)")
+        # Side by side: a full-size lossless save takes seconds, and the print waits for both.
+        with ThreadPoolExecutor(2) as pool:
+            list(pool.map(write, (raw_path, registered_path), (raw, registered)))
         stored_registered = registered_path
     else:
+        write(raw_path, raw)
         registered_path.unlink(missing_ok=True)  # drop any stale duplicate from an earlier write
         stored_registered = raw_path
 

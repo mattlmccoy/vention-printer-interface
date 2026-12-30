@@ -88,6 +88,20 @@ async function req<T>(method: string, path: string, body?: unknown): Promise<T> 
 
 /** Like req() but returns the raw response body as a Blob — for binary downloads (seaborn PNG/PDF
  *  exports). Same client-header + FastAPI-detail error handling as req(). */
+/** POST a photo as the raw body, keeping the operator's reason when it refuses. */
+async function postPhoto<T>(path: string, blob: Blob): Promise<T> {
+  const res = await fetch(apiUrl(base, path), {
+    method: "POST",
+    headers: { [CLIENT_HEADER]: "1", "Content-Type": blob.type || "image/png" },
+    body: blob,
+  });
+  if (!res.ok) {
+    const detail = await res.json().then((j: { detail?: string }) => j.detail).catch(() => undefined);
+    throw new ApiError(res.status, detail ?? `${res.status} ${path}`);
+  }
+  return res.json() as Promise<T>;
+}
+
 async function reqBlob(method: string, path: string, body?: unknown): Promise<Blob> {
   const headers: Record<string, string> = {};
   if (method !== "GET" && method !== "HEAD") headers[CLIENT_HEADER] = "1";
@@ -205,6 +219,7 @@ export interface UvcControl {
   value: number | boolean; default: number | boolean;
   min?: number; max?: number; step?: number; options?: { value: number; label: string }[];
 }
+export interface FlatFieldSummary { version: string; image_size: [number, number]; unevenness: number }
 export interface UvcCamerasPayload { available: boolean; reason: string | null; cameras: import("./uvc_controls.ts").UvcCamera[] }
 export interface UvcResetPayload { reset: string[]; failed: Record<string, string>; controls: UvcControl[] }
 export interface PrimingPayload { settings: Record<string, number>; validation: string[]; n_steps: number; n_thick_precoats: number; limits: Record<string, unknown> }
@@ -619,6 +634,12 @@ export const api = {
   visionValidate: (spec: VisionBoardSpecBody, square_size_mm: number) => req<VisionValidateResult>("POST", "/api/vision/validate", { spec, square_size_mm }),
   // Browser-image scale validation: POST a chessboard still; scored in world-mm vs the certified pitch.
   // The operator finds the VISIBLE part of the chessboard (no corner count needed, 0.16.0+).
+  flatField: () => req<{ flat_field: FlatFieldSummary | null }>("GET", "/api/vision/flat-field"),
+  flatFieldRemove: () => req<{ flat_field: null }>("DELETE", "/api/vision/flat-field"),
+  /** Learn the lighting correction from a photo of a blank surface. */
+  flatFieldMake: (blob: Blob) => postPhoto<{ flat_field: FlatFieldSummary }>("/api/vision/flat-field", blob),
+  /** Unevenness (0 = even) of a new blank photo, before and after the saved correction. */
+  flatFieldCheck: (blob: Blob) => postPhoto<{ before: number; after: number }>("/api/vision/flat-field/check", blob),
   visionValidateScaleUpload: async (blob: Blob, p: { certifiedMm: number; targetMm?: number }): Promise<VisionValidateScaleResult> => {
     const q = new URLSearchParams({ certified_mm: String(p.certifiedMm) });
     if (p.targetMm != null) q.set("target_mm", String(p.targetMm));

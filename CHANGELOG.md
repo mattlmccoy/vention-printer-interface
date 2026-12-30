@@ -3,6 +3,11 @@
 Notable changes to the Vention Printer Interface. Versions follow semantic versioning; each entry
 corresponds to a tagged merge to `main`.
 
+## v0.83.0 — 2026-12-29
+
+- Added: Settings → Even lighting. One photo of plain white paper measures how uneven the light on the bed is (left to right, shadows, edge tint), and later science photos are corrected for it. The photo as taken is kept unchanged beside the corrected one.
+- Printed powder, marks, and photos that are too bright or too dark are refused, so stray ink is never mistaken for shadow and hidden. Each photo records whether the correction was applied, and why not if it wasn't.
+
 ## v0.82.0 — 2026-12-29
 
 - Added: the science camera is locked during a print. White balance, exposure and focus are held at the same values for every photo, so colors and brightness no longer drift between layers. Values saved in Camera settings are used if there are any; otherwise white balance is 4650 K and exposure is set on the first photo.
